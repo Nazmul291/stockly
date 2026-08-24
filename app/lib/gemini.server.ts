@@ -2,23 +2,27 @@ import { createHash } from "node:crypto";
 import prisma from "../db.server";
 import { SUPPORT_KNOWLEDGE, SUPPORT_SYSTEM_INSTRUCTION } from "./support-knowledge";
 
-// Gemini-backed support replies, using explicit context caching so the
-// knowledge base is uploaded once and every later chat turn references the
-// returned cache id instead of resending the whole document.
+// Gemini-backed support replies.
 //
-// IMPORTANT — explicit caching is NOT available on Google's free tier. A
-// create attempt there fails with:
-//   429 TotalCachedContentStorageTokensPerModelFreeTier ... limit=0
-// so on a free-tier key this module always runs the inline-knowledge path.
-// Replies are identical either way; only token cost differs. Enabling billing
-// on the Google Cloud project is what turns caching on — no code change.
+// Two paths exist. The default one sends the system instruction and the
+// knowledge document inline with every request. The other uploads the
+// knowledge once via explicit context caching and has later turns reference
+// the returned cache id instead of resending it.
 //
-// Second constraint once billing IS enabled: caching has a per-model minimum
-// token count (2,048 on Gemini 2.5, 4,096 on Gemini 3.x). Google measured the
-// current knowledge document at ~3,277 tokens, which clears 2.5's bar but not
-// 3.x's — so on a 3.x model the document must grow past 4,096 tokens before a
-// cache can be created. Either way the fallback keeps chat working, and the
-// warn line below says which path a given deployment is on.
+// Caching is OFF by default (GEMINI_CACHE_ENABLED) because it requires a
+// billed Google Cloud project. On a free-tier key every create attempt fails
+// with 429 TotalCachedContentStorageTokensPerModelFreeTier ... limit=0, and
+// since a reply asks for a cache first, that cost one wasted round trip and
+// one alarming log line per message.
+//
+// Replies are identical on both paths — only token cost differs — so leaving
+// caching off changes nothing a merchant can see.
+//
+// Before switching it on, note the per-model minimum cacheable token count:
+// 2,048 on Gemini 2.5, 4,096 on Gemini 3.x. Google measured this knowledge
+// document at ~3,277 tokens, which clears 2.5's bar but not 3.x's, so on a
+// 3.x model the document must also grow past 4,096 tokens before a cache can
+// be created. The inline path stays as the fallback either way.
 
 const API_BASE = "https://generativelanguage.googleapis.com/v1beta";
 
@@ -27,6 +31,11 @@ const API_BASE = "https://generativelanguage.googleapis.com/v1beta";
 // model swap is a config change, not a code change.
 const MODEL = process.env.GEMINI_MODEL ?? "gemini-3.6-flash";
 const CACHE_TTL_SECONDS = parseInt(process.env.GEMINI_CACHE_TTL_SECONDS ?? "86400", 10); // 24h
+
+// See the header note. Everything below (create, persist, reuse, daily
+// refresh) is built and tested; flipping this to "true" is the only change
+// needed once the project is billed.
+const CACHE_ENABLED = process.env.GEMINI_CACHE_ENABLED === "true";
 // Renew a little before expiry so a chat never races the cache lapsing.
 const RENEW_MARGIN_MS = 30 * 60 * 1000;
 
@@ -96,6 +105,10 @@ async function createCache(): Promise<CacheRow | null> {
 // cache" — never an error, so a caching problem can't take chat down.
 export async function getOrCreateCache(): Promise<CacheRow | null> {
   if (!apiKey()) return null;
+  // Checked before the DB read, not just before createCache(): with caching
+  // off there is nothing to find and nothing to make, so a reply should not
+  // pay for a query on its way to the inline path.
+  if (!CACHE_ENABLED) return null;
 
   const current = await prisma.geminiCache.findFirst({
     where: {
@@ -115,6 +128,7 @@ export async function getOrCreateCache(): Promise<CacheRow | null> {
 // or the current one is close to expiring, and prunes anything long expired.
 export async function refreshCacheIfNeeded(): Promise<{ created: boolean; reason: string }> {
   if (!apiKey()) return { created: false, reason: "GEMINI_API_KEY not set" };
+  if (!CACHE_ENABLED) return { created: false, reason: "caching disabled (set GEMINI_CACHE_ENABLED=true to enable)" };
 
   const existing = await prisma.geminiCache.findFirst({
     where: { model: MODEL, knowledgeHash: knowledgeHash(), expiresAt: { gt: new Date(Date.now() + RENEW_MARGIN_MS) } },
