@@ -74,7 +74,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     }).catch((err) => console.error("[Chat] Notification email failed:", err));
 
     // Only let the AI greet when no human is actually around to answer.
-    if (!isAgentOnline(agent?.lastSeenAt) && aiEnabled()) {
+    const greeting = !isAgentOnline(agent?.lastSeenAt) && aiEnabled();
+    if (greeting) {
       generateGreeting(conv.id).catch((err) => console.error("[Chat] Greeting error:", err));
     }
 
@@ -87,7 +88,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         assignedTo: agent ? { username: agent.username } : null,
       },
     });
-    return Response.json({ conversation: serialized });
+    return Response.json({ conversation: serialized, aiReplyPending: greeting });
   }
 
   // ── Merchant sends a message ──
@@ -103,10 +104,18 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     // generateAiReply re-checks the takeover flag itself (and again after its
     // own delay), so there's deliberately no agent-online guess here — once a
     // human has joined the thread, the AI is out for good.
+    const replying = !!conv && aiEnabled() && conv.aiDisabledAt === null;
     if (conv && aiEnabled()) {
       generateAiReply(conv).catch((err) => console.error("[Chat] AI reply error:", err));
     }
-    return Response.json({ conversation: conv ? serializeConversation(conv) : null });
+    // Told to the widget so the typing indicator can appear the instant the
+    // message is sent, without waiting for the SSE round trip. It's also the
+    // honest answer: once an agent has taken over, aiDisabledAt is set, no
+    // reply is coming, and no dots should show.
+    return Response.json({
+      conversation: conv ? serializeConversation(conv) : null,
+      aiReplyPending: replying,
+    });
   }
 
   // ── Merchant ends the chat ──

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { ChatMarkdown } from "./ChatMarkdown";
 
 // Floating support-chat bubble, mounted once in app.tsx for the whole
 // embedded admin. Talks to /api/chat (REST) and /api/chat-stream (SSE).
@@ -19,6 +20,9 @@ export function ChatWidget({ shop }: { shop: string }) {
   // Text of an in-flight AI reply, rendered as a live "typing" bubble until
   // stream_done replaces it with the persisted message.
   const [streaming, setStreaming] = useState("");
+  // Whether the assistant is composing. Set optimistically from the send
+  // response and corrected by ai_typing events from the server.
+  const [aiTyping, setAiTyping] = useState(false);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -57,23 +61,33 @@ export function ChatWidget({ shop }: { shop: string }) {
         return;
       }
       switch (event.type) {
+        case "ai_typing":
+          setAiTyping(event.active as boolean);
+          break;
         case "new_message": {
           const msg = event.message as Message;
+          // Any reply landing means the wait is over — including one typed by
+          // a human agent, who produces no ai_typing event at all.
+          if (msg.sender !== "MERCHANT") setAiTyping(false);
           // The merchant's own message is already on screen from the POST
           // response — dedupe by id so it doesn't appear twice.
           setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
           break;
         }
         case "stream_chunk":
+          // Real text is arriving; the dots have done their job.
+          setAiTyping(false);
           setStreaming((prev) => prev + (event.chunk as string));
           break;
         case "stream_done": {
           const msg = event.message as Message;
+          setAiTyping(false);
           setStreaming("");
           setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
           break;
         }
         case "conversation_ended":
+          setAiTyping(false);
           setConversation((prev) => (prev ? { ...prev, status: "ENDED" } : prev));
           break;
       }
@@ -81,10 +95,20 @@ export function ChatWidget({ shop }: { shop: string }) {
     return () => src.close();
   }, [conversation?.id, shop]);
 
+  // Backstop. The server closes the indicator in a finally block, so this
+  // only fires if that event never arrives — a dropped SSE frame, or the tab
+  // waking from sleep mid-reply. Better a lost indicator than dots that spin
+  // forever.
+  useEffect(() => {
+    if (!aiTyping) return;
+    const timer = setTimeout(() => setAiTyping(false), 45_000);
+    return () => clearTimeout(timer);
+  }, [aiTyping]);
+
   // Keep the newest message in view, including while a reply streams in.
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [messages, streaming]);
+  }, [messages, streaming, aiTyping]);
 
   const post = useCallback(async (body: Record<string, unknown>) => {
     const res = await fetch("/api/chat", {
@@ -101,6 +125,7 @@ export function ChatWidget({ shop }: { shop: string }) {
     setError(null);
     try {
       const data = await post({ action: "start" });
+      if (data.aiReplyPending) setAiTyping(true);
       setConversation(data.conversation);
       setMessages(data.conversation?.messages ?? []);
     } catch (err) {
@@ -119,6 +144,9 @@ export function ChatWidget({ shop }: { shop: string }) {
     try {
       const data = await post({ action: "message", conversationId: conversation.id, text });
       if (data.conversation?.messages) setMessages(data.conversation.messages);
+      // The server says whether a reply is actually coming, so the dots never
+      // appear for a conversation a human has taken over.
+      if (data.aiReplyPending) setAiTyping(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Message didn't send.");
       setInput(text); // don't lose what they typed
@@ -135,6 +163,7 @@ export function ChatWidget({ shop }: { shop: string }) {
       setConversation(null);
       setMessages([]);
       setStreaming("");
+      setAiTyping(false);
     } catch {
       setError("Couldn't end the chat.");
     } finally {
@@ -206,6 +235,7 @@ export function ChatWidget({ shop }: { shop: string }) {
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {messages.map((m) => <Bubble key={m.id} sender={m.sender} text={m.text} />)}
             {streaming && <Bubble sender="BOT" text={streaming} typing />}
+            {aiTyping && !streaming && <TypingBubble />}
             {isEnded && (
               <p style={{ textAlign: "center", fontSize: 12, color: "#9ca3af", margin: "8px 0 0" }}>
                 This conversation has ended.
@@ -249,9 +279,57 @@ export function ChatWidget({ shop }: { shop: string }) {
   );
 }
 
+// Three pulsing dots in an assistant-styled bubble, shown while a reply is
+// being composed. Keyframes are injected inline because this widget renders
+// on the storefront with no stylesheet of its own.
+function TypingBubble() {
+  return (
+    <div style={{ display: "flex", justifyContent: "flex-start" }}>
+      <style>{`@keyframes sa-chat-dot{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}`}</style>
+      <div style={{ maxWidth: "82%" }}>
+        <div style={{ fontSize: 10.5, color: "#9ca3af", marginBottom: 3, fontWeight: 600 }}>Assistant</div>
+        <div
+          // Screen readers get a word, not three decorative dots.
+          role="status"
+          aria-label="Assistant is typing"
+          style={{
+            background: "#fff",
+            border: "1px solid #ececec",
+            borderRadius: 12,
+            padding: "11px 14px",
+            display: "flex",
+            gap: 4,
+            alignItems: "center",
+            width: "fit-content",
+          }}
+        >
+          {[0, 1, 2].map((i) => (
+            <span
+              key={i}
+              style={{
+                width: 6,
+                height: 6,
+                borderRadius: "50%",
+                background: "#9ca3af",
+                display: "inline-block",
+                animation: "sa-chat-dot 1.4s infinite ease-in-out",
+                animationDelay: `${i * 0.16}s`,
+              }}
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Bubble({ sender, text, typing }: { sender: string; text: string; typing?: boolean }) {
   const mine = sender === "MERCHANT";
   const label = sender === "ADMIN" ? "Support" : sender === "BOT" ? "Assistant" : null;
+  // Only assistant replies are parsed as Markdown. What a merchant or an
+  // agent types is shown exactly as they typed it — someone writing "2 * 3 *
+  // 4" in a support chat means asterisks, not italics.
+  const isBot = sender === "BOT";
   return (
     <div style={{ display: "flex", justifyContent: mine ? "flex-end" : "flex-start" }}>
       <div style={{ maxWidth: "82%" }}>
@@ -265,11 +343,13 @@ function Bubble({ sender, text, typing }: { sender: string; text: string; typing
             padding: "9px 12px",
             fontSize: 13,
             lineHeight: 1.5,
-            whiteSpace: "pre-wrap",
+            // The Markdown renderer emits real paragraphs and lists, so
+            // pre-wrap on top of it would double every blank line.
+            whiteSpace: isBot ? "normal" : "pre-wrap",
             wordBreak: "break-word",
           }}
         >
-          {text}
+          {isBot ? <ChatMarkdown text={text} /> : text}
           {typing && <span style={{ opacity: 0.5 }}>▍</span>}
         </div>
       </div>
