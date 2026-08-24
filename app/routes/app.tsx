@@ -1,7 +1,7 @@
 import type { HeadersFunction, LoaderFunctionArgs, ShouldRevalidateFunctionArgs } from "react-router";
 import { Outlet, useLoaderData, useRouteError, useNavigation, isRouteErrorResponse } from "react-router";
 import { useEffect } from "react";
-import { ChatWidget } from "@nazmulcodes/shopify-admin-and-support-chat";
+import { ChatWidget } from "../components/chat/ChatWidget";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { AppProvider } from "@shopify/shopify-app-react-router/react";
 

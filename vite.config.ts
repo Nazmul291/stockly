@@ -72,12 +72,6 @@ export default defineConfig({
   },
   optimizeDeps: {
     include: ["@shopify/app-bridge-react"],
-    exclude: [
-      "@prisma/client",
-      "@nazmulcodes/shopify-admin-and-support-chat",
-      "@nazmulcodes/shopify-admin-and-support-chat/server",
-      "@nazmulcodes/shopify-admin-and-support-chat/routes/admin/layout",
-      "@nazmulcodes/shopify-admin-and-support-chat/routes/admin/support",
-    ],
+    exclude: ["@prisma/client"],
   },
 }) satisfies UserConfig;
