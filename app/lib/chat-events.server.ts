@@ -1,13 +1,28 @@
-// In-process pub/sub connecting the chat API (which writes messages) to the
-// SSE endpoint (which pushes them to connected browsers).
+import { EventEmitter } from "node:events";
+import { redis } from "./redis.server";
+
+// Pub/sub connecting the chat API (which writes messages) to the SSE endpoint
+// (which pushes them to connected browsers).
 //
-// Deliberately in-process and NOT Redis-backed, matching the existing
-// broadcast.server.ts approach: on Fly this app runs with
-// `min_machines_running = 1` plus sticky sessions
-// (http_service.concurrency in fly.toml), so a merchant's POST and their own
-// SSE connection land on the same machine. If the web process is ever scaled
-// past one machine without stickiness, this needs to move to Redis pub/sub
-// the same way broadcast.server.ts would.
+// Redis-backed, mirroring live-stream-emitter.server.ts: one shared subscriber
+// per web process fanning out to individual SSE connections via an in-process
+// EventEmitter. Without Redis this only worked when the merchant's POST and
+// their own SSE connection happened to land on the same machine — true today
+// because fly.toml pins min_machines_running with sticky sessions, but it
+// would break silently the moment web scaled out. Chat is the worst place for
+// that failure: the merchant sees their own message and simply never sees the
+// reply.
+//
+// Falls back to pure in-process delivery when REDIS_URL isn't set, matching
+// the optional-Redis convention used throughout this codebase
+// (shop-cache.server.ts, broadcast.server.ts, sse-token.server.ts).
+
+export type SerializedMessage = {
+  id: string;
+  sender: string;
+  text: string;
+  sentAt: string;
+};
 
 export type ChatEvent =
   | { type: "connected" }
@@ -18,43 +33,87 @@ export type ChatEvent =
   | { type: "stream_chunk"; conversationId: string; streamId: string; chunk: string }
   | { type: "stream_done"; conversationId: string; streamId: string; message: SerializedMessage };
 
-export type SerializedMessage = {
-  id: string;
-  sender: string;
-  text: string;
-  sentAt: string;
-};
-
 export type ChatEventName = Exclude<ChatEvent["type"], "connected" | "ping">;
 
-type Listener = (event: ChatEvent) => void;
+const CHANNEL = "chat:events";
 
-// A tiny emitter rather than node:events — this runs in code shared with the
-// React Router server bundle, and the surface needed is just on/off/emit.
-class ChatEventEmitter {
-  private listeners = new Map<ChatEventName, Listener[]>();
+// Single local channel — SSE connections filter by conversation themselves
+// (see api.chat-stream.tsx), and the admin inbox deliberately wants everything.
+const LOCAL_EVENT = "chat";
 
-  on(event: ChatEventName, fn: Listener): this {
-    const list = this.listeners.get(event) ?? [];
-    list.push(fn);
-    this.listeners.set(event, list);
-    return this;
+export const chatEmitter = new EventEmitter();
+// SSE connections are long-lived and unbounded in count; the default limit of
+// 10 would log spurious leak warnings.
+chatEmitter.setMaxListeners(0);
+
+let subscriberReady: Promise<void> | null = null;
+
+// Must be awaited before a publish can be trusted to arrive: a publish racing
+// an un-awaited subscribe is silently dropped. That exact failure is
+// documented in live-stream-emitter.server.ts, confirmed against this app's
+// own Redis — not a theoretical concern.
+export function ensureChatSubscriber(): Promise<void> {
+  if (!redis) return Promise.resolve();
+  if (subscriberReady) return subscriberReady;
+
+  const sub = redis.duplicate();
+  sub.on("error", (err) => {
+    console.error("[chat-events] subscriber connection error:", err.message);
+  });
+  sub.on("message", (_channel: string, message: string) => {
+    try {
+      chatEmitter.emit(LOCAL_EVENT, JSON.parse(message) as ChatEvent);
+    } catch {
+      // A malformed payload shouldn't take the subscriber down.
+    }
+  });
+
+  subscriberReady = sub.subscribe(CHANNEL).then(
+    () => undefined,
+    (err) => {
+      console.error("[chat-events] subscribe failed:", err.message);
+      subscriberReady = null;
+      throw err;
+    },
+  );
+
+  // Dev only: Vite SSR hot-reloads this module on almost any edit in its
+  // dependency graph, creating a fresh subscriber each time while the old one
+  // stays connected and wired to an orphaned emitter. See the long note in
+  // live-stream-emitter.server.ts — the symptom there was live updates
+  // working or vanishing at random depending on module load order.
+  if (import.meta.hot) {
+    import.meta.hot.dispose(() => {
+      subscriberReady = null;
+      sub.disconnect();
+    });
   }
 
-  off(event: ChatEventName, fn: Listener): this {
-    const list = this.listeners.get(event);
-    if (list) this.listeners.set(event, list.filter((l) => l !== fn));
-    return this;
-  }
-
-  emit(event: ChatEventName, payload: ChatEvent): this {
-    // Copy before iterating: a listener that removes itself mid-emit (the SSE
-    // abort handler does exactly this) would otherwise mutate the array
-    // being walked and skip the next listener.
-    const list = this.listeners.get(event);
-    if (list) for (const fn of [...list]) fn(payload);
-    return this;
-  }
+  return subscriberReady;
 }
 
-export const chatEvents = new ChatEventEmitter();
+// Publish an event to every web process (including this one).
+//
+// Note the either/or: with Redis we publish ONLY, because this process's own
+// subscriber receives it back and emits locally. Doing both would deliver the
+// event twice to any connection on the publishing machine — the merchant
+// would see duplicate messages.
+export function emitChatEvent(event: ChatEvent): void {
+  if (redis) {
+    redis.publish(CHANNEL, JSON.stringify(event)).catch((err) => {
+      console.error("[chat-events] publish failed:", err instanceof Error ? err.message : err);
+    });
+    return;
+  }
+  chatEmitter.emit(LOCAL_EVENT, event);
+}
+
+// Back-compat shim so call sites keep reading as chatEvents.emit("name", payload).
+// The event name argument is redundant now that everything rides one channel
+// (the payload carries its own `type`), but keeping the signature avoids
+// touching every publish site.
+export const chatEvents = {
+  emit(_name: ChatEventName, payload: ChatEvent): void {
+    emitChatEvent(payload);
+  },
+};

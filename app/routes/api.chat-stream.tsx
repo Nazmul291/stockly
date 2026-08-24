@@ -1,6 +1,6 @@
 import type { LoaderFunctionArgs } from "react-router";
 import prisma from "../db.server";
-import { chatEvents, type ChatEvent, type ChatEventName } from "../lib/chat-events.server";
+import { chatEmitter, ensureChatSubscriber, type ChatEvent } from "../lib/chat-events.server";
 
 // Server-sent events for live chat. Two audiences on one endpoint:
 //   ?type=admin&adminId=…              -> support inbox, receives every event
@@ -9,14 +9,6 @@ import { chatEvents, type ChatEvent, type ChatEventName } from "../lib/chat-even
 // Same event protocol as before (connected / ping / new_message /
 // new_conversation / conversation_ended / stream_chunk / stream_done), so the
 // widget and inbox clients don't need to change.
-
-const SUBSCRIBED: ChatEventName[] = [
-  "new_message",
-  "new_conversation",
-  "conversation_ended",
-  "stream_chunk",
-  "stream_done",
-];
 
 const HEARTBEAT_MS = 25_000;
 
@@ -36,6 +28,12 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     const shop = await prisma.session.findUnique({ where: { shop: shopDomain } });
     if (!shop) return new Response("Not Found", { status: 404 });
   }
+
+  // Awaited, not fire-and-forget: a publish racing an un-awaited subscribe is
+  // silently dropped, which here would mean a merchant never seeing the reply
+  // to the message they just sent. Caught rather than thrown — a subscriber
+  // hiccup should degrade live delivery, not fail the connection outright.
+  await ensureChatSubscriber().catch(() => {});
 
   const encoder = new TextEncoder();
   let closed = false;
@@ -66,14 +64,14 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
         if ("conversationId" in event && event.conversationId === conversationId) send(event);
       };
 
-      for (const name of SUBSCRIBED) chatEvents.on(name, onEvent);
+      chatEmitter.on("chat", onEvent);
 
       request.signal.addEventListener("abort", () => {
         closed = true;
         clearInterval(heartbeat);
         // Must unsubscribe or every disconnected client leaks a listener that
         // keeps firing for the life of the process.
-        for (const name of SUBSCRIBED) chatEvents.off(name, onEvent);
+        chatEmitter.off("chat", onEvent);
         try {
           controller.close();
         } catch {
