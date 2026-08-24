@@ -30,6 +30,15 @@ export type ChatEvent =
   | { type: "new_conversation"; conversation: unknown }
   | { type: "new_message"; conversationId: string; message: SerializedMessage }
   | { type: "conversation_ended"; conversationId: string; conversation: unknown }
+  // Claim taken or released. Carries the new holder so every open inbox
+  // repaints its Claim / End chat buttons without polling — otherwise a
+  // second agent keeps seeing a Claim button for a chat already taken.
+  | { type: "conversation_assigned"; conversationId: string; assignedToId: string | null; assignedTo: string | null }
+  // The assistant is composing. Emitted as a pair — true when work starts,
+  // false when it finishes *or fails* — because a reply that errors out
+  // emits no message at all, and without the closing signal the merchant
+  // would watch the dots forever.
+  | { type: "ai_typing"; conversationId: string; active: boolean }
   | { type: "stream_chunk"; conversationId: string; streamId: string; chunk: string }
   | { type: "stream_done"; conversationId: string; streamId: string; message: SerializedMessage };
 

@@ -31,6 +31,7 @@ import {
   DASHBOARD_SNAPSHOT_QUEUE_NAME,
   FORECAST_COLLECTIONS_QUEUE_NAME,
   GEMINI_CACHE_QUEUE_NAME,
+  CHAT_RETENTION_QUEUE_NAME,
   type BufferPayload,
   type InventoryBufferJobData,
   type InventoryEventJobData,
@@ -44,6 +45,7 @@ import { unauthenticated } from "../app/shopify.server.js";
 import { shouldSendDigestNow, shouldSendAlertBatchNow } from "../app/lib/notification-schedule.js";
 import { refreshForecastCollectionMembers } from "../app/lib/forecast-collections.server.js";
 import { refreshCacheIfNeeded } from "../app/lib/gemini.server.js";
+import { purgeExpiredConversations } from "../app/lib/chat.server.js";
 
 // ── pg-boss instance ──────────────────────────────────────────────────────────
 const boss = new PgBoss({ connectionString: process.env.DATABASE_URL! });
@@ -63,7 +65,8 @@ await boss.createQueue(ALERT_BATCH_QUEUE_NAME);
 await boss.createQueue(DASHBOARD_SNAPSHOT_QUEUE_NAME);
 await boss.createQueue(FORECAST_COLLECTIONS_QUEUE_NAME);
 await boss.createQueue(GEMINI_CACHE_QUEUE_NAME);
-console.log("[Worker] pg-boss started. Listening on queues:", QUEUE_NAME, INVENTORY_EVENT_QUEUE_NAME, DIGEST_QUEUE_NAME, VELOCITY_QUEUE_NAME, ALERT_BATCH_QUEUE_NAME, DASHBOARD_SNAPSHOT_QUEUE_NAME, FORECAST_COLLECTIONS_QUEUE_NAME, GEMINI_CACHE_QUEUE_NAME);
+await boss.createQueue(CHAT_RETENTION_QUEUE_NAME);
+console.log("[Worker] pg-boss started. Listening on queues:", QUEUE_NAME, INVENTORY_EVENT_QUEUE_NAME, DIGEST_QUEUE_NAME, VELOCITY_QUEUE_NAME, ALERT_BATCH_QUEUE_NAME, DASHBOARD_SNAPSHOT_QUEUE_NAME, FORECAST_COLLECTIONS_QUEUE_NAME, GEMINI_CACHE_QUEUE_NAME, CHAT_RETENTION_QUEUE_NAME);
 
 // ── Job handler ───────────────────────────────────────────────────────────────
 // pg-boss v12 WorkHandler always receives Job<T>[] — an array.
@@ -227,6 +230,27 @@ await boss.work<Record<string, never>>(GEMINI_CACHE_QUEUE_NAME, async () => {
   } catch (err) {
     // Never fatal: chat falls back to inline knowledge if there's no cache.
     console.error("[GeminiCache] refresh failed:", err instanceof Error ? err.message : err);
+  }
+});
+
+// ── Support chat retention ───────────────────────────────────────────────
+// Retires conversations that are past the age limit or beyond the newest
+// 500, measured from each conversation's last message rather than when it
+// opened — see chat-retention.ts. Messages go with them via cascade. Runs at
+// 03:30 UTC, off the hour so it doesn't contend with the other daily jobs.
+await boss.schedule(CHAT_RETENTION_QUEUE_NAME, "30 3 * * *", {});
+console.log("[Worker] Chat retention scheduled — fires daily at 03:30 UTC");
+
+await boss.work<Record<string, never>>(CHAT_RETENTION_QUEUE_NAME, async () => {
+  try {
+    const plan = await purgeExpiredConversations();
+    console.log(
+      `[ChatRetention] purged ${plan.purgeIds.length} conversation(s) ` +
+      `(${plan.expiredCount} past age limit, ${plan.overflowCount} over the cap), ${plan.keptCount} kept`,
+    );
+  } catch (err) {
+    // Housekeeping must never take the worker down with it.
+    console.error("[ChatRetention] purge failed:", err instanceof Error ? err.message : err);
   }
 });
 

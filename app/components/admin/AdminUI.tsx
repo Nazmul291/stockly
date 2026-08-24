@@ -25,7 +25,7 @@ export const adminLabel: CSSProperties = {
 };
 
 export function AdminButton({
-  children, onClick, type = "button", variant = "primary", disabled, small,
+  children, onClick, type = "button", variant = "primary", disabled, small, title,
 }: {
   children: ReactNode;
   onClick?: () => void;
@@ -33,6 +33,8 @@ export function AdminButton({
   variant?: "primary" | "secondary" | "danger";
   disabled?: boolean;
   small?: boolean;
+  /** Hover explanation, for buttons whose label can't carry the whole meaning. */
+  title?: string;
 }) {
   const palette =
     variant === "primary"
@@ -45,6 +47,7 @@ export function AdminButton({
       type={type}
       onClick={onClick}
       disabled={disabled}
+      title={title}
       style={{
         padding: small ? "5px 11px" : "9px 18px",
         borderRadius: small ? 6 : 8,
