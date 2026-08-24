@@ -1,5 +1,5 @@
 import { PrismaClient } from "@prisma/client";
-import { autoSeedAdmin } from "@nazmulcodes/shopify-admin-and-support-chat/server";
+import { autoSeedAdmin } from "./lib/admin-auth.server";
 
 declare global {
   // eslint-disable-next-line no-var
