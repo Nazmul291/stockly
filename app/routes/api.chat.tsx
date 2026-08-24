@@ -5,7 +5,7 @@ import { pickLeastLoadedAgent, isAgentOnline } from "../lib/admin-auth.server";
 import { sendNewChatNotification, sendChatTranscript } from "../lib/chat-mailer.server";
 import {
   getOpenConversation, getConversationById, createConversation, addMessage, endConversation,
-  serializeConversation, generateGreeting, generateAiReply, aiEnabled, type AiConfig,
+  serializeConversation, generateGreeting, generateAiReply, aiEnabled,
 } from "../lib/chat.server";
 
 // Merchant-facing chat endpoint, called by ChatWidget inside the embedded app.
@@ -15,12 +15,6 @@ import {
 // Auth note: identity here is the shop domain, validated against an installed
 // Session row below. This isn't an authenticated admin route — it's reachable
 // from the embedded app frame, same as before.
-
-const aiConfig = (): AiConfig => ({
-  accessToken: process.env.AI_ACCESS_TOKEN,
-  baseUrl: process.env.AI_BASE_URL,
-  appName: "Stock Alert",
-});
 
 // A chat may only be opened for a shop that still has the app installed.
 async function requireInstalledShop(shopDomain: string) {
@@ -80,8 +74,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     }).catch((err) => console.error("[Chat] Notification email failed:", err));
 
     // Only let the AI greet when no human is actually around to answer.
-    if (!isAgentOnline(agent?.lastSeenAt) && aiEnabled(aiConfig())) {
-      generateGreeting(conv.id, aiConfig()).catch((err) => console.error("[Chat] Greeting error:", err));
+    if (!isAgentOnline(agent?.lastSeenAt) && aiEnabled()) {
+      generateGreeting(conv.id).catch((err) => console.error("[Chat] Greeting error:", err));
     }
 
     const serialized = serializeConversation(conv);
@@ -106,13 +100,11 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     });
 
     const conv = await getConversationById(body.conversationId);
-    let agentOnline = false;
-    if (conv?.assignedToId) {
-      const agent = await prisma.adminUser.findUnique({ where: { id: conv.assignedToId } });
-      agentOnline = isAgentOnline(agent?.lastSeenAt);
-    }
-    if (conv && !agentOnline && aiEnabled(aiConfig())) {
-      generateAiReply(conv, aiConfig()).catch((err) => console.error("[Chat] AI reply error:", err));
+    // generateAiReply re-checks the takeover flag itself (and again after its
+    // own delay), so there's deliberately no agent-online guess here — once a
+    // human has joined the thread, the AI is out for good.
+    if (conv && aiEnabled()) {
+      generateAiReply(conv).catch((err) => console.error("[Chat] AI reply error:", err));
     }
     return Response.json({ conversation: conv ? serializeConversation(conv) : null });
   }

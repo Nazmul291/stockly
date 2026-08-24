@@ -1,6 +1,7 @@
 import type { ChatSender } from "@prisma/client";
 import prisma from "../db.server";
 import { chatEvents } from "./chat-events.server";
+import { geminiEnabled, generateSupportReply, type ChatTurn } from "./gemini.server";
 
 // ── Conversation / message access ────────────────────────────────────────────
 
@@ -87,85 +88,69 @@ export function serializeConversation(conv: ConversationLike): SerializedConvers
   };
 }
 
-// ── AI replies ───────────────────────────────────────────────────────────────
-// Optional: everything below no-ops unless AI_ACCESS_TOKEN is configured, so
-// the chat works as pure human-to-human support until an AI backend is wired
-// up. The streaming protocol (stream_chunk -> stream_done) is what the widget
-// renders as a typing response.
+// ── Human takeover ───────────────────────────────────────────────────────────
 
-export type AiConfig = {
-  accessToken?: string;
-  baseUrl?: string;
-  appName?: string;
-  greetingPrompt?: string;
-};
-
-export function aiEnabled(config?: AiConfig): boolean {
-  return !!(config?.accessToken ?? process.env.AI_ACCESS_TOKEN);
-}
-
-type AiMessage = { role: "user" | "assistant"; content: string };
-
-async function callAiStream(
-  messages: AiMessage[],
-  onChunk: (chunk: string) => void,
-  config: AiConfig,
-  maxTokens: number,
-): Promise<string> {
-  const baseUrl = config.baseUrl ?? process.env.AI_BASE_URL ?? "http://localhost:8000";
-  const token = config.accessToken ?? process.env.AI_ACCESS_TOKEN ?? "";
-  if (!token) throw new Error("AI access token is not configured");
-
-  const res = await fetch(`${baseUrl}/chat`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ messages, max_tokens: maxTokens, temperature: 0.4, stream: true }),
+// Called the moment a human agent replies to or claims a conversation. From
+// then on the AI never answers in that thread again.
+//
+// A persisted one-way flag, deliberately not the old "was an agent seen in the
+// last 2 minutes?" check: that flapped, so an agent who stepped away
+// mid-conversation would find the bot answering over the top of them.
+export async function markHumanTakeover(conversationId: string): Promise<void> {
+  await prisma.chatConversation.updateMany({
+    where: { id: conversationId, aiDisabledAt: null },
+    data: { aiDisabledAt: new Date() },
   });
-  if (!res.ok) {
-    throw new Error(`AI service returned ${res.status}: ${await res.text().catch(() => "")}`);
-  }
-  if (!res.body) throw new Error("No response body from AI service");
-
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let full = "";
-  let buffer = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split("\n");
-    // Last element is a partial line — hold it until the next chunk completes it.
-    buffer = lines.pop() ?? "";
-    for (const line of lines) {
-      if (!line.startsWith("data: ")) continue;
-      const data = line.slice(6).trim();
-      if (data === "[DONE]") return full;
-      try {
-        const parsed = JSON.parse(data);
-        const content = parsed.content ?? parsed.text ?? parsed.delta ?? "";
-        if (content) {
-          full += content;
-          onChunk(content);
-        }
-      } catch {
-        // A malformed SSE line shouldn't abort a reply that's otherwise fine.
-      }
-    }
-  }
-  return full;
 }
 
-async function streamAndSave(convId: string, messages: AiMessage[], maxTokens: number, config: AiConfig) {
+export async function isAiDisabled(conversationId: string): Promise<boolean> {
+  const conv = await prisma.chatConversation.findUnique({
+    where: { id: conversationId },
+    select: { aiDisabledAt: true },
+  });
+  return conv?.aiDisabledAt != null;
+}
+
+// ── AI replies ───────────────────────────────────────────────────────────────
+// Backed by Gemini (gemini.server.ts), grounded in the cached support
+// knowledge base. Everything below no-ops unless GEMINI_API_KEY is set, so the
+// chat degrades to pure human support rather than breaking. The streaming
+// protocol (stream_chunk -> stream_done) is what the widget renders as a
+// typing response.
+
+export function aiEnabled(): boolean {
+  return geminiEnabled();
+}
+
+// One chat turn in Gemini's vocabulary: the merchant is "user", anything we
+// said (bot or human agent) is "model".
+function toGeminiTurns(messages: { sender: string; text: string }[]): ChatTurn[] {
+  const mapped: ChatTurn[] = messages.map((m) => ({
+    role: m.sender === "MERCHANT" ? "user" : "model",
+    text: m.text,
+  }));
+
+  // Gemini rejects consecutive same-role turns and requires the conversation
+  // to open on a user turn — collapse runs, then drop any leading model turns
+  // (typically our own greeting).
+  const normalized: ChatTurn[] = [];
+  for (const turn of mapped) {
+    const last = normalized[normalized.length - 1];
+    if (last && last.role === turn.role) last.text = `${last.text}\n${turn.text}`;
+    else normalized.push({ ...turn });
+  }
+  while (normalized.length > 0 && normalized[0].role !== "user") normalized.shift();
+  return normalized;
+}
+
+// Emits a reply through the same stream_chunk -> stream_done protocol the
+// widget already renders. Gemini's generateContent returns the whole reply at
+// once, so this is a single chunk rather than a token-by-token stream — the
+// widget handles both identically.
+async function emitReply(convId: string, text: string): Promise<void> {
   const streamId = `${convId}-${Date.now()}`;
-  const full = await callAiStream(
-    messages,
-    (chunk) => chatEvents.emit("stream_chunk", { type: "stream_chunk", conversationId: convId, streamId, chunk }),
-    config,
-    maxTokens,
-  );
-  if (!full) return;
-  const msg = await prisma.chatMessage.create({ data: { conversationId: convId, sender: "BOT", text: full } });
+  chatEvents.emit("stream_chunk", { type: "stream_chunk", conversationId: convId, streamId, chunk: text });
+  const msg = await prisma.chatMessage.create({ data: { conversationId: convId, sender: "BOT", text } });
   chatEvents.emit("stream_done", {
     type: "stream_done",
     conversationId: convId,
@@ -174,16 +159,17 @@ async function streamAndSave(convId: string, messages: AiMessage[], maxTokens: n
   });
 }
 
-export async function generateGreeting(convId: string, config: AiConfig): Promise<void> {
+export async function generateGreeting(convId: string): Promise<void> {
   try {
-    // Brief pause so the greeting doesn't appear literally instantaneously,
-    // which reads as canned rather than answered.
+    if (!geminiEnabled()) return;
+    if (await isAiDisabled(convId)) return;
+    // Brief pause so the greeting doesn't land instantaneously, which reads
+    // as canned rather than answered.
     await new Promise((r) => setTimeout(r, 800));
-    const appName = config.appName ?? "Support";
-    const prompt =
-      config.greetingPrompt ??
-      `A merchant just started a support chat. Send a short, friendly greeting introducing yourself as the ${appName} AI assistant and ask how you can help. Keep it under 40 words.`;
-    await streamAndSave(convId, [{ role: "user", content: prompt }], 128, config);
+    const reply = await generateSupportReply([
+      { role: "user", text: "I just opened a support chat. Greet me briefly and ask how you can help." },
+    ]);
+    if (reply) await emitReply(convId, reply);
   } catch (err) {
     console.error("[Chat/AI] greeting failed:", err);
   }
@@ -191,29 +177,25 @@ export async function generateGreeting(convId: string, config: AiConfig): Promis
 
 export async function generateAiReply(
   conv: { id: string; messages: { sender: string; text: string }[] },
-  config: AiConfig,
 ): Promise<void> {
   try {
-    const history = conv.messages.slice(-10);
-    const mapped: AiMessage[] = history.map((m) => ({
-      role: m.sender === "MERCHANT" ? "user" : "assistant",
-      content: m.text,
-    }));
+    if (!geminiEnabled()) return;
+    // The hard stop: once a human agent has taken this conversation over, the
+    // AI stays out of it permanently. Re-checked here (not only at the call
+    // site) so no future caller can bypass it.
+    if (await isAiDisabled(conv.id)) return;
 
-    // Most chat APIs reject consecutive same-role turns, and require the
-    // conversation to open with a user turn — collapse runs, then drop any
-    // leading assistant messages (e.g. the AI greeting).
-    const normalized: AiMessage[] = [];
-    for (const msg of mapped) {
-      const last = normalized[normalized.length - 1];
-      if (last && last.role === msg.role) last.content = `${last.content}\n${msg.content}`;
-      else normalized.push({ ...msg });
-    }
-    while (normalized.length > 0 && normalized[0].role !== "user") normalized.shift();
-    if (normalized.length === 0) return;
+    // Last 10 turns is plenty of context for a support question and keeps the
+    // per-request token count predictable.
+    const turns = toGeminiTurns(conv.messages.slice(-10));
+    if (turns.length === 0) return;
 
     await new Promise((r) => setTimeout(r, 1200));
-    await streamAndSave(conv.id, normalized, 512, config);
+    // Re-check after the delay — an agent may have jumped in meanwhile.
+    if (await isAiDisabled(conv.id)) return;
+
+    const reply = await generateSupportReply(turns);
+    if (reply) await emitReply(conv.id, reply);
   } catch (err) {
     console.error("[Chat/AI] reply failed:", err);
   }

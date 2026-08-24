@@ -562,8 +562,40 @@ model ChatConversation {
   assignedToId  String?
   assignedTo    AdminUser?    @relation(fields: [assignedToId], references: [id])
   messages      ChatMessage[]
+  // Set the moment a human agent takes over (replies or claims the chat).
+  // Once set, the AI never answers in this conversation again — deliberately
+  // a persisted, one-way flag rather than the previous "is an agent online in
+  // the last 2 minutes?" check, which flapped: an agent stepping away for
+  // three minutes mid-conversation would have the bot start answering over
+  // them.
+  aiDisabledAt  DateTime?     @map("ai_disabled_at") @db.Timestamptz
 
   @@map("chat_conversations")
+}
+
+// The active Gemini context cache. The support knowledge base is uploaded
+// once, and every chat request then references the returned cache id instead
+// of resending the whole document — which is both cheaper and faster.
+//
+// At most one row is "current": the newest non-expired entry wins. Old rows
+// are kept briefly so an in-flight request holding a previous id still
+// resolves rather than erroring.
+model GeminiCache {
+  id     String @id @default(uuid()) @db.Uuid
+  // Google's resource name, e.g. "cachedContents/abc123".
+  cacheName String @map("cache_name") @db.VarChar(200)
+  // A cache is only usable with the exact model it was created for, so the
+  // model is stored alongside it and checked before reuse.
+  model     String @db.VarChar(100)
+  // SHA-256 of the knowledge document, so the refresh job can tell whether
+  // the content actually changed or the cache merely needs renewing.
+  knowledgeHash String @map("knowledge_hash") @db.VarChar(64)
+  tokenCount    Int    @map("token_count")
+  expiresAt     DateTime @map("expires_at") @db.Timestamptz
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([expiresAt])
+  @@map("gemini_cache")
 }
 
 model ChatMessage {

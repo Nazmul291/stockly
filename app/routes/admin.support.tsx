@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import prisma from "../db.server";
 import { requireAdmin } from "../lib/admin-auth.server";
 import { chatEvents } from "../lib/chat-events.server";
-import { addMessage, endConversation, getAllConversations, serializeConversation } from "../lib/chat.server";
+import { addMessage, endConversation, getAllConversations, serializeConversation, markHumanTakeover } from "../lib/chat.server";
 import { AdminCard, AdminButton, adminInput, ADMIN_ACCENT } from "../components/admin/AdminUI";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
@@ -29,6 +29,9 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   if (intent === "reply") {
     const text = ((form.get("text") as string) ?? "").trim();
     if (!text) return { error: "Message is empty." };
+    // A human is now in this conversation — permanently stand the AI down
+    // before the message lands, so it can't answer alongside the agent.
+    await markHumanTakeover(conversationId);
     const msg = await addMessage(conversationId, "ADMIN", text);
     // Push to the merchant's widget and any other open inbox.
     chatEvents.emit("new_message", {
@@ -43,6 +46,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   }
 
   if (intent === "claim") {
+    // Claiming is an explicit "I've got this" — same effect as replying.
+    await markHumanTakeover(conversationId);
     await prisma.chatConversation.update({ where: { id: conversationId }, data: { assignedToId: me.id } });
     return { success: true };
   }

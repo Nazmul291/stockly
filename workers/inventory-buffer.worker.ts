@@ -30,6 +30,7 @@ import {
   ALERT_BATCH_QUEUE_NAME,
   DASHBOARD_SNAPSHOT_QUEUE_NAME,
   FORECAST_COLLECTIONS_QUEUE_NAME,
+  GEMINI_CACHE_QUEUE_NAME,
   type BufferPayload,
   type InventoryBufferJobData,
   type InventoryEventJobData,
@@ -42,6 +43,7 @@ import { processInventoryEvent } from "../app/lib/inventory-event.server.js";
 import { unauthenticated } from "../app/shopify.server.js";
 import { shouldSendDigestNow, shouldSendAlertBatchNow } from "../app/lib/notification-schedule.js";
 import { refreshForecastCollectionMembers } from "../app/lib/forecast-collections.server.js";
+import { refreshCacheIfNeeded } from "../app/lib/gemini.server.js";
 
 // ── pg-boss instance ──────────────────────────────────────────────────────────
 const boss = new PgBoss({ connectionString: process.env.DATABASE_URL! });
@@ -60,7 +62,8 @@ await boss.createQueue(VELOCITY_QUEUE_NAME);
 await boss.createQueue(ALERT_BATCH_QUEUE_NAME);
 await boss.createQueue(DASHBOARD_SNAPSHOT_QUEUE_NAME);
 await boss.createQueue(FORECAST_COLLECTIONS_QUEUE_NAME);
-console.log("[Worker] pg-boss started. Listening on queues:", QUEUE_NAME, INVENTORY_EVENT_QUEUE_NAME, DIGEST_QUEUE_NAME, VELOCITY_QUEUE_NAME, ALERT_BATCH_QUEUE_NAME, DASHBOARD_SNAPSHOT_QUEUE_NAME, FORECAST_COLLECTIONS_QUEUE_NAME);
+await boss.createQueue(GEMINI_CACHE_QUEUE_NAME);
+console.log("[Worker] pg-boss started. Listening on queues:", QUEUE_NAME, INVENTORY_EVENT_QUEUE_NAME, DIGEST_QUEUE_NAME, VELOCITY_QUEUE_NAME, ALERT_BATCH_QUEUE_NAME, DASHBOARD_SNAPSHOT_QUEUE_NAME, FORECAST_COLLECTIONS_QUEUE_NAME, GEMINI_CACHE_QUEUE_NAME);
 
 // ── Job handler ───────────────────────────────────────────────────────────────
 // pg-boss v12 WorkHandler always receives Job<T>[] — an array.
@@ -205,6 +208,26 @@ console.log("[Worker] Forecast collection cron scheduled — fires daily at 04:3
 
 await boss.work<Record<string, never>>(FORECAST_COLLECTIONS_QUEUE_NAME, async () => {
   await processForecastCollections();
+});
+
+// ── Gemini context cache refresh ─────────────────────────────────────────
+// The support knowledge base is uploaded to Gemini once and referenced by
+// cache id on every chat turn, instead of resending the whole document. The
+// cache carries a TTL, so this renews it daily and rebuilds it early if the
+// knowledge text itself changed (detected by hash). A no-op when
+// GEMINI_API_KEY isn't set. Runs before the 03:00 snapshot so a fresh cache
+// is in place well ahead of the working day.
+await boss.schedule(GEMINI_CACHE_QUEUE_NAME, "0 2 * * *", {});
+console.log("[Worker] Gemini cache refresh scheduled — fires daily at 02:00 UTC");
+
+await boss.work<Record<string, never>>(GEMINI_CACHE_QUEUE_NAME, async () => {
+  try {
+    const { created, reason } = await refreshCacheIfNeeded();
+    console.log(`[GeminiCache] ${created ? "refreshed" : "no change"} — ${reason}`);
+  } catch (err) {
+    // Never fatal: chat falls back to inline knowledge if there's no cache.
+    console.error("[GeminiCache] refresh failed:", err instanceof Error ? err.message : err);
+  }
 });
 
 // Refreshes materialized collection membership for collection-scoped
