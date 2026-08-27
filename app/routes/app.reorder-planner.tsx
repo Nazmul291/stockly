@@ -19,7 +19,10 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const shop = session.shop;
   const storeSession = await getCachedSession(shop);
   const plan = storeSession?.plan ?? null;
-  const canManage = canUseFeature(plan, "purchaseOrders");
+  // Purchase orders themselves are on every plan; the Reorder Planner — the
+  // part that works out *what* to reorder and how much — is what Professional
+  // and Enterprise pay for.
+  const canManage = canUseFeature(plan, "reorderPlanner");
 
   if (!canManage) {
     return {

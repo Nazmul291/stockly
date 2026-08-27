@@ -31,7 +31,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const plan = storeSession?.plan ?? null;
 
   if (!canUseFeature(plan, "purchaseOrders")) {
-    return Response.json({ success: false, error: "Purchase orders are an Enterprise plan feature." });
+    return Response.json({ success: false, error: "Your current plan does not include purchase orders." });
   }
 
   const form = await request.formData();
@@ -53,7 +53,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       country: (form.get("country") as string) ?? "",
       paymentTerms: (form.get("paymentTerms") as string) ?? "",
       currency: (form.get("currency") as string) ?? "",
-    });
+    }, plan);
     return Response.json(result);
   }
 
