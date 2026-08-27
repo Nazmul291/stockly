@@ -4,7 +4,7 @@ const THRESHOLD_OPTIONS = [1, 2, 3, 5, 10, 15, 20, 25, 50];
 
 export function InventorySettingsSection({
   canAutoRepublish, autoHideEnabled, autoRepublishEnabled, onAutoHideChange, onAutoRepublishChange,
-  lowStockThreshold, lowStockError, supplierLeadTimeDays,
+  lowStockThreshold, lowStockError, supplierLeadTimeDays, supplierConfirmDays,
 }: {
   canAutoRepublish: boolean;
   autoHideEnabled: boolean;
@@ -14,6 +14,7 @@ export function InventorySettingsSection({
   lowStockThreshold: number;
   lowStockError?: string;
   supplierLeadTimeDays: number;
+  supplierConfirmDays: number;
 }) {
   return (
     <s-section heading="Inventory Settings">
@@ -71,6 +72,27 @@ export function InventorySettingsSection({
             <span style={{ fontSize: 14, color: "#374151" }}>days</span>
           </div>
           <p style={helpText}>Used to calculate "Reorder By" dates on the Products page.</p>
+        </div>
+
+        <div>
+          <label style={fieldLabel} htmlFor="supplierConfirmDays">Supplier confirmation window</label>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <input
+              type="number"
+              id="supplierConfirmDays"
+              name="supplierConfirmDays"
+              defaultValue={supplierConfirmDays}
+              min={1}
+              max={60}
+              style={{ ...inputStyle(), width: 80 }}
+            />
+            <span style={{ fontSize: 14, color: "#374151" }}>days</span>
+          </div>
+          <p style={helpText}>
+            How long a supplier has to confirm a purchase order. The deadline is stated in the
+            order email and the confirmation link stops working once it passes. Each order keeps
+            the window it was sent with, so changing this only affects orders sent from now on.
+          </p>
         </div>
       </div>
     </s-section>

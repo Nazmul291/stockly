@@ -43,7 +43,30 @@ export type CreatePurchaseOrderFields = {
   // supplier of record server-side. Omitted by the generic multi-product
   // flows (Purchase Orders page, Products list).
   productId?: string;
+  // Ship To. Omitted entirely means "deliver to the PO's own location";
+  // shipToSavedId reuses a stored address; shipToLabel + fields is a newly
+  // typed one, which the server also saves for next time.
+  shipToSavedId?: string;
+  shipToLabel?: string;
+  shipToContactName?: string;
+  shipToPhone?: string;
+  shipToAddress1?: string;
+  shipToAddress2?: string;
+  shipToCity?: string;
+  shipToProvince?: string;
+  shipToZip?: string;
+  shipToCountry?: string;
+  expectedDeliveryAt?: string;
 };
+
+// Only the ship-to keys the caller actually set are forwarded, so an absent
+// Ship To stays absent rather than posting a row of empty strings the server
+// would have to distinguish from a real blank address.
+const SHIP_TO_KEYS = [
+  "shipToSavedId", "shipToLabel", "shipToContactName", "shipToPhone",
+  "shipToAddress1", "shipToAddress2", "shipToCity", "shipToProvince",
+  "shipToZip", "shipToCountry", "expectedDeliveryAt",
+] as const;
 
 export type CreatedSupplier = { id: string; name: string };
 
@@ -120,6 +143,9 @@ export const usePurchaseOrderActionsStore = create<PurchaseOrderActionsStore>()(
       terms: fields.terms,
       tags: JSON.stringify(fields.tags),
       ...(fields.productId ? { productId: fields.productId } : {}),
+      ...Object.fromEntries(
+        SHIP_TO_KEYS.filter((k) => fields[k] != null && fields[k] !== "").map((k) => [k, fields[k] as string]),
+      ),
     });
     set({ creatingPurchaseOrder: false });
     if (!json.success) {

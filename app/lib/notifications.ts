@@ -9,6 +9,7 @@ import {
   getAlertBatchEmailTemplate,
   getBackInStockCustomerTemplate,
   getPurchaseOrderEmailTemplate,
+  type PurchaseOrderEmailData,
   htmlToPlainText,
   type DigestEmailData,
   type AlertBatchEmailData,
@@ -22,6 +23,8 @@ import { sendWhatsAppTemplate } from './whatsapp.server';
 import { publishEvent } from './broadcast.server';
 import { getValidAsanaAccessToken, createAsanaTask, createAsanaSubtask, AsanaApiError } from './asana.server';
 import { realVariantTitle } from './variant-display';
+import { renderTemplatePreview, type PreviewTemplate } from "./email-preview.server";
+import { purchaseOrderConfirmUrl, confirmationDeadline, DEFAULT_CONFIRM_DAYS } from "./po-confirm.server";
 
 const transporter = nodemailer.createTransport({
   host: process.env.EMAIL_HOST,
@@ -961,18 +964,224 @@ export async function sendAlertBatchSlack(webhookUrl: string, data: AlertBatchEm
 // the generic "Stock Alert" fallback the other (merchant-facing) email types
 // in this file use. Falls back to the shop domain if the API call fails or
 // the store hasn't set a shop name/email (e.g. a fresh dev store).
-async function getShopIdentity(shop: string): Promise<{ name: string | null; email: string | null }> {
+type ShopIdentity = {
+  name: string | null;
+  email: string | null;
+  url: string | null;
+  address: {
+    address1: string | null; address2: string | null; city: string | null;
+    province: string | null; zip: string | null; country: string | null; phone: string | null;
+  } | null;
+};
+
+async function getShopIdentity(shop: string): Promise<ShopIdentity> {
+  const empty: ShopIdentity = { name: null, email: null, url: null, address: null };
   try {
     const { admin } = await unauthenticated.admin(shop);
+    // billingAddress is the merchant's own business address — the "From
+    // (Buyer)" block on the purchase order. Requested alongside identity so
+    // a PO send stays a single Shopify round trip.
     const res = await admin.graphql(`#graphql
-      query ShopIdentity { shop { name email } }
+      query ShopIdentity {
+        shop {
+          name email url
+          billingAddress { address1 address2 city provinceCode zip country phone }
+        }
+      }
     `);
-    const json = await res.json() as { data?: { shop?: { name: string | null; email: string | null } } };
-    return { name: json.data?.shop?.name ?? null, email: json.data?.shop?.email ?? null };
+    const json = await res.json() as {
+      data?: { shop?: {
+        name: string | null; email: string | null; url: string | null;
+        billingAddress?: {
+          address1: string | null; address2: string | null; city: string | null;
+          provinceCode: string | null; zip: string | null; country: string | null; phone: string | null;
+        } | null;
+      } };
+    };
+    const sh = json.data?.shop;
+    if (!sh) return empty;
+    const a = sh.billingAddress;
+    return {
+      name: sh.name ?? null,
+      email: sh.email ?? null,
+      url: sh.url ?? null,
+      address: a
+        ? { address1: a.address1, address2: a.address2, city: a.city,
+            province: a.provinceCode, zip: a.zip, country: a.country, phone: a.phone }
+        : null,
+    };
   } catch (err) {
     console.error(`[Notifications] Failed to fetch shop identity for ${shop}:`, err);
-    return { name: null, email: null };
+    return empty;
   }
+}
+
+// Sends a fully-populated preview of one of the document emails to the
+// merchant's own notification address.
+//
+// Subject is prefixed [Preview] and the PO carries no real number, so a copy
+// forwarded by mistake can't be taken for a live order.
+export async function sendTemplatePreviewEmail(
+  shop: string,
+  template: PreviewTemplate,
+  recipientsRaw?: string | null,
+): Promise<{ success: boolean; to?: string[]; error?: string }> {
+  const settings = await prisma.storeSettings.findUnique({ where: { shop } });
+  const raw = recipientsRaw || settings?.notificationEmail;
+  if (!raw) return { success: false, error: 'No notification email set — add one and save first.' };
+
+  const recipients = raw.split(',').map((e) => e.trim()).filter(Boolean);
+  if (recipients.length === 0) return { success: false, error: 'No valid recipient address.' };
+
+  const brand = settings ? toBrand(settings) : {};
+  try {
+    const { subject, html } = await renderTemplatePreview(shop, template, brand);
+    await transporter.sendMail({
+      from: settings ? fromAddress(settings) : { name: 'Stock Alert', address: process.env.EMAIL_USER || 'noreply@nazmulcodes.org' },
+      to: recipients.join(', '),
+      subject: `[Preview] ${subject}`,
+      html,
+      text: htmlToPlainText(html),
+    });
+    console.log(`[Notifications] ${template} preview sent to ${recipients.join(', ')} for ${shop}`);
+    return { success: true, to: recipients };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Failed to send preview.';
+    console.error(`[Notifications] ${template} preview failed for ${shop}:`, err);
+    return { success: false, error: message };
+  }
+}
+
+// Emails the supplier the one-time code that completes a confirmation.
+//
+// Sent to the address on the supplier record, never to anything supplied by
+// whoever opened the link — that is the entire security property.
+export async function sendSupplierConfirmCodeEmail(
+  shop: string,
+  to: string,
+  poNumber: number,
+  code: string,
+  expiresAt: Date,
+): Promise<boolean> {
+  const settings = await prisma.storeSettings.findUnique({ where: { shop } });
+  const storeName = settings?.brandSenderName || shop.replace('.myshopify.com', '');
+  const minutes = Math.max(1, Math.round((expiresAt.getTime() - Date.now()) / 60000));
+
+  try {
+    await transporter.sendMail({
+      from: settings ? fromAddress(settings) : { name: 'Stock Alert', address: process.env.EMAIL_USER || 'noreply@nazmulcodes.org' },
+      to,
+      subject: `Your confirmation code for PO-${poNumber}: ${code}`,
+      html: `
+        <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;max-width:480px;margin:0 auto;padding:28px 24px;">
+          <p style="margin:0 0 14px;font-size:14px;color:#0f172a;">Enter this code to confirm purchase order <strong>PO-${poNumber}</strong> from ${storeName.replace(/[<>&"]/g, '')}:</p>
+          <div style="font-size:30px;font-weight:800;letter-spacing:0.18em;color:#0f172a;background:#f1f5f9;border-radius:10px;padding:16px;text-align:center;">${code}</div>
+          <p style="margin:14px 0 0;font-size:12.5px;color:#64748b;">This code expires in ${minutes} minutes. If you didn&rsquo;t request it, you can ignore this email — nothing will be confirmed.</p>
+        </div>`,
+      text: `Your confirmation code for PO-${poNumber} is ${code}. It expires in ${minutes} minutes.`,
+    });
+    return true;
+  } catch (err) {
+    console.error(`[Notifications] Confirm code send failed for PO ${poNumber}:`, err);
+    return false;
+  }
+}
+
+// Maps a stored purchase order onto the email's data contract.
+//
+// Exported so the "send me a test" path renders through exactly the same
+// function as a real send — a preview that goes down its own code path is a
+// preview of the wrong thing.
+export function buildPurchaseOrderEmailData(
+  po: {
+    poNumber: number; totalCost: number | null; terms: string | null;
+    referenceNumber: string | null; supplierNote: string | null; createdAt: Date;
+    expectedDeliveryAt: Date | null; discountAmount: number | null; shippingCost: number | null;
+    taxRate: number | null; taxAmount: number | null;
+    shipToName: string | null; shipToContactName: string | null; shipToPhone: string | null;
+    shipToAddress1: string | null; shipToAddress2: string | null; shipToCity: string | null;
+    shipToProvince: string | null; shipToZip: string | null; shipToCountry: string | null;
+    supplier: {
+      name: string; email: string | null; phone: string | null; contactName: string | null;
+      currency: string | null; address1: string | null; address2: string | null; city: string | null;
+      province: string | null; zip: string | null; country: string | null;
+    };
+    lineItems: {
+      productTitle: string | null; variantTitle: string | null; sku: string | null;
+      quantityOrdered: number; unitCost: number | null; imageUrl: string | null;
+    }[];
+  },
+  storeName: string,
+  shopIdentity: ShopIdentity,
+  confirmUrl?: string | null,
+  confirm?: { days: number; deadline: Date } | null,
+): PurchaseOrderEmailData {
+  const addr = shopIdentity.address;
+  return {
+    poNumber: po.poNumber,
+    storeName,
+    totalCost: po.totalCost,
+    currency: po.supplier.currency,
+    terms: po.terms,
+    referenceNumber: po.referenceNumber,
+    supplierNote: po.supplierNote,
+    orderDate: po.createdAt,
+    expectedDeliveryAt: po.expectedDeliveryAt,
+    discountAmount: po.discountAmount,
+    shippingCost: po.shippingCost,
+    taxRate: po.taxRate,
+    taxAmount: po.taxAmount,
+    storeWebsite: shopIdentity.url,
+    confirmUrl: confirmUrl ?? null,
+    confirmDays: confirm?.days ?? null,
+    confirmDeadline: confirm?.deadline ?? null,
+    buyer: {
+      name: storeName,
+      email: shopIdentity.email,
+      phone: addr?.phone ?? null,
+      address1: addr?.address1 ?? null,
+      address2: addr?.address2 ?? null,
+      city: addr?.city ?? null,
+      province: addr?.province ?? null,
+      zip: addr?.zip ?? null,
+      country: addr?.country ?? null,
+    },
+    supplier: {
+      name: po.supplier.name,
+      contactName: po.supplier.contactName,
+      email: po.supplier.email,
+      phone: po.supplier.phone,
+      address1: po.supplier.address1,
+      address2: po.supplier.address2,
+      city: po.supplier.city,
+      province: po.supplier.province,
+      zip: po.supplier.zip,
+      country: po.supplier.country,
+    },
+    // Only rendered once a destination has actually been chosen — an empty
+    // Ship To card is worse than none at all.
+    shipTo: po.shipToName || po.shipToAddress1
+      ? {
+          name: po.shipToName || storeName,
+          contactName: po.shipToContactName,
+          phone: po.shipToPhone,
+          address1: po.shipToAddress1,
+          address2: po.shipToAddress2,
+          city: po.shipToCity,
+          province: po.shipToProvince,
+          zip: po.shipToZip,
+          country: po.shipToCountry,
+        }
+      : null,
+    lines: po.lineItems.map((li) => ({
+      productTitle: li.productTitle,
+      variantTitle: li.variantTitle,
+      sku: li.sku,
+      quantityOrdered: li.quantityOrdered,
+      unitCost: li.unitCost,
+      imageUrl: li.imageUrl,
+    })),
+  };
 }
 
 export async function sendPurchaseOrderEmail(shop: string, purchaseOrderId: string): Promise<{ success: boolean; error?: string }> {
@@ -985,7 +1194,17 @@ export async function sendPurchaseOrderEmail(shop: string, purchaseOrderId: stri
     getShopIdentity(shop),
   ]);
   if (!po) return { success: false, error: 'Purchase order not found.' };
-  if (!po.supplier.email) return { success: false, error: 'Supplier has no email on file.' };
+  if (!po.supplier.email) {
+    // The PO detail page hides the send button in this case and offers the
+    // supplier's website instead, so this is a guard rather than a path a
+    // merchant normally reaches.
+    return {
+      success: false,
+      error: po.supplier.website
+        ? 'Supplier has no email on file — order from their website instead.'
+        : 'Supplier has no email or website on file. Add one to the supplier record.',
+    };
+  }
 
   // Merchant-set branding wins if they've configured it; otherwise the real
   // Shopify shop name reads far better to a supplier than the raw
@@ -999,23 +1218,29 @@ export async function sendPurchaseOrderEmail(shop: string, purchaseOrderId: stri
   const bcc = settings?.notificationEmail || undefined;
 
   const brand = settings ? toBrand(settings) : {};
-  const { subject, html } = getPurchaseOrderEmailTemplate({
-    poNumber: po.poNumber,
-    supplierName: po.supplier.name,
-    storeName,
-    totalCost: po.totalCost,
-    currency: po.supplier.currency,
-    terms: po.terms,
-    referenceNumber: po.referenceNumber,
-    supplierNote: po.supplierNote,
-    lines: po.lineItems.map((li) => ({
-      productTitle: li.productTitle,
-      variantTitle: li.variantTitle,
-      sku: li.sku,
-      quantityOrdered: li.quantityOrdered,
-      unitCost: li.unitCost,
-    })),
-  }, brand);
+  // The confirmation window is stamped now, at send time, and frozen on the
+  // order: the supplier is told a specific date in the email, so a later
+  // change to the store setting must not move it under them. Re-sending
+  // deliberately issues a fresh window.
+  const confirmDays = settings?.supplierConfirmDays ?? DEFAULT_CONFIRM_DAYS;
+  const deadline = confirmationDeadline(new Date(), confirmDays);
+  await prisma.purchaseOrder.update({
+    where: { id: po.id },
+    data: { confirmationExpiresAt: deadline },
+  });
+
+  const { subject, html } = getPurchaseOrderEmailTemplate(
+    // The confirm link turns "reply and tell us" into one click, and is what
+    // moves the order to `confirmed` without the merchant chasing anyone.
+    buildPurchaseOrderEmailData(
+      po,
+      storeName,
+      shopIdentity,
+      purchaseOrderConfirmUrl(po.id, po.supplier.email),
+      { days: confirmDays, deadline },
+    ),
+    brand,
+  );
 
   try {
     await transporter.sendMail({

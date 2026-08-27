@@ -7,7 +7,8 @@ import prisma from "../db.server";
 import { getCachedSession, getCachedSettings, invalidateShopCache } from "../lib/shop-cache.server";
 import { canUseFeature } from "../lib/plan-limits";
 import { isValidDigestTimezone, DIGEST_TIMEZONES, WEEKDAY_OPTIONS, formatHourLabel } from "../lib/timezones";
-import { getLowStockEmailTemplate } from "../lib/email-templates";
+import { renderTemplatePreview } from "../lib/email-preview.server";
+import { sendTemplatePreviewEmail } from "../lib/notifications";
 import { SSEErrorRetry } from "../components/Skeleton";
 import type { SettingsData } from "../lib/settings-data.server";
 import type { IntegrationsData } from "../lib/integrations-data.server";
@@ -30,21 +31,16 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const shop = session.shop;
   const settings = await getCachedSettings(shop);
 
-  const preview = getLowStockEmailTemplate(
-    {
-      storeName: shop.replace(".myshopify.com", ""),
-      shopDomain: shop,
-      productTitle: "Sample Product",
-      productId: "0",
-      currentQuantity: 3,
-      threshold: 10,
-    },
-    {
-      logoUrl: settings?.brandLogoUrl ?? null,
-      color: settings?.brandColor ?? null,
-      senderName: settings?.brandSenderName ?? null,
-    },
-  );
+  const brand = {
+    logoUrl: settings?.brandLogoUrl ?? null,
+    color: settings?.brandColor ?? null,
+    senderName: settings?.brandSenderName ?? null,
+  };
+
+  // The real report template, built from this store's own products — the
+  // point of a preview is to show what will actually arrive, so it renders
+  // through the same function the scheduled send uses.
+  const preview = await renderTemplatePreview(shop, "inventory_report", brand);
 
   return { previewSubject: preview.subject, previewHtml: preview.html };
 };
@@ -52,12 +48,38 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 // Scoped to exactly the fields app.settings.tsx's action no longer touches
 // (see its shrink) — the two actions never write overlapping StoreSettings
 // columns, so there's exactly one save-path per field.
+const TEMPLATE_TABS = [
+  { key: "inventory_report" as const, label: "Stock Alert Report" },
+  { key: "purchase_order" as const, label: "Purchase Order" },
+];
+
 export const action = async ({ request }: ActionFunctionArgs) => {
   const { session } = await authenticate.admin(request);
   const shop = session.shop;
   const storeSession = await getCachedSession(shop);
   const plan = storeSession?.plan ?? "basic";
   const form = await request.formData();
+  const intent = form.get("intent") as string | null;
+
+  // Both handled before the settings parsing below: neither touches settings,
+  // and falling through would re-save the form on every preview click.
+  if (intent === "preview_email" || intent === "send_email_preview") {
+    const template = form.get("template") === "purchase_order" ? "purchase_order" : "inventory_report";
+    const settings = await getCachedSettings(shop);
+    const brand = {
+      logoUrl: settings?.brandLogoUrl ?? null,
+      color: settings?.brandColor ?? null,
+      senderName: settings?.brandSenderName ?? null,
+    };
+
+    if (intent === "preview_email") {
+      const preview = await renderTemplatePreview(shop, template, brand);
+      return { intent: "preview_email", template, previewSubject: preview.subject, previewHtml: preview.html };
+    }
+    const result = await sendTemplatePreviewEmail(shop, template);
+    return { intent: "send_email_preview", template, sendResult: result };
+  }
+
   const bool = (key: string) => form.get(key) === "true";
 
   const clampHour = (raw: string | null, fallback: number) => {
@@ -100,6 +122,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 // no stored row yet — used as the placeholder while the SSE payloads are
 // still in flight.
 const DEFAULT_SETTINGS: SettingsData["settings"] = {
+  supplierConfirmDays: 7,
   autoHideEnabled: false,
   autoRepublishEnabled: false,
   lowStockThreshold: 5,
@@ -151,6 +174,20 @@ export default function NotificationCenterPage() {
 
 function NotificationCenterContent() {
   const { previewSubject, previewHtml } = useLoaderData<typeof loader>();
+  const [activeTemplate, setActiveTemplate] = useState<"inventory_report" | "purchase_order">("inventory_report");
+  const previewFetcher = useFetcher<typeof action>();
+
+  const previewData = previewFetcher.data && "intent" in previewFetcher.data && previewFetcher.data.intent === "preview_email"
+    ? (previewFetcher.data as { previewSubject: string; previewHtml: string })
+    : null;
+  const sendResult = previewFetcher.data && "intent" in previewFetcher.data && previewFetcher.data.intent === "send_email_preview"
+    ? (previewFetcher.data as { sendResult: { success: boolean; to?: string[]; error?: string } }).sendResult
+    : null;
+  const sendingPreview = previewFetcher.state !== "idle";
+  // The loader already rendered the report, so the first paint has content
+  // without a round trip; switching tabs replaces it.
+  const shownHtml = previewData?.previewHtml ?? (activeTemplate === "inventory_report" ? previewHtml : null);
+  const shownSubject = previewData?.previewSubject ?? (activeTemplate === "inventory_report" ? previewSubject : "Loading preview…");
   const loading = useSettingsStore((s) => s.data === null);
   const plan = useSettingsStore((s) => s.data?.plan) ?? "basic";
   const settings = useSettingsStore((s) => s.data?.settings) ?? DEFAULT_SETTINGS;
@@ -331,16 +368,71 @@ function NotificationCenterContent() {
       </div>
 
       <div style={{ marginTop: 24 }}>
-        <s-section heading="Alert Preview">
+        <s-section heading="Email Templates">
           <p style={{ fontSize: 13, color: "#6b7280", marginTop: 0 }}>
-            A sample low-stock email, rendered with your current branding — {previewSubject}
+            Rendered from your own products, supplier and branding — this is what actually gets sent.
           </p>
-          {previewHtml && (
+
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
+            {TEMPLATE_TABS.map((t) => {
+              const active = t.key === activeTemplate;
+              return (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => {
+                    setActiveTemplate(t.key);
+                    previewFetcher.submit({ intent: "preview_email", template: t.key }, { method: "post" });
+                  }}
+                  style={{
+                    padding: "7px 14px", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer",
+                    border: active ? "1px solid #4f46e5" : "1px solid #d1d5db",
+                    background: active ? "#eef2ff" : "#fff",
+                    color: active ? "#3730a3" : "#374151",
+                  }}
+                >
+                  {t.label}
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              disabled={sendingPreview}
+              onClick={() => previewFetcher.submit({ intent: "send_email_preview", template: activeTemplate }, { method: "post" })}
+              style={{
+                marginLeft: "auto", padding: "7px 14px", borderRadius: 8, fontSize: 13, fontWeight: 600,
+                border: "none", background: sendingPreview ? "#9ca3af" : "#4f46e5", color: "#fff",
+                cursor: sendingPreview ? "not-allowed" : "pointer",
+              }}
+            >
+              {sendingPreview ? "Sending…" : "Send test to my inbox"}
+            </button>
+          </div>
+
+          {sendResult && (
+            <div
+              role="status"
+              style={{
+                marginBottom: 12, padding: "9px 13px", borderRadius: 8, fontSize: 12.5,
+                background: sendResult.success ? "#ecfdf5" : "#fef2f2",
+                border: `1px solid ${sendResult.success ? "#a7f3d0" : "#fecaca"}`,
+                color: sendResult.success ? "#065f46" : "#991b1b",
+              }}
+            >
+              {sendResult.success
+                ? `Test sent to ${(sendResult.to ?? []).join(", ")}.`
+                : sendResult.error}
+            </div>
+          )}
+
+          <p style={{ fontSize: 12, color: "#9ca3af", margin: "0 0 8px" }}>{shownSubject}</p>
+          {shownHtml && (
             <iframe
-              title="Alert email preview"
-              srcDoc={previewHtml}
+              title="Email template preview"
+              srcDoc={shownHtml}
               sandbox=""
-              style={{ width: "100%", height: 420, border: "1px solid #e5e7eb", borderRadius: 8, background: "#fff" }}
+              style={{ width: "100%", height: 520, border: "1px solid #e5e7eb", borderRadius: 8, background: "#fff" }}
             />
           )}
         </s-section>

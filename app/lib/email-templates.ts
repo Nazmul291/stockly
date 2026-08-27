@@ -87,7 +87,10 @@ function esc(str: string | null | undefined): string {
   return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-function shell(previewText: string, body: string, brand: BrandConfig = {}): string {
+// maxWidth is a parameter because the purchase order is a document, not a
+// notification: seven columns of line items don't fit the 600px that suits
+// the alert emails.
+function shell(previewText: string, body: string, brand: BrandConfig = {}, maxWidth = 600): string {
   const accentColor = brand.color || DEFAULT_COLOR;
   const padding = '&nbsp;&zwnj;'.repeat(40);
   return `<!DOCTYPE html>
@@ -98,12 +101,26 @@ function shell(previewText: string, body: string, brand: BrandConfig = {}): stri
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <title>Stock Alert</title>
 <!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->
+<style>
+  /* Side-by-side panels become full-width rows on a phone. Clients that
+     ignore <style> (older Outlook) keep the desktop layout, which is why
+     the columns are tables with explicit widths rather than floats. */
+  @media only screen and (max-width:600px) {
+    .sa-col { display:block !important; width:100% !important; max-width:100% !important; }
+    .sa-col + .sa-col { margin-top:12px !important; }
+    .sa-hide-sm { display:none !important; }
+    /* The paired party cards; they carry their own bottom margin because the
+       spacer cell between them is hidden at this width. */
+    .sa-card-col { display:block !important; width:100% !important; margin-bottom:12px !important; }
+    .sa-stack { display:block !important; width:100% !important; text-align:left !important; }
+  }
+</style>
 </head>
 <body style="margin:0;padding:0;background:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;">
 <div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;">${esc(previewText)}${padding}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6;">
   <tr><td style="padding:32px 16px;" align="center">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.08);">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:${maxWidth}px;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.08);">
       ${body}
       <!-- Footer -->
       <tr><td style="background:#f9fafb;border-top:1px solid #e5e7eb;padding:24px 32px;text-align:center;font-size:13px;color:#9ca3af;line-height:1.6;">
@@ -337,6 +354,8 @@ export interface DigestProduct {
   sku: string | null;
   currentQuantity: number;
   inventoryStatus: string;
+  imageUrl?: string | null;
+  productUrl?: string | null;
 }
 
 export interface DigestEmailData {
@@ -344,69 +363,41 @@ export interface DigestEmailData {
   frequency: 'Daily' | 'Weekly';
   outOfStock: DigestProduct[];
   lowStock: DigestProduct[];
+  storeName?: string | null;
+  recipientName?: string | null;
+  // Store-wide low-stock threshold, used as the Reorder Point column.
+  defaultReorderPoint?: number | null;
+  totalNeedingAction?: number | null;
+  dashboardUrl?: string | null;
+  settingsUrl?: string | null;
+  unsubscribeUrl?: string | null;
 }
 
 export function getDigestEmailTemplate(data: DigestEmailData, brand: BrandConfig = {}): { subject: string; html: string } {
-  const storeName = data.shop.replace('.myshopify.com', '');
-  const totalAtRisk = data.outOfStock.length + data.lowStock.length;
+  const toItem = (p: DigestProduct): InventoryReportItem => ({
+    productTitle: p.productTitle,
+    sku: p.sku,
+    currentQuantity: p.currentQuantity,
+    reorderPoint: data.defaultReorderPoint ?? null,
+    imageUrl: p.imageUrl ?? null,
+    productUrl: p.productUrl ?? null,
+  });
 
-  const productRow = (p: DigestProduct, isOut: boolean) => `
-    <tr>
-      <td style="padding:10px 16px;border-bottom:1px solid #f3f4f6;">
-        <div style="font-weight:600;font-size:14px;color:#111827;">${esc(p.productTitle ?? 'Unknown')}</div>
-        ${p.sku ? `<div style="font-size:12px;color:#9ca3af;margin-top:1px;">SKU: ${esc(p.sku)}</div>` : ''}
-      </td>
-      <td style="padding:10px 16px;border-bottom:1px solid #f3f4f6;text-align:right;white-space:nowrap;">
-        <span style="font-size:14px;font-weight:700;color:${isOut ? '#dc2626' : '#d97706'};">${p.currentQuantity}</span>
-        <span style="display:inline-block;margin-left:8px;padding:2px 8px;border-radius:10px;background:${isOut ? '#fee2e2' : '#fef3c7'};color:${isOut ? '#991b1b' : '#92400e'};font-size:11px;font-weight:600;">${isOut ? 'Out of Stock' : 'Low Stock'}</span>
-      </td>
-    </tr>`;
-
-  const rows = [
-    ...data.outOfStock.map(p => productRow(p, true)),
-    ...data.lowStock.map(p => productRow(p, false)),
-  ].join('');
-
-  const body = `
-    ${header('📦', `${data.frequency} Inventory Digest`, `${totalAtRisk} product${totalAtRisk !== 1 ? 's' : ''} need${totalAtRisk === 1 ? 's' : ''} attention — ${storeName}`, brand)}
-    <tr>
-      <td style="padding:24px 32px 0;">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;">
-          <tr>
-            <td style="padding:16px 20px;background:#f9fafb;text-align:center;border-right:1px solid #e5e7eb;">
-              <div style="font-size:11px;font-weight:600;color:#9ca3af;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:6px;">Out of Stock</div>
-              <div style="font-size:30px;font-weight:800;color:#dc2626;line-height:1;">${data.outOfStock.length}</div>
-            </td>
-            <td style="padding:16px 20px;background:#f9fafb;text-align:center;">
-              <div style="font-size:11px;font-weight:600;color:#9ca3af;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:6px;">Low Stock</div>
-              <div style="font-size:30px;font-weight:800;color:#d97706;line-height:1;">${data.lowStock.length}</div>
-            </td>
-          </tr>
-        </table>
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;margin-bottom:24px;">
-          <tr style="background:#f9fafb;">
-            <th style="padding:10px 16px;text-align:left;font-size:12px;font-weight:600;color:#6b7280;text-transform:uppercase;letter-spacing:0.06em;border-bottom:1px solid #e5e7eb;">Product</th>
-            <th style="padding:10px 16px;text-align:right;font-size:12px;font-weight:600;color:#6b7280;text-transform:uppercase;letter-spacing:0.06em;border-bottom:1px solid #e5e7eb;">Stock</th>
-          </tr>
-          ${rows}
-        </table>
-        <table role="presentation" cellpadding="0" cellspacing="0" style="margin-bottom:8px;">
-          <tr>
-            <td style="border-radius:8px;${brandBg(brand.color)}">
-              <a href="https://admin.shopify.com/store/${storeName}/apps/${process.env.SHOPIFY_API_KEY}/app/products?filter=out_of_stock"
-                style="display:inline-block;padding:13px 28px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px;line-height:1;">
-                View At-Risk Products &rarr;
-              </a>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>`;
-
-  return {
-    subject: `📦 ${data.frequency} Digest: ${totalAtRisk} product${totalAtRisk !== 1 ? 's' : ''} need${totalAtRisk === 1 ? 's' : ''} attention`,
-    html: shell(`${totalAtRisk} products need attention — ${storeName}`, body, brand),
-  };
+  return getInventoryReportTemplate({
+    storeName: data.storeName || data.shop.replace('.myshopify.com', ''),
+    recipientName: data.recipientName,
+    frequency: data.frequency,
+    outOfStock: data.outOfStock.map(toItem),
+    lowStock: data.lowStock.map(toItem),
+    // A digest is a point-in-time snapshot of what's at risk; it carries no
+    // record of what came *back* into stock, so that section is omitted
+    // rather than shown empty.
+    backInStock: [],
+    totalNeedingAction: data.totalNeedingAction ?? null,
+    dashboardUrl: data.dashboardUrl,
+    settingsUrl: data.settingsUrl,
+    unsubscribeUrl: data.unsubscribeUrl,
+  }, brand);
 }
 
 export interface AlertBatchEvent {
@@ -414,6 +405,11 @@ export interface AlertBatchEvent {
   variantTitle: string | null;
   sku: string | null;
   quantityAtAlert: number | null;
+  // The threshold that actually fired this alert, straight from
+  // AlertHistory — exact, unlike the digest's store-wide default.
+  thresholdTriggered?: number | null;
+  imageUrl?: string | null;
+  productUrl?: string | null;
 }
 
 export interface AlertBatchEmailData {
@@ -421,6 +417,11 @@ export interface AlertBatchEmailData {
   outOfStock: AlertBatchEvent[];
   lowStock: AlertBatchEvent[];
   restock: AlertBatchEvent[];
+  storeName?: string | null;
+  recipientName?: string | null;
+  dashboardUrl?: string | null;
+  settingsUrl?: string | null;
+  unsubscribeUrl?: string | null;
 }
 
 // The once-daily batched summary for merchants who've turned off instant
@@ -428,99 +429,27 @@ export interface AlertBatchEmailData {
 // the day's actual logged events, unlike getDigestEmailTemplate above which
 // queries live current-state and is a wholly separate feature.
 export function getAlertBatchEmailTemplate(data: AlertBatchEmailData, brand: BrandConfig = {}): { subject: string; html: string } {
-  const storeName = data.shop.replace('.myshopify.com', '');
-  const total = data.outOfStock.length + data.lowStock.length + data.restock.length;
+  const toItem = (e: AlertBatchEvent): InventoryReportItem => ({
+    productTitle: e.productTitle,
+    variantTitle: e.variantTitle,
+    sku: e.sku,
+    currentQuantity: e.quantityAtAlert,
+    reorderPoint: e.thresholdTriggered ?? null,
+    imageUrl: e.imageUrl ?? null,
+    productUrl: e.productUrl ?? null,
+  });
 
-  const BADGES = {
-    outOfStock: { text: 'Out of Stock', bg: '#fee2e2', color: '#991b1b' },
-    lowStock: { text: 'Low Stock', bg: '#fef3c7', color: '#92400e' },
-    restock: { text: 'Back in Stock', bg: '#d1fae5', color: '#065f46' },
-  } as const;
-
-  const eventRow = (e: AlertBatchEvent, badge: { text: string; bg: string; color: string }) => `
-    <tr>
-      <td style="padding:10px 16px;border-bottom:1px solid #f3f4f6;">
-        <div style="font-weight:600;font-size:14px;color:#111827;">${esc(e.productTitle ?? 'Unknown')}${realVariantTitle(e.variantTitle) ? ` — ${esc(realVariantTitle(e.variantTitle)!)}` : ''}</div>
-        ${e.sku ? `<div style="font-size:12px;color:#9ca3af;margin-top:1px;">SKU: ${esc(e.sku)}</div>` : ''}
-      </td>
-      <td style="padding:10px 16px;border-bottom:1px solid #f3f4f6;text-align:right;white-space:nowrap;">
-        ${e.quantityAtAlert != null ? `<span style="font-size:14px;font-weight:700;color:${badge.color};">${e.quantityAtAlert}</span>` : ''}
-        <span style="display:inline-block;margin-left:8px;padding:2px 8px;border-radius:10px;background:${badge.bg};color:${badge.color};font-size:11px;font-weight:600;">${badge.text}</span>
-      </td>
-    </tr>`;
-
-  const rows = [
-    ...data.outOfStock.map((e) => eventRow(e, BADGES.outOfStock)),
-    ...data.lowStock.map((e) => eventRow(e, BADGES.lowStock)),
-    ...data.restock.map((e) => eventRow(e, BADGES.restock)),
-  ].join('');
-
-  const summaryCell = (label: string, count: number, color: string, last: boolean) => `
-    <td style="padding:16px 20px;background:#f9fafb;text-align:center;${last ? '' : 'border-right:1px solid #e5e7eb;'}">
-      <div style="font-size:11px;font-weight:600;color:#9ca3af;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:6px;">${label}</div>
-      <div style="font-size:30px;font-weight:800;color:${color};line-height:1;">${count}</div>
-    </td>`;
-
-  // Deep-links into this app's own Products page, pre-filtered to the tab
-  // matching that section — not Shopify's own admin — so clicking through
-  // from "3 out of stock" lands the merchant directly on the filtered list
-  // instead of the app's dashboard. Back in Stock has no dedicated tab (a
-  // restock isn't a persistent status the way low/out of stock are), so it
-  // points at "in_stock" — the closest match, since a just-restocked product
-  // now lives there. Each button only renders when that section has events.
-  const productsTabUrl = (filter: string) =>
-    `https://admin.shopify.com/store/${storeName}/apps/${process.env.SHOPIFY_API_KEY}/app/products?filter=${filter}`;
-
-  const ctaButton = (label: string, filter: string) => `
-    <tr>
-      <td style="padding-bottom:10px;">
-        <table role="presentation" cellpadding="0" cellspacing="0">
-          <tr>
-            <td style="border-radius:8px;${brandBg(brand.color)}">
-              <a href="${productsTabUrl(filter)}"
-                style="display:inline-block;padding:11px 22px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px;line-height:1;">
-                ${esc(label)} &rarr;
-              </a>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>`;
-
-  const ctaRows = [
-    data.outOfStock.length > 0 ? ctaButton('View Out of Stock Products', 'out_of_stock') : '',
-    data.lowStock.length > 0 ? ctaButton('View Low Stock Products', 'low_stock') : '',
-    data.restock.length > 0 ? ctaButton('View In-Stock Products', 'in_stock') : '',
-  ].join('');
-
-  const body = `
-    ${header('🔔', 'Daily Alert Summary', `${total} alert${total !== 1 ? 's' : ''} today — ${storeName}`, brand)}
-    <tr>
-      <td style="padding:24px 32px 0;">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;">
-          <tr>
-            ${summaryCell('Out of Stock', data.outOfStock.length, BADGES.outOfStock.color, false)}
-            ${summaryCell('Low Stock', data.lowStock.length, BADGES.lowStock.color, false)}
-            ${summaryCell('Back in Stock', data.restock.length, BADGES.restock.color, true)}
-          </tr>
-        </table>
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;margin-bottom:24px;">
-          <tr style="background:#f9fafb;">
-            <th style="padding:10px 16px;text-align:left;font-size:12px;font-weight:600;color:#6b7280;text-transform:uppercase;letter-spacing:0.06em;border-bottom:1px solid #e5e7eb;">Product</th>
-            <th style="padding:10px 16px;text-align:right;font-size:12px;font-weight:600;color:#6b7280;text-transform:uppercase;letter-spacing:0.06em;border-bottom:1px solid #e5e7eb;">Event</th>
-          </tr>
-          ${rows}
-        </table>
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:8px;">
-          ${ctaRows}
-        </table>
-      </td>
-    </tr>`;
-
-  return {
-    subject: `🔔 Daily Alert Summary: ${total} alert${total !== 1 ? 's' : ''} — ${storeName}`,
-    html: shell(`${total} alerts today — ${storeName}`, body, brand),
-  };
+  return getInventoryReportTemplate({
+    storeName: data.storeName || data.shop.replace('.myshopify.com', ''),
+    recipientName: data.recipientName,
+    frequency: 'Daily',
+    outOfStock: data.outOfStock.map(toItem),
+    lowStock: data.lowStock.map(toItem),
+    backInStock: data.restock.map(toItem),
+    dashboardUrl: data.dashboardUrl,
+    settingsUrl: data.settingsUrl,
+    unsubscribeUrl: data.unsubscribeUrl,
+  }, brand);
 }
 
 export interface PurchaseOrderEmailLine {
@@ -529,26 +458,66 @@ export interface PurchaseOrderEmailLine {
   sku: string | null;
   quantityOrdered: number;
   unitCost: number | null;
+  // Snapshotted on the line at creation, so the email shows the product as
+  // it was ordered. Absent on every PO created before the column existed —
+  // the row then renders without a thumbnail rather than a broken image.
+  imageUrl?: string | null;
+}
+
+// One of the three address blocks at the top of the document.
+export interface PurchaseOrderEmailParty {
+  name: string;
+  contactName?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  address1?: string | null;
+  address2?: string | null;
+  city?: string | null;
+  province?: string | null;
+  zip?: string | null;
+  country?: string | null;
 }
 
 export interface PurchaseOrderEmailData {
   poNumber: number;
-  supplierName: string;
   storeName: string;
   lines: PurchaseOrderEmailLine[];
   totalCost: number | null;
-  // Supplier's own currency — purely informational (this app has no
-  // invoicing of its own), null for every PO created before this field
-  // existed on Supplier.
   currency?: string | null;
-  // This order's own terms/reference/note — terms defaults from the
-  // supplier's paymentTerms at creation time but can be overridden per PO,
-  // so this (not supplier.paymentTerms) is the value that actually shipped
-  // on this specific order.
   terms?: string | null;
   referenceNumber?: string | null;
   supplierNote?: string | null;
+
+  // The three address blocks. `buyer` and `shipTo` are optional so a PO
+  // created before these fields existed still renders — the block is simply
+  // omitted rather than shown empty.
+  supplier: PurchaseOrderEmailParty;
+  buyer?: PurchaseOrderEmailParty | null;
+  shipTo?: PurchaseOrderEmailParty | null;
+
+  orderDate?: Date | string | null;
+  expectedDeliveryAt?: Date | string | null;
+
+  // Money breakdown. Null means "not set on this order" and renders as zero;
+  // the subtotal is always computed from the lines so it can't drift from
+  // what's printed above it.
+  discountAmount?: number | null;
+  shippingCost?: number | null;
+  taxRate?: number | null;
+  taxAmount?: number | null;
+
+  paymentMethod?: string | null;
+  storeWebsite?: string | null;
+  // How long the supplier has to confirm, and the exact date that runs out.
+  // Printed in the terms so the deadline is in writing, not just implied by
+  // a link that stops working.
+  confirmDays?: number | null;
+  confirmDeadline?: Date | string | null;
+  // When present, the supplier gets a one-click confirm button instead of
+  // only being asked to reply.
+  confirmUrl?: string | null;
 }
+
 
 // Common currency codes only — good enough for the merchants this app
 // targets. Falls back to the code itself (e.g. "kr 12.00" for an
@@ -563,49 +532,519 @@ function currencyPrefix(currency: string | null | undefined): string {
   return CURRENCY_SYMBOLS[currency.toUpperCase()] ?? `${currency.toUpperCase()} `;
 }
 
+const PO_NAVY = '#0f2a5c';
+const PO_BLUE = '#2563eb';
+
+function fmtDate(d: Date | string | null | undefined): string | null {
+  if (!d) return null;
+  const date = typeof d === 'string' ? new Date(d) : d;
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+}
+
+// The three party blocks on a purchase order.
+//
+// Laid out as a card with a labelled header strip over a body, rather than
+// one flat run of text: the supplier's own address and the person to contact
+// about the order are different questions, and reading them as a single
+// column made the merchant hunt for the one they wanted.
+//
+// The supplier takes a full-width card with its address and contact details
+// side by side, because it carries the most detail. Buyer and Ship To sit
+// underneath as a pair — the two together answer "who ordered this, and
+// where does it go", which is the comparison a reader actually makes.
+
+const CARD_CHROME = 'border:1px solid #e8edf5;border-radius:10px;background:#ffffff;';
+
+// The inside of a card, without its frame.
+//
+// Split out because the frame lives in two different places. A card that
+// stands alone gets its own table (partyCard below). The two paired cards
+// instead put the frame on the <td> itself: cells in a table row always share
+// the row's height, so a short Ship To block stretches to match a taller
+// Buyer block. Nesting a table inside the cell would undo that — the inner
+// table shrinks to its own content and the cards come out ragged.
+//
+// There is no flexbox or grid to fall back on here; equal-height columns in
+// email are a table-row property or nothing.
+function cardInner(icon: string, label: string, body: string): string {
+  return `
+    <div style="padding:10px 16px;border-bottom:1px solid #eef2f7;font-size:11px;font-weight:700;color:#64748b;letter-spacing:0.08em;text-transform:uppercase;">
+      ${icon}&nbsp; ${esc(label)}
+    </div>
+    <div style="padding:14px 16px;">${body}</div>`;
+}
+
+function partyCard(icon: string, label: string, body: string): string {
+  return `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${CARD_CHROME}">
+      <tr><td style="padding:0;">${cardInner(icon, label, body)}</td></tr>
+    </table>`;
+}
+
+// Name over street address — the postal half of a party.
+function partyAddress(party: PurchaseOrderEmailParty): string {
+  const cityLine = [party.city, party.province].filter(Boolean).join(', ');
+  const regionLine = [cityLine, party.zip].filter(Boolean).join(', ');
+  const lines = [party.address1, party.address2, regionLine, party.country]
+    .filter((l) => l && l.trim().length > 0) as string[];
+
+  return `
+    <div style="font-size:14px;font-weight:700;color:#0f172a;margin-bottom:4px;">${esc(party.name)}</div>
+    ${lines.map((l) => `<div style="font-size:12.5px;color:#475569;line-height:1.65;">${esc(l)}</div>`).join('')}`;
+}
+
+// Who to talk to — labelled, because "Jane Doe" on its own is ambiguous next
+// to a company name.
+function partyContact(party: PurchaseOrderEmailParty, opts: { showEmail?: boolean } = {}): string {
+  const row = (label: string, value: string, isLink = false) => `
+    <div style="font-size:12.5px;color:#475569;line-height:1.75;">
+      <em style="color:#64748b;">${label}:</em>
+      ${isLink ? `<a href="mailto:${esc(value)}" style="color:#2563eb;text-decoration:underline;">${esc(value)}</a>` : esc(value)}
+    </div>`;
+
+  const parts = [
+    party.contactName ? row('Contact', party.contactName) : '',
+    party.email && opts.showEmail !== false ? row('Email', party.email, true) : '',
+    party.phone ? row('Phone', party.phone) : '',
+  ].filter(Boolean);
+  return parts.join('');
+}
+
 export function getPurchaseOrderEmailTemplate(data: PurchaseOrderEmailData, brand: BrandConfig = {}): { subject: string; html: string } {
   const symbol = currencyPrefix(data.currency);
-  const money = (amount: number) => `${symbol}${amount.toFixed(2)}`;
+  // Grouped thousands: a four-figure line total is common on a purchase
+  // order and "$5200.00" reads as a typo next to "$5,200.00".
+  const money = (amount: number) =>
+    `${symbol}${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const accent = brand.color || PO_BLUE;
 
-  const lineRow = (l: PurchaseOrderEmailLine) => `
-    <tr>
-      <td style="padding:10px 16px;border-bottom:1px solid #f3f4f6;">
-        <div style="font-weight:600;font-size:14px;color:#111827;">${esc(l.productTitle ?? 'Unknown')}${realVariantTitle(l.variantTitle) ? ` — ${esc(realVariantTitle(l.variantTitle)!)}` : ''}</div>
-        ${l.sku ? `<div style="font-size:12px;color:#9ca3af;margin-top:1px;">SKU: ${esc(l.sku)}</div>` : ''}
-      </td>
-      <td style="padding:10px 16px;border-bottom:1px solid #f3f4f6;text-align:right;white-space:nowrap;font-size:14px;color:#111827;">${l.quantityOrdered}</td>
-      <td style="padding:10px 16px;border-bottom:1px solid #f3f4f6;text-align:right;white-space:nowrap;font-size:14px;color:#111827;">${l.unitCost != null ? money(l.unitCost) : '—'}</td>
-      <td style="padding:10px 16px;border-bottom:1px solid #f3f4f6;text-align:right;white-space:nowrap;font-size:14px;font-weight:600;color:#111827;">${l.unitCost != null ? money(l.unitCost * l.quantityOrdered) : '—'}</td>
-    </tr>`;
-
-  const rows = data.lines.map(lineRow).join('');
+  // Computed from the lines rather than taken from the caller: the printed
+  // rows and the subtotal under them must agree by construction.
+  const subtotal = data.lines.reduce((sum, l) => sum + (l.unitCost != null ? l.unitCost * l.quantityOrdered : 0), 0);
+  const discount = data.discountAmount ?? 0;
+  const shipping = data.shippingCost ?? 0;
+  const taxRate = data.taxRate ?? 0;
+  const tax = data.taxAmount ?? (taxRate > 0 ? (subtotal - discount) * (taxRate / 100) : 0);
+  // totalCost is what the merchant saw when creating the order; falling back
+  // to the computed figure keeps older POs (which have no stored total)
+  // consistent with their own line items.
+  const total = data.totalCost ?? subtotal - discount + shipping + tax;
   const missingCostCount = data.lines.filter((l) => l.unitCost == null).length;
 
-  const body = `
-    ${header('📋', `Purchase Order #${data.poNumber}`, `From ${data.storeName}`, brand)}
+  const orderDate = fmtDate(data.orderDate);
+  const deliveryDate = fmtDate(data.expectedDeliveryAt);
+  const confirmBy = fmtDate(data.confirmDeadline);
+  const confirmDays = data.confirmDays ?? null;
+  // Spells out both the window and the date it lands on, so the supplier
+  // doesn't have to count days from whenever they happened to open the mail.
+  const confirmTerm = confirmBy
+    ? `Please confirm this order by <strong style="color:#0f172a;">${esc(confirmBy)}</strong>${confirmDays ? ` (within ${confirmDays} day${confirmDays === 1 ? '' : 's'})` : ''}. After that the confirmation link expires and the order will need to be reissued.`
+    : 'Please confirm the order within 24 hours of receiving this purchase order.';
+
+  const lineRow = (l: PurchaseOrderEmailLine, i: number) => {
+    const variant = realVariantTitle(l.variantTitle);
+    return `
     <tr>
-      <td style="padding:24px 32px 0;">
-        ${data.referenceNumber ? `<p style="margin:0 0 8px;font-size:13px;color:#6b7280;">Reference: <strong style="color:#111827;">${esc(data.referenceNumber)}</strong></p>` : ''}
-        ${data.terms ? `<p style="margin:0 0 8px;font-size:13px;color:#6b7280;">Terms: <strong style="color:#111827;">${esc(data.terms)}</strong></p>` : ''}
-        ${data.supplierNote ? `<p style="margin:0 0 16px;font-size:13px;color:#111827;background:#f9fafb;border:1px solid #e5e7eb;border-radius:6px;padding:10px 12px;">${esc(data.supplierNote)}</p>` : ''}
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;margin-bottom:20px;">
-          <tr style="background:#f9fafb;">
-            <th style="padding:10px 16px;text-align:left;font-size:12px;font-weight:600;color:#6b7280;text-transform:uppercase;letter-spacing:0.06em;border-bottom:1px solid #e5e7eb;">Product</th>
-            <th style="padding:10px 16px;text-align:right;font-size:12px;font-weight:600;color:#6b7280;text-transform:uppercase;letter-spacing:0.06em;border-bottom:1px solid #e5e7eb;">Qty</th>
-            <th style="padding:10px 16px;text-align:right;font-size:12px;font-weight:600;color:#6b7280;text-transform:uppercase;letter-spacing:0.06em;border-bottom:1px solid #e5e7eb;">Unit Cost</th>
-            <th style="padding:10px 16px;text-align:right;font-size:12px;font-weight:600;color:#6b7280;text-transform:uppercase;letter-spacing:0.06em;border-bottom:1px solid #e5e7eb;">Line Total</th>
-          </tr>
-          ${rows}
-        </table>
-        <p style="margin:0 0 4px;text-align:right;font-size:16px;font-weight:700;color:#111827;">
-          Total: ${data.totalCost != null ? money(data.totalCost) : '—'}
-        </p>
-        ${missingCostCount > 0 ? `<p style="margin:0 0 24px;text-align:right;font-size:12px;color:#92400e;">Excludes ${missingCostCount} item${missingCostCount !== 1 ? 's' : ''} with no unit cost set — this total is incomplete.</p>` : '<div style="margin-bottom:24px;"></div>'}
+      <td style="padding:12px 10px;border-bottom:1px solid #eef2f7;font-size:13px;color:#64748b;text-align:center;">${i + 1}</td>
+      <td style="padding:12px 6px;border-bottom:1px solid #eef2f7;">
+        <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+          ${l.imageUrl ? `<td style="padding-right:10px;" valign="top"><img src="${esc(l.imageUrl)}" alt="" width="40" height="40" style="width:40px;height:40px;object-fit:cover;border-radius:6px;border:1px solid #e8edf5;display:block;" /></td>` : ''}
+          <td valign="middle"><div style="font-size:13px;font-weight:600;color:#0f172a;line-height:1.4;">${esc(l.productTitle ?? 'Unknown product')}</div></td>
+        </tr></table>
       </td>
+      <td style="padding:12px 10px;border-bottom:1px solid #eef2f7;font-size:12.5px;color:#475569;">${l.sku ? esc(l.sku) : '—'}</td>
+      <td class="sa-hide-sm" style="padding:12px 10px;border-bottom:1px solid #eef2f7;font-size:12.5px;color:#475569;line-height:1.5;">${variant ? esc(variant) : '—'}</td>
+      <td style="padding:12px 10px;border-bottom:1px solid #eef2f7;font-size:13px;color:#0f172a;text-align:center;">${l.quantityOrdered}</td>
+      <td style="padding:12px 10px;border-bottom:1px solid #eef2f7;font-size:13px;color:#0f172a;text-align:right;white-space:nowrap;">${l.unitCost != null ? money(l.unitCost) : '—'}</td>
+      <td style="padding:12px 10px;border-bottom:1px solid #eef2f7;font-size:13px;font-weight:700;color:#0f172a;text-align:right;white-space:nowrap;">${l.unitCost != null ? money(l.unitCost * l.quantityOrdered) : '—'}</td>
+    </tr>`;
+  };
+
+  const th = (label: string, align = 'left', cls = '') =>
+    `<th class="${cls}" style="padding:11px 10px;text-align:${align};font-size:11px;font-weight:700;color:#ffffff;letter-spacing:0.06em;text-transform:uppercase;">${label}</th>`;
+
+  const totalsRow = (label: string, value: string, strong = false) => `
+    <tr>
+      <td style="padding:5px 0;font-size:13px;color:${strong ? '#0f172a' : '#475569'};font-weight:${strong ? '700' : '400'};">${label}</td>
+      <td style="padding:5px 0;font-size:13px;color:#0f172a;text-align:right;font-weight:${strong ? '700' : '600'};white-space:nowrap;">${value}</td>
     </tr>`;
 
+  const supplierContact = partyContact(data.supplier);
+  const buyerBody = `${partyAddress(data.buyer ?? { name: data.storeName })}${partyContact(data.buyer ?? { name: data.storeName })}`;
+  const shipToBody = data.shipTo
+    ? `${partyAddress(data.shipTo)}${partyContact(data.shipTo, { showEmail: false })}`
+    : '';
+
+  const body = `
+    <!-- Document header -->
+    <tr><td style="background:#eef4ff;padding:22px 28px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+        <td class="sa-stack" valign="middle">
+          ${brand.logoUrl ? `<img src="${esc(brand.logoUrl)}" alt="${esc(data.storeName)}" height="40" style="max-height:40px;max-width:150px;object-fit:contain;display:block;margin-bottom:8px;" />` : ''}
+          <div style="font-size:23px;font-weight:800;color:#0f172a;letter-spacing:-0.01em;">${esc(data.storeName)}</div>
+        </td>
+        <td class="sa-stack" valign="middle" align="right">
+          <div style="font-size:19px;font-weight:800;color:${PO_NAVY};letter-spacing:0.01em;margin-bottom:8px;">PURCHASE ORDER</div>
+          <div style="display:inline-block;background:${accent};color:#ffffff;font-size:14px;font-weight:700;padding:8px 18px;border-radius:6px;">PO-${data.poNumber}</div>
+        </td>
+      </tr></table>
+    </td></tr>
+
+    <!-- Greeting + dates -->
+    <tr><td style="padding:24px 28px 0;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+        <td class="sa-col" valign="top" width="58%">
+          <div style="font-size:17px;font-weight:800;color:#0f172a;margin-bottom:10px;">Dear ${esc(data.supplier.contactName || 'Supplier Team')},</div>
+          <div style="font-size:13.5px;color:#475569;line-height:1.7;">Please find below the purchase order details from ${esc(data.storeName)}.<br />Kindly confirm the order and share the estimated delivery date.</div>
+        </td>
+        <td class="sa-col" valign="top" width="42%" style="padding-left:14px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fbfcfe;border:1px solid #e8edf5;border-radius:10px;">
+            <tr><td style="padding:14px 16px;">
+              ${orderDate ? `<table role="presentation" width="100%"><tr><td style="font-size:12.5px;color:#475569;">&#128197;&nbsp; Order Date</td><td style="font-size:13px;font-weight:700;color:#0f172a;text-align:right;">${esc(orderDate)}</td></tr></table>` : ''}
+              ${deliveryDate ? `<table role="presentation" width="100%" style="margin-top:10px;"><tr><td style="font-size:12.5px;color:#475569;">&#128667;&nbsp; Expected Delivery</td><td style="font-size:13px;font-weight:700;color:#0f172a;text-align:right;">${esc(deliveryDate)}</td></tr></table>` : ''}
+              ${data.referenceNumber ? `<table role="presentation" width="100%" style="margin-top:10px;"><tr><td style="font-size:12.5px;color:#475569;">&#128196;&nbsp; Reference</td><td style="font-size:13px;font-weight:700;color:#0f172a;text-align:right;">${esc(data.referenceNumber)}</td></tr></table>` : ''}
+            </td></tr>
+          </table>
+        </td>
+      </tr></table>
+    </td></tr>
+
+    <!-- Parties -->
+    <tr><td style="padding:20px 28px 0;">
+      ${partyCard('&#127970;', 'Supplier', `
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+          <td class="sa-col" valign="top" width="54%">${partyAddress(data.supplier)}</td>
+          <td class="sa-col" valign="top" width="46%" style="padding-left:12px;">${supplierContact}</td>
+        </tr></table>`)}
+
+      ${shipToBody
+        ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;"><tr>
+             <td class="sa-card-col" valign="top" width="49%" style="${CARD_CHROME}padding:0;">
+               ${cardInner('&#128100;', 'From (Buyer)', buyerBody)}
+             </td>
+             <!-- Spacer cell rather than a margin: adjacent table cells can't
+                  be separated any other way without cellspacing, which would
+                  also push the borders apart. -->
+             <td class="sa-hide-sm" width="2%" style="font-size:0;line-height:0;">&nbsp;</td>
+             <td class="sa-card-col" valign="top" width="49%" style="${CARD_CHROME}padding:0;">
+               ${cardInner('&#128205;', 'Ship To', shipToBody)}
+             </td>
+           </tr></table>`
+        : `<div style="margin-top:12px;">${partyCard('&#128100;', 'From (Buyer)', buyerBody)}</div>`}
+    </td></tr>
+
+    <!-- Line items -->
+    <tr><td style="padding:22px 28px 0;">
+      <div style="font-size:14px;font-weight:800;color:${PO_NAVY};letter-spacing:0.04em;text-transform:uppercase;margin-bottom:12px;">&#128722;&nbsp; Order Details</div>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e8edf5;border-radius:10px;overflow:hidden;">
+        <tr style="background:${PO_NAVY};">
+          ${th('#', 'center')}${th('Product')}${th('SKU')}${th('Description', 'left', 'sa-hide-sm')}${th('Qty', 'center')}${th('Unit Price', 'right')}${th('Total', 'right')}
+        </tr>
+        ${data.lines.map(lineRow).join('')}
+      </table>
+      ${missingCostCount > 0 ? `<div style="margin-top:8px;font-size:12px;color:#92400e;text-align:right;">Excludes ${missingCostCount} item${missingCostCount !== 1 ? 's' : ''} with no unit price set — this total is incomplete.</div>` : ''}
+    </td></tr>
+
+    <!-- Payment + totals -->
+    <tr><td style="padding:20px 28px 0;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+        <td class="sa-col" valign="top" width="54%">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fbfcfe;border:1px solid #e8edf5;border-radius:10px;">
+            <tr><td style="padding:16px;">
+              <div style="font-size:12px;font-weight:800;color:${PO_NAVY};letter-spacing:0.06em;text-transform:uppercase;margin-bottom:12px;">&#128179;&nbsp; Payment Information</div>
+              ${data.terms ? `<div style="font-size:12.5px;color:#475569;line-height:1.9;"><strong style="color:#0f172a;">Payment Terms:</strong> ${esc(data.terms)}</div>` : ''}
+              ${data.currency ? `<div style="font-size:12.5px;color:#475569;line-height:1.9;"><strong style="color:#0f172a;">Currency:</strong> ${esc(data.currency.toUpperCase())}</div>` : ''}
+              ${data.paymentMethod ? `<div style="font-size:12.5px;color:#475569;line-height:1.9;"><strong style="color:#0f172a;">Payment Method:</strong> ${esc(data.paymentMethod)}</div>` : ''}
+              ${data.supplierNote ? `<div style="font-size:12.5px;color:#475569;line-height:1.7;margin-top:8px;"><strong style="color:#0f172a;">Notes:</strong> ${esc(data.supplierNote)}</div>` : ''}
+            </td></tr>
+          </table>
+        </td>
+        <td class="sa-col" valign="top" width="46%" style="padding-left:12px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e8edf5;border-radius:10px;">
+            <tr><td style="padding:16px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                ${totalsRow('Subtotal', money(subtotal))}
+                ${totalsRow('Discount', discount > 0 ? `- ${money(discount)}` : money(0))}
+                ${totalsRow('Shipping', money(shipping))}
+                ${totalsRow(`Tax${taxRate ? ` (${taxRate}%)` : ' (0%)'}`, money(tax))}
+              </table>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:2px solid #e8edf5;margin-top:10px;">
+                <tr>
+                  <td style="padding-top:12px;font-size:15px;font-weight:800;color:#0f172a;">TOTAL</td>
+                  <td style="padding-top:12px;font-size:19px;font-weight:800;color:${accent};text-align:right;white-space:nowrap;">${money(total)}</td>
+                </tr>
+              </table>
+            </td></tr>
+          </table>
+        </td>
+      </tr></table>
+    </td></tr>
+
+    <!-- Terms + confirmation -->
+    <tr><td style="padding:16px 28px 24px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+        <td class="sa-col" valign="top" width="54%">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f8ff;border:1px solid #dbe7ff;border-radius:10px;">
+            <tr><td style="padding:16px;">
+              <div style="font-size:12px;font-weight:800;color:${PO_NAVY};letter-spacing:0.06em;text-transform:uppercase;margin-bottom:10px;">&#128196;&nbsp; Terms &amp; Conditions</div>
+              <div style="font-size:12.5px;color:#475569;line-height:1.9;">
+                &bull; ${confirmTerm}<br />
+                &bull; Ensure all items are delivered in good condition as per the specified quantity.<br />
+                &bull; Notify us immediately in case of any issues or delays.
+              </div>
+            </td></tr>
+          </table>
+        </td>
+        <td class="sa-col" valign="top" width="46%" style="padding-left:12px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;">
+            <tr><td style="padding:16px;">
+              <div style="font-size:14px;font-weight:800;color:#0f172a;margin-bottom:8px;">&#9993;&nbsp; Need to confirm this order?</div>
+              ${data.confirmUrl
+                ? `<div style="font-size:12.5px;color:#475569;line-height:1.7;margin-bottom:12px;">We&rsquo;ll email a short code to confirm it&rsquo;s you.${confirmBy ? ` Expires ${esc(confirmBy)}.` : ''}</div>
+                   <a href="${esc(data.confirmUrl)}" style="display:inline-block;background:${accent};color:#ffffff;font-size:13px;font-weight:700;text-decoration:none;padding:11px 22px;border-radius:6px;">Confirm this order</a>`
+                : `<div style="font-size:12.5px;color:#475569;line-height:1.7;">Reply to this email with your confirmation and estimated delivery date.</div>`}
+            </td></tr>
+          </table>
+        </td>
+      </tr></table>
+    </td></tr>
+
+    <!-- Contact strip -->
+    <tr><td style="border-top:1px solid #eef2f7;padding:18px 28px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+        <td class="sa-stack" valign="middle" style="font-size:12.5px;color:#475569;line-height:1.7;">
+          Thank you for your business!<br />We look forward to a successful partnership.
+        </td>
+        <td class="sa-stack" valign="middle" align="right" style="font-size:12.5px;color:#475569;line-height:1.9;">
+          ${data.buyer?.phone ? `<div>&#128222;&nbsp; ${esc(data.buyer.phone)}</div>` : ''}
+          ${data.buyer?.email ? `<div>&#9993;&nbsp; ${esc(data.buyer.email)}</div>` : ''}
+          ${data.storeWebsite ? `<div>&#127760;&nbsp; ${esc(data.storeWebsite.replace(/^https?:\/\//, ''))}</div>` : ''}
+        </td>
+      </tr></table>
+    </td></tr>`;
+
   return {
-    subject: `Purchase Order #${data.poNumber} from ${data.storeName}`,
-    html: shell(`Purchase Order #${data.poNumber} from ${data.storeName}`, body, brand),
+    subject: `Purchase Order PO-${data.poNumber} from ${data.storeName}`,
+    html: shell(`Purchase Order PO-${data.poNumber} from ${data.storeName} — ${money(total)}`, body, brand, 680),
   };
+}
+
+// ── Inventory report ─────────────────────────────────────────────────────────
+//
+// One renderer behind both scheduled emails — the daily/weekly digest and the
+// batched alert flush. They were separate templates that had drifted into
+// looking like different products; the merchant receives both, so they need
+// to read as one thing.
+//
+// Sections render only when they have rows. A digest has no back-in-stock
+// data to draw on, so that section (and its summary card) is simply absent
+// rather than reporting a misleading zero.
+
+export interface InventoryReportItem {
+  productTitle: string | null;
+  variantTitle?: string | null;
+  sku: string | null;
+  currentQuantity: number | null;
+  // The threshold this product is measured against. Precise for batched
+  // alerts (AlertHistory records the value that actually fired); the store
+  // default for digests, where a per-product metafield override would cost
+  // one Shopify call per row.
+  reorderPoint?: number | null;
+  imageUrl?: string | null;
+  productUrl?: string | null;
+}
+
+export interface InventoryReportData {
+  storeName: string;
+  recipientName?: string | null;
+  reportDate?: Date | string | null;
+  frequency?: 'Daily' | 'Weekly';
+  outOfStock: InventoryReportItem[];
+  lowStock: InventoryReportItem[];
+  backInStock?: InventoryReportItem[];
+  // Total products needing attention store-wide. The section tables are
+  // capped, so this is usually larger than the rows shown.
+  totalNeedingAction?: number | null;
+  dashboardUrl?: string | null;
+  settingsUrl?: string | null;
+  unsubscribeUrl?: string | null;
+}
+
+const REPORT_DARK = '#0b1220';
+
+function statCard(value: string, label: string, tint: string, ring: string, glyph: string): string {
+  return `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e8edf5;border-radius:10px;">
+      <tr><td style="padding:14px 12px;text-align:center;">
+        <div style="width:30px;height:30px;line-height:30px;border-radius:50%;background:${tint};color:${ring};font-size:15px;margin:0 auto 8px;">${glyph}</div>
+        <div style="font-size:24px;font-weight:800;color:${ring};line-height:1.1;">${esc(value)}</div>
+        <div style="font-size:11.5px;color:#64748b;line-height:1.45;margin-top:4px;">${esc(label)}</div>
+      </td></tr>
+    </table>`;
+}
+
+function reportTh(label: string, align = 'left', cls = ''): string {
+  return `<th class="${cls}" style="padding:10px 12px;text-align:${align};font-size:11px;font-weight:700;color:#ffffff;letter-spacing:0.05em;text-transform:uppercase;">${esc(label)}</th>`;
+}
+
+function productCell(item: InventoryReportItem): string {
+  const variant = realVariantTitle(item.variantTitle);
+  return `
+    <td style="padding:11px 12px;border-bottom:1px solid #eef2f7;">
+      <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+        ${item.imageUrl ? `<td style="padding-right:10px;" valign="middle"><img src="${esc(item.imageUrl)}" alt="" width="34" height="34" style="width:34px;height:34px;object-fit:cover;border-radius:6px;border:1px solid #e8edf5;display:block;" /></td>` : ''}
+        <td valign="middle">
+          <div style="font-size:13px;font-weight:600;color:#0f172a;line-height:1.4;">${esc(item.productTitle ?? 'Unknown product')}</div>
+          ${variant ? `<div style="font-size:11.5px;color:#94a3b8;margin-top:1px;">${esc(variant)}</div>` : ''}
+        </td>
+      </tr></table>
+    </td>`;
+}
+
+function pill(text: string, bg: string, color: string): string {
+  return `<span style="display:inline-block;background:${bg};color:${color};font-size:11px;font-weight:700;padding:3px 9px;border-radius:20px;">${esc(text)}</span>`;
+}
+
+function actionLink(label: string, url: string | null | undefined, accent: string): string {
+  if (!url) return `<span style="font-size:12.5px;color:#cbd5e1;">—</span>`;
+  return `<a href="${esc(url)}" style="font-size:12.5px;font-weight:600;color:${accent};text-decoration:none;">${esc(label)} &rsaquo;</a>`;
+}
+
+function reportSection(
+  heading: string, description: string, headers: string, rows: string,
+): string {
+  if (!rows) return '';
+  return `
+    <tr><td style="padding:22px 28px 0;">
+      <div style="font-size:15px;font-weight:800;color:#0f172a;margin-bottom:4px;">${heading}</div>
+      <div style="font-size:12.5px;color:#94a3b8;font-style:italic;margin-bottom:12px;">${esc(description)}</div>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e8edf5;border-radius:10px;overflow:hidden;">
+        <tr style="background:${REPORT_DARK};">${headers}</tr>
+        ${rows}
+      </table>
+    </td></tr>`;
+}
+
+export function getInventoryReportTemplate(data: InventoryReportData, brand: BrandConfig = {}): { subject: string; html: string } {
+  const accent = brand.color || DEFAULT_COLOR;
+  const senderLabel = brand.senderName || 'Stock Alert';
+  const backInStock = data.backInStock ?? [];
+  const dateLabel = fmtDate(data.reportDate ?? new Date()) ?? '';
+  const kind = data.frequency === 'Weekly' ? 'Weekly' : 'Daily';
+  const title = `${kind} Inventory Report: ${data.storeName} stock alerts for ${dateLabel}`;
+
+  const outRows = data.outOfStock.map((i) => `
+    <tr>
+      ${productCell(i)}
+      <td style="padding:11px 12px;border-bottom:1px solid #eef2f7;font-size:12.5px;color:#475569;">${i.sku ? esc(i.sku) : '—'}</td>
+      <td style="padding:11px 12px;border-bottom:1px solid #eef2f7;">${pill('Sold Out', '#fee2e2', '#b91c1c')}</td>
+      <td style="padding:11px 12px;border-bottom:1px solid #eef2f7;text-align:right;">${actionLink('Restock Now', i.productUrl, accent)}</td>
+    </tr>`).join('');
+
+  const lowRows = data.lowStock.map((i) => `
+    <tr>
+      ${productCell(i)}
+      <td style="padding:11px 12px;border-bottom:1px solid #eef2f7;font-size:12.5px;color:#475569;">${i.sku ? esc(i.sku) : '—'}</td>
+      <td style="padding:11px 12px;border-bottom:1px solid #eef2f7;font-size:12.5px;font-weight:700;color:#c2410c;">${i.currentQuantity != null ? `${i.currentQuantity} Left` : '—'}</td>
+      <td class="sa-hide-sm" style="padding:11px 12px;border-bottom:1px solid #eef2f7;font-size:12.5px;color:#475569;">${i.reorderPoint != null ? i.reorderPoint : '—'}</td>
+      <td style="padding:11px 12px;border-bottom:1px solid #eef2f7;text-align:right;">${actionLink('Order Stock', i.productUrl, accent)}</td>
+    </tr>`).join('');
+
+  const backRows = backInStock.map((i) => `
+    <tr>
+      ${productCell(i)}
+      <td style="padding:11px 12px;border-bottom:1px solid #eef2f7;font-size:12.5px;color:#475569;">${i.sku ? esc(i.sku) : '—'}</td>
+      <td style="padding:11px 12px;border-bottom:1px solid #eef2f7;font-size:12.5px;font-weight:700;color:#047857;">${i.currentQuantity != null ? `${i.currentQuantity} Units` : '—'}</td>
+      <td style="padding:11px 12px;border-bottom:1px solid #eef2f7;">${pill('Active', '#d1fae5', '#065f46')}</td>
+    </tr>`).join('');
+
+  // Cards mirror the sections that are actually present, so the summary can
+  // never advertise a number the email then fails to explain.
+  const cards = [
+    data.totalNeedingAction != null
+      ? statCard(String(data.totalNeedingAction), 'Products require restocking or action', '#fee2e2', '#b91c1c', '&#128230;')
+      : null,
+    statCard(String(data.outOfStock.length), 'Out of Stock items', '#fee2e2', '#b91c1c', '&#128230;'),
+    statCard(String(data.lowStock.length), 'Low Stock items', '#ffedd5', '#c2410c', '&#9888;'),
+    backInStock.length ? statCard(String(backInStock.length), 'Back in Stock items', '#d1fae5', '#047857', '&#10004;') : null,
+  ].filter(Boolean) as string[];
+  const cardWidth = Math.floor(100 / cards.length);
+
+  const body = `
+    <!-- Dark header -->
+    <tr><td style="background:${REPORT_DARK};padding:18px 28px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+        <td class="sa-stack" valign="middle">
+          <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+            <td valign="middle" style="padding-right:10px;">
+              ${brand.logoUrl
+                ? `<img src="${esc(brand.logoUrl)}" alt="${esc(senderLabel)}" height="34" style="max-height:34px;max-width:120px;object-fit:contain;display:block;border-radius:8px;" />`
+                : `<div style="width:34px;height:34px;line-height:34px;text-align:center;background:${accent};border-radius:9px;font-size:17px;">&#128276;</div>`}
+            </td>
+            <td valign="middle">
+              <div style="font-size:16px;font-weight:800;color:#ffffff;line-height:1.2;">${esc(senderLabel)}</div>
+              <div style="font-size:11.5px;color:rgba(255,255,255,0.55);">Inventory Management</div>
+            </td>
+          </tr></table>
+        </td>
+        <td class="sa-stack" valign="middle" align="right" style="font-size:12.5px;color:rgba(255,255,255,0.75);white-space:nowrap;">
+          &#128197;&nbsp; ${esc(dateLabel)}
+        </td>
+      </tr></table>
+    </td></tr>
+
+    <!-- Greeting -->
+    <tr><td style="padding:22px 28px 0;">
+      <div style="font-size:14.5px;font-weight:700;color:#0f172a;line-height:1.5;margin-bottom:14px;">&#9888;&nbsp; ${esc(title)}</div>
+      <div style="font-size:19px;font-weight:800;color:#0f172a;margin-bottom:10px;">Hi${data.recipientName ? ` ${esc(data.recipientName)}` : ''},</div>
+      <div style="font-size:13.5px;color:#475569;line-height:1.7;">Here is your ${kind.toLowerCase()} inventory summary. As of today, several items in your store require attention to ensure you don't miss out on potential sales.</div>
+    </td></tr>
+
+    <!-- Quick summary -->
+    <tr><td style="padding:20px 28px 0;">
+      <div style="font-size:15px;font-weight:800;color:#0f172a;margin-bottom:12px;">&#128202;&nbsp; Quick Summary</div>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+        ${cards.map((c, i) => `<td class="sa-col" valign="top" width="${cardWidth}%" style="${i > 0 ? 'padding-left:8px;' : ''}">${c}</td>`).join('')}
+      </tr></table>
+    </td></tr>
+
+    ${reportSection(
+      '&#128680; Out of Stock (0 Remaining)',
+      'These items are completely sold out and unavailable to customers.',
+      `${reportTh('Product Name')}${reportTh('SKU')}${reportTh('Status')}${reportTh('Action', 'right')}`,
+      outRows)}
+
+    ${reportSection(
+      '&#9888;&#65039; Low Stock (Below Threshold)',
+      'These items are running low and reaching your inventory alert limit.',
+      `${reportTh('Product Name')}${reportTh('SKU')}${reportTh('Stock Left')}${reportTh('Reorder Point', 'left', 'sa-hide-sm')}${reportTh('Action', 'right')}`,
+      lowRows)}
+
+    ${reportSection(
+      '&#9989; Back in Stock (Recently Updated)',
+      'Inventory for these items was successfully updated today.',
+      `${reportTh('Product Name')}${reportTh('SKU')}${reportTh('Current Inventory')}${reportTh('Status')}`,
+      backRows)}
+
+    <!-- Settings CTA -->
+    <tr><td style="padding:22px 28px 24px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;border:1px solid #e8edf5;border-radius:10px;">
+        <tr><td style="padding:16px;">
+          <div style="font-size:13.5px;font-weight:700;color:#0f172a;margin-bottom:5px;">&#9881;&nbsp; Need to adjust your alert settings?</div>
+          <div style="font-size:12.5px;color:#64748b;line-height:1.6;">You can update your low-stock thresholds, notification schedules, and vendor settings directly from your dashboard.</div>
+          ${(data.dashboardUrl || data.settingsUrl) ? `<div style="margin-top:10px;font-size:12.5px;">
+            ${data.dashboardUrl ? `<a href="${esc(data.dashboardUrl)}" style="color:${accent};text-decoration:none;font-weight:600;">Open App Dashboard</a>` : ''}
+            ${data.dashboardUrl && data.settingsUrl ? '<span style="color:#cbd5e1;">&nbsp;&bull;&nbsp;</span>' : ''}
+            ${data.settingsUrl ? `<a href="${esc(data.settingsUrl)}" style="color:${accent};text-decoration:none;font-weight:600;">Manage Alert Thresholds</a>` : ''}
+          </div>` : ''}
+        </td></tr>
+      </table>
+      ${data.unsubscribeUrl ? `<div style="margin-top:14px;font-size:11.5px;color:#94a3b8;line-height:1.7;">
+        You're receiving this email because inventory alerts are enabled.
+        <a href="${esc(data.unsubscribeUrl)}" style="color:#94a3b8;text-decoration:underline;">Unsubscribe</a>
+      </div>` : ''}
+    </td></tr>`;
+
+  return { subject: `⚠️ ${title}`, html: shell(title, body, brand, 680) };
 }

@@ -46,6 +46,7 @@ import { shouldSendDigestNow, shouldSendAlertBatchNow } from "../app/lib/notific
 import { refreshForecastCollectionMembers } from "../app/lib/forecast-collections.server.js";
 import { refreshCacheIfNeeded } from "../app/lib/gemini.server.js";
 import { purgeExpiredConversations } from "../app/lib/chat.server.js";
+import { getCachedShopName } from "../app/lib/shop-cache.server.js";
 
 // ── pg-boss instance ──────────────────────────────────────────────────────────
 const boss = new PgBoss({ connectionString: process.env.DATABASE_URL! });
@@ -374,11 +375,25 @@ async function processDigests(): Promise<void> {
     const recipients = settings.notificationEmail!.split(",").map((e) => e.trim()).filter(Boolean);
     const frequency = isDaily ? "Daily" : "Weekly";
 
+    // Product links point at the Shopify admin rather than this app: the
+    // merchant reading the email wants to edit stock, and an app deep link
+    // would bounce them through OAuth first.
+    const productLink = (productId: bigint) => `https://${shop}/admin/products/${productId}`;
+    const withLinks = (p: (typeof atRisk)[number]) => ({ ...p, productUrl: productLink(p.productId) });
+
     await sendDigestEmail(shop, recipients, {
       shop,
       frequency,
-      outOfStock: atRisk.filter((p) => p.inventoryStatus === "out_of_stock"),
-      lowStock: atRisk.filter((p) => p.inventoryStatus === "low_stock"),
+      storeName: await getCachedShopName(shop).catch(() => null) ?? shop.replace(".myshopify.com", ""),
+      // The table is capped at 20 rows, so this is the real store-wide count
+      // rather than the number of rows printed below it.
+      totalNeedingAction: await prisma.inventoryTracking.count({
+        where: { shop, inventoryStatus: { in: ["out_of_stock", "low_stock"] } },
+      }),
+      defaultReorderPoint: settings.lowStockThreshold,
+      dashboardUrl: `https://${shop}/admin/apps`,
+      outOfStock: atRisk.filter((p) => p.inventoryStatus === "out_of_stock").map(withLinks),
+      lowStock: atRisk.filter((p) => p.inventoryStatus === "low_stock").map(withLinks),
     }, {
       logoUrl: settings.brandLogoUrl,
       color: settings.brandColor,
@@ -456,15 +471,35 @@ async function processAlertBatches(): Promise<void> {
       continue;
     }
 
-    const toEvent = (e: (typeof eligible)[number]): AlertBatchEvent => ({
-      productTitle: e.productTitle,
-      variantTitle: e.variantTitle,
-      sku: null, // AlertHistory doesn't store SKU — only shown on instant alerts
-      quantityAtAlert: e.quantityAtAlert,
-    });
+    // AlertHistory stores no SKU or image, so the rows are enriched from the
+    // tracking table in one query keyed by variant. Previously the batch
+    // email simply showed "—" for SKU while the instant alerts showed it.
+    const variantIds = [...new Set(eligible.map((e) => e.variantId).filter((v): v is bigint => v != null))];
+    const tracked = variantIds.length
+      ? await prisma.inventoryTracking.findMany({
+          where: { shop, variantId: { in: variantIds } },
+          select: { variantId: true, productId: true, sku: true, imageUrl: true },
+        })
+      : [];
+    const byVariant = new Map(tracked.map((t) => [t.variantId.toString(), t]));
+
+    const toEvent = (e: (typeof eligible)[number]): AlertBatchEvent => {
+      const t = e.variantId ? byVariant.get(e.variantId.toString()) : undefined;
+      return {
+        productTitle: e.productTitle,
+        variantTitle: e.variantTitle,
+        sku: t?.sku ?? null,
+        quantityAtAlert: e.quantityAtAlert,
+        thresholdTriggered: e.thresholdTriggered,
+        imageUrl: t?.imageUrl ?? null,
+        productUrl: t ? `https://${shop}/admin/products/${t.productId}` : null,
+      };
+    };
 
     const data: AlertBatchEmailData = {
       shop,
+      storeName: await getCachedShopName(shop).catch(() => null) ?? shop.replace(".myshopify.com", ""),
+      dashboardUrl: `https://${shop}/admin/apps`,
       outOfStock: eligible.filter((e) => e.alertType === "out_of_stock").map(toEvent),
       lowStock: eligible.filter((e) => e.alertType === "low_stock").map(toEvent),
       restock: eligible.filter((e) => e.alertType === "restock").map(toEvent),

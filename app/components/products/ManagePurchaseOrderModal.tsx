@@ -5,7 +5,8 @@ import { STATUS_STYLE } from "../purchase-orders/PurchaseOrderList";
 import type { ProductPurchaseOrderRow } from "../../lib/product-detail.server";
 import { useProductDetailStore } from "../../stores/product-detail-store";
 import { StatusPill } from "../StatusPill";
-import { buildReceiptDrafts, isReceiveLocationMissing } from "../../lib/purchase-order-receive";
+import { buildReceiptDrafts, isReceiveLocationMissing, isLineFullyReceived, remainingToReceive } from "../../lib/purchase-order-receive";
+import { canReceive as canReceiveStatus } from "../../lib/purchase-order-status";
 
 type ActionResult = { success: boolean; error?: string; intent?: string };
 
@@ -46,7 +47,7 @@ export function ManagePurchaseOrderModal({
 
   const isDraft = po.status === "draft";
   const canResend = po.status === "ordered";
-  const canReceive = po.status === "ordered" || po.status === "partially_received";
+  const canReceive = canReceiveStatus(po.status);
 
   const [lineEdits, setLineEdits] = useState<Record<string, { quantityOrdered: string; unitCost: string }>>(() =>
     Object.fromEntries(po.lineItems.map((li) => [li.id, { quantityOrdered: String(li.quantityOrdered), unitCost: li.unitCost != null ? String(li.unitCost) : "" }])),
@@ -213,7 +214,8 @@ export function ManagePurchaseOrderModal({
               <p style={{ margin: "0 0 10px", fontWeight: 600, fontSize: 13, color: "#374151" }}>Receive items</p>
               <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
                 {po.lineItems.map((li) => {
-                  const remaining = Math.max(0, li.quantityOrdered - li.quantityReceived);
+                  const remaining = remainingToReceive(li);
+                  const fullyReceived = isLineFullyReceived(li);
                   return (
                     <div key={li.id} style={{ border: "1px solid #f3f4f6", borderRadius: 8, padding: "10px 12px" }}>
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 8 }}>
@@ -223,6 +225,14 @@ export function ManagePurchaseOrderModal({
                         </span>
                         <span style={{ fontSize: 12, color: "#6b7280", whiteSpace: "nowrap" }}>{li.quantityReceived} / {li.quantityOrdered} received</span>
                       </div>
+                      {fullyReceived ? (
+                        // Fully delivered — no input, because the server
+                        // clamps to the remainder and anything typed here
+                        // would be silently discarded.
+                        <span style={{ display: "inline-block", background: "#d1fae5", color: "#065f46", fontSize: 11.5, fontWeight: 700, borderRadius: 20, padding: "3px 10px" }}>
+                          Received in full
+                        </span>
+                      ) : (
                       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                         <label style={{ fontSize: 12, color: "#6b7280" }}>
                           Qty received
@@ -258,6 +268,7 @@ export function ManagePurchaseOrderModal({
                           </>
                         )}
                       </div>
+                      )}
                     </div>
                   );
                 })}

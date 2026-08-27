@@ -1,11 +1,12 @@
 import { Link, useFetcher } from "react-router";
 import { StatusPill } from "../StatusPill";
+import { PO_STATUSES, PO_STATUS_LABELS, type PurchaseOrderStatusValue } from "../../lib/purchase-order-status";
 
 export type PurchaseOrderRow = {
   id: string;
   poNumber: number;
   supplierName: string;
-  status: "draft" | "ordered" | "partially_received" | "received" | "cancelled";
+  status: PurchaseOrderStatusValue;
   lineItemCount: number;
   totalCost: number | null;
   createdAt: string;
@@ -14,6 +15,9 @@ export type PurchaseOrderRow = {
 export const STATUS_STYLE: Record<PurchaseOrderRow["status"], { bg: string; color: string; label: string }> = {
   draft: { bg: "#f3f4f6", color: "#374151", label: "Draft" },
   ordered: { bg: "#dbeafe", color: "#1e40af", label: "Ordered" },
+  // Indigo: further along than "ordered" (blue) but not yet delivering
+  // stock, which is where the amber/green receiving colours start.
+  confirmed: { bg: "#e0e7ff", color: "#3730a3", label: "Confirmed" },
   partially_received: { bg: "#fef3c7", color: "#92400e", label: "Partially Received" },
   received: { bg: "#d1fae5", color: "#065f46", label: "Received" },
   cancelled: { bg: "#fee2e2", color: "#991b1b", label: "Cancelled" },
@@ -21,12 +25,8 @@ export const STATUS_STYLE: Record<PurchaseOrderRow["status"], { bg: string; colo
 
 const FILTER_TABS = [
   { key: "all", label: "All" },
-  { key: "draft", label: "Draft" },
-  { key: "ordered", label: "Ordered" },
-  { key: "partially_received", label: "Partially Received" },
-  { key: "received", label: "Received" },
-  { key: "cancelled", label: "Cancelled" },
-] as const;
+  ...PO_STATUSES.map((key) => ({ key, label: PO_STATUS_LABELS[key] })),
+];
 
 export function PurchaseOrderList({ orders, activeStatus }: { orders: PurchaseOrderRow[]; activeStatus: string }) {
   const cancelFetcher = useFetcher<{ success: boolean; error?: string }>();

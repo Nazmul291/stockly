@@ -6,6 +6,7 @@ import { Thumbnail } from "./Thumbnail";
 import { usePurchaseOrderActionsStore } from "../../stores/purchase-order-actions-store";
 import type { CreatedPurchaseOrder } from "../../lib/purchase-order.server";
 import { PAYMENT_TERMS_OPTIONS, CURRENCY_OPTIONS, paymentTermsLabel } from "../../lib/supplier-options";
+import { ShipToSection, type ShipToValue } from "./ShipToSection";
 
 const NEW_SUPPLIER = "__new__";
 
@@ -119,6 +120,8 @@ export function CreatePurchaseOrderModal({
   const [supplierIdOverride, setSupplierIdOverride] = useState<string | null>(null);
   const supplierId = supplierIdOverride ?? preselect?.defaultSupplierId ?? "";
   const [locationIdOverride, setLocationIdOverride] = useState<string | null>(null);
+  // null means "deliver to the PO's own location" — the default.
+  const [shipTo, setShipTo] = useState<ShipToValue | null>(null);
   const locationId = locationIdOverride ?? locations[0]?.id ?? "";
 
   const [showNewSupplierForm, setShowNewSupplierForm] = useState(suppliers.length === 0);
@@ -261,6 +264,23 @@ export function CreatePurchaseOrderModal({
       terms,
       tags,
       ...(preselect?.productId ? { productId: preselect.productId } : {}),
+      // Only sent when the merchant actually chose another destination;
+      // otherwise the server defaults Ship To to the PO's own location.
+      ...(shipTo?.savedId
+        ? { shipToSavedId: shipTo.savedId }
+        : shipTo?.label?.trim()
+        ? {
+            shipToLabel: shipTo.label,
+            shipToContactName: shipTo.contactName ?? "",
+            shipToPhone: shipTo.phone ?? "",
+            shipToAddress1: shipTo.address1 ?? "",
+            shipToAddress2: shipTo.address2 ?? "",
+            shipToCity: shipTo.city ?? "",
+            shipToProvince: shipTo.province ?? "",
+            shipToZip: shipTo.zip ?? "",
+            shipToCountry: shipTo.country ?? "",
+          }
+        : {}),
     });
     if (!result.success) return; // purchaseOrderError already set in the store
 
@@ -348,6 +368,12 @@ export function CreatePurchaseOrderModal({
               </select>
             </div>
           </div>
+
+          <ShipToSection
+            defaultLocationName={locations.find((l) => l.id === locationId)?.name ?? null}
+            value={shipTo}
+            onChange={setShipTo}
+          />
 
           {showNewSupplierForm && (
             <div style={{ marginBottom: 20, padding: 12, background: "#f9fafb", borderRadius: 8, border: "1px solid #e5e7eb" }}>

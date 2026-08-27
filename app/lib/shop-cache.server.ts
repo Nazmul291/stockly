@@ -109,6 +109,44 @@ export async function getCachedShopName(shop: string): Promise<string | null> {
   return name;
 }
 
+export type CachedShopAddress = {
+  address1: string | null; address2: string | null; city: string | null;
+  province: string | null; zip: string | null; country: string | null; phone: string | null;
+};
+
+// The merchant's own business address, for the "Buyer" block on a purchase
+// order. Same 24h TTL and same reasoning as the name/email above: a business
+// address changes essentially never, and it isn't on the Session row.
+export async function getCachedShopAddress(shop: string): Promise<CachedShopAddress | null> {
+  const key = `shop-address:${shop}`;
+  const cached = await readCache<CachedShopAddress | null>(key);
+  if (cached !== undefined) return cached;
+
+  let address: CachedShopAddress | null = null;
+  try {
+    const { admin } = await unauthenticated.admin(shop);
+    const res = await admin.graphql(
+      `query { shop { billingAddress { address1 address2 city provinceCode zip country phone } } }`,
+    );
+    const json: {
+      data?: { shop?: { billingAddress?: {
+        address1: string | null; address2: string | null; city: string | null;
+        provinceCode: string | null; zip: string | null; country: string | null; phone: string | null;
+      } | null } };
+    } = await res.json();
+    const a = json.data?.shop?.billingAddress;
+    address = a
+      ? { address1: a.address1, address2: a.address2, city: a.city,
+          province: a.provinceCode, zip: a.zip, country: a.country, phone: a.phone }
+      : null;
+  } catch {
+    // Non-fatal — the buyer block simply renders with just the store name.
+  }
+
+  await writeCache(key, address, SHOP_EMAIL_TTL_SECONDS);
+  return address;
+}
+
 // Store name/email change essentially never (hence the 24h TTL above), but
 // "essentially never" isn't "never" — a merchant who just renamed their
 // store or changed the owner email in Shopify admin has no way to make this
