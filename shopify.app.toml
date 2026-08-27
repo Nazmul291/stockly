@@ -5,6 +5,13 @@ application_url = "https://stock-alert.nazmulcodes.org/app"
 embedded = true
 name = "Inventa"
 
+# Shopify CLI otherwise walks the whole project looking for shopify.web.toml
+# and errors on duplicates. Agent worktrees under .claude/worktrees/ are full
+# checkouts, so each one contributes another backend config and breaks
+# `app deploy`. Pinning the web directory to the app root scopes the search
+# to the only shopify.web.toml that is actually ours.
+web_directories = ["."]
+
 [access_scopes]
 # Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
 scopes = "read_inventory,read_products,write_inventory,write_products,read_locations,read_orders,read_files"
