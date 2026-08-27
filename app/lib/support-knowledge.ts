@@ -77,7 +77,9 @@ Each alert type can be muted independently.
 - Email: always available, sent to the notification email configured in the app.
   Multiple recipients are supported on Professional and above.
 - Slack: available on Professional and Enterprise, connected via OAuth.
-- WhatsApp: available, with a phone number verification step.
+- WhatsApp: NOT currently available. The integration is built but is waiting on
+  WhatsApp Business verification, so it cannot be switched on yet. If a merchant
+  asks, say it is not available yet and do not give a date.
 - Klaviyo: available on Professional and Enterprise.
 - Asana: task creation on Professional and Enterprise.
 - Outbound webhook: a JSON POST to any URL on every stock event, for Zapier,
@@ -88,8 +90,8 @@ Each alert type can be muted independently.
 Alerts are delivered either instantly or batched into one daily summary at an
 hour the merchant chooses in their own timezone. The default is the daily batch.
 This timing setting applies to email and Slack only. In-app alert history,
-WhatsApp, Klaviyo, Asana, outbound webhooks, and Shopify Flow always fire
-immediately regardless of this setting.
+Klaviyo, Asana, outbound webhooks, and Shopify Flow always fire immediately
+regardless of this setting.
 
 ### Digest emails
 A periodic summary of at-risk and out-of-stock products, sent daily or weekly on
@@ -165,15 +167,24 @@ Vendor-scoped rules require a product sync to have populated vendor data.
 Collection-scoped rules rely on collection membership that is refreshed nightly,
 so a brand-new collection rule will not match anything until that job runs.
 
-## Suppliers and purchase orders (Enterprise)
-Merchants can create suppliers with contact details, an address, payment terms,
-a currency, and a lead time in days. Products are assigned to a supplier, and
-the app then groups reorder suggestions by supplier.
+## Suppliers and purchase orders (all plans)
+Every paid plan can create suppliers and raise purchase orders. How many
+suppliers a merchant may keep depends on the plan: 3 on Basic, 25 on
+Professional, unlimited on Enterprise. Suppliers carry contact details, an
+address, payment terms, a currency, and a lead time in days. Products are
+assigned to a supplier.
 
-The Reorder Planner shows what needs reordering, grouped by supplier, with sales
-velocity, stock on hand, days left, a suggested reorder quantity, and a
-reorder-by date. Quantities are editable and rows can be deselected before
-generating a purchase order.
+If a merchant is at their supplier limit, they cannot add a new supplier until
+they upgrade or remove one. Existing suppliers and any open purchase orders
+keep working normally, including after a downgrade, so stock already on order
+can still be received.
+
+The Reorder Planner is available on Professional and Enterprise. It shows what
+needs reordering, grouped by supplier, with sales velocity, stock on hand, days
+left, a suggested reorder quantity, and a reorder-by date. Quantities are
+editable and rows can be deselected before generating a purchase order. On
+Basic there are no automatic suggestions: purchase orders are built by searching
+for products and entering quantities by hand.
 
 Purchase orders move through draft, ordered, partially received, received, and
 cancelled. A draft can be edited, then ordered, which emails the supplier.
@@ -184,7 +195,8 @@ order are pushed to Shopify's own cost-per-item field.
 A product only appears in the Reorder Planner if it has a supplier assigned, has
 monitoring enabled, and is actually due for reorder under the current forecast
 mode. A product with no supplier will never appear there — this is the most
-common reason the Reorder Planner looks empty.
+common reason the Reorder Planner looks empty. On Basic the Reorder Planner is
+not included at all, which is the other reason it may appear empty.
 
 ## Demand forecast (Enterprise)
 Each product page can show a demand forecast: sales velocity, days of stock
@@ -230,17 +242,19 @@ owner email. Note that the notification email used for alerts is a separate,
 merchant-editable field and is not overwritten by that sync.
 
 ## Plans and pricing
-- Basic, $3.99/month, up to 1,000 products. Auto-hide sold-out products, email
-  and WhatsApp notifications, native Shopify Flow triggers, global threshold
-  settings, basic inventory tracking.
-- Professional, $9.99/month, up to 10,000 products. Everything in Basic, plus
-  Slack Connect, Klaviyo integration, outbound webhooks for Zapier and Make,
-  per-product thresholds, auto-republish when restocked, white-label branded
-  emails, multiple notification recipients, and priority support.
-- Enterprise, $19.99/month, unlimited products. Everything in Professional, plus
-  Core versus Limited-Edition report sections, dead stock alerts, suppliers and
-  purchase order generation, reorder points by vendor lead time, per-product
-  demand forecasting, and custom forecast rules.
+- Basic, $3.99/month, up to 1,000 products and up to 3 suppliers. Auto-hide
+  sold-out products, email notifications, native Shopify Flow triggers, global
+  threshold settings, basic inventory tracking, and suppliers with purchase
+  orders.
+- Professional, $9.99/month, up to 10,000 products and up to 25 suppliers.
+  Everything in Basic, plus Slack Connect, Klaviyo integration, outbound
+  webhooks for Zapier and Make, per-product thresholds, auto-republish when
+  restocked, white-label branded emails, multiple notification recipients, the
+  Reorder Planner with suggested quantities, and priority support.
+- Enterprise, $19.99/month, unlimited products and unlimited suppliers.
+  Everything in Professional, plus Core versus Limited-Edition report sections,
+  dead stock alerts, reorder points by vendor lead time, per-product demand
+  forecasting, and custom forecast rules.
 
 Plan changes go through Shopify's own billing, so charges appear on the
 merchant's Shopify invoice. If a merchant downgrades below the product limit of
