@@ -3,7 +3,7 @@
 client_id = "38a870cdc7f41175fd49a52689539f9d"
 application_url = "https://stock-alert.nazmulcodes.org/app"
 embedded = true
-name = "Stock Alert"
+name = "Inventa"
 
 [access_scopes]
 # Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
