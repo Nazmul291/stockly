@@ -1,5 +1,5 @@
 {
-  "name": "stock-alert",
+  "name": "stockly",
   "private": true,
   "scripts": {
     "postinstall": "patch-package",

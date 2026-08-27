@@ -5,6 +5,7 @@ import { setInventoryQuantities, activateInventoryAtLocation, getVariantInventor
 import { getPricingRuleConfigs, applyPricingRule } from "./pricing-rules.server";
 import { storeForecastParams, computeReorderTargets, maxTriggerQuantity } from "./forecast-mode";
 import { getForecastContext, resolveForRow } from "./forecast-context.server";
+import { canReceive as canReceiveStatus } from "./purchase-order-status";
 
 export type PreviewLine = {
   productId: string;
@@ -325,6 +326,27 @@ export type CreatePurchaseOrderDetails = {
   supplierNote?: string | null;
   terms?: string | null;
   tags?: string[];
+  expectedDeliveryAt?: Date | null;
+  discountAmount?: number | null;
+  shippingCost?: number | null;
+  taxRate?: number | null;
+  // Where the goods go. Snapshotted onto the order at creation — see the
+  // Prisma model — so a later edit to a saved address can't rewrite what a
+  // supplier was already told.
+  shipTo?: CreatePurchaseOrderShipTo | null;
+};
+
+export type CreatePurchaseOrderShipTo = {
+    locationId?: string | null;
+    name?: string | null;
+    contactName?: string | null;
+    phone?: string | null;
+    address1?: string | null;
+    address2?: string | null;
+    city?: string | null;
+    province?: string | null;
+    zip?: string | null;
+    country?: string | null;
 };
 
 // Pushes each line's unit cost to Shopify's own "Cost per item" field on the
@@ -457,6 +479,27 @@ export async function createPurchaseOrder(
   const terms = details?.terms?.trim() || supplier.paymentTerms || null;
   const tags = (details?.tags ?? []).map((t) => t.trim()).filter(Boolean);
 
+  // When the caller named a Shopify location but gave no address, fill the
+  // address in from that location so the printed Ship To block is complete.
+  // The location list is already fetched above to validate line locations.
+  let shipTo = details?.shipTo ?? null;
+  if (shipTo?.locationId && !shipTo.address1 && admin) {
+    const loc = (await getShopLocations(admin)).find((l) => l.id === shipTo!.locationId);
+    if (loc) {
+      shipTo = {
+        ...shipTo,
+        name: shipTo.name || loc.name,
+        address1: loc.address?.address1 ?? null,
+        address2: loc.address?.address2 ?? null,
+        city: loc.address?.city ?? null,
+        province: loc.address?.province ?? null,
+        zip: loc.address?.zip ?? null,
+        country: loc.address?.country ?? null,
+        phone: shipTo.phone || loc.address?.phone || null,
+      };
+    }
+  }
+
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const purchaseOrder = await prisma.$transaction(async (tx) => {
@@ -472,6 +515,20 @@ export async function createPurchaseOrder(
             supplierNote,
             terms,
             tags,
+            expectedDeliveryAt: details?.expectedDeliveryAt ?? null,
+            discountAmount: details?.discountAmount ?? null,
+            shippingCost: details?.shippingCost ?? null,
+            taxRate: details?.taxRate ?? null,
+            shipToLocationId: shipTo?.locationId ?? null,
+            shipToName: shipTo?.name ?? null,
+            shipToContactName: shipTo?.contactName ?? null,
+            shipToPhone: shipTo?.phone ?? null,
+            shipToAddress1: shipTo?.address1 ?? null,
+            shipToAddress2: shipTo?.address2 ?? null,
+            shipToCity: shipTo?.city ?? null,
+            shipToProvince: shipTo?.province ?? null,
+            shipToZip: shipTo?.zip ?? null,
+            shipToCountry: shipTo?.country ?? null,
             lineItems: { create: resolvedLines },
           },
           include: { lineItems: true },
@@ -591,12 +648,18 @@ export async function getVariantLocationLevels(
   return map;
 }
 
-export type ShopLocation = { id: string; name: string };
+export type ShopLocationAddress = {
+  address1: string | null; address2: string | null; city: string | null;
+  province: string | null; zip: string | null; country: string | null; phone: string | null;
+};
+export type ShopLocation = { id: string; name: string; address?: ShopLocationAddress | null };
 
 const SHOP_LOCATIONS_QUERY = `
   query getShopLocations {
     locations(first: 50, sortKey: NAME) {
-      edges { node { id name } }
+      # Address comes back with the location so a purchase order can print a
+      # real Ship To block without a second round trip.
+      edges { node { id name address { address1 address2 city province zip country phone } } }
     }
   }
 `;
@@ -607,7 +670,9 @@ const SHOP_LOCATIONS_QUERY = `
 // merchant hasn't activated a product at but still wants to order stock for.
 export async function getShopLocations(admin: AdminApiContext): Promise<ShopLocation[]> {
   const res = await admin.graphql(SHOP_LOCATIONS_QUERY);
-  const json: { data?: { locations?: { edges: Array<{ node: { id: string; name: string } }> } } } = await res.json();
+  const json: {
+    data?: { locations?: { edges: Array<{ node: { id: string; name: string; address?: ShopLocationAddress | null } }> } };
+  } = await res.json();
   return (json.data?.locations?.edges ?? []).map((e) => e.node);
 }
 
@@ -719,7 +784,7 @@ export async function withLiveUnitCost<T extends { variantId: string; sku: strin
   });
 }
 
-// Receives quantities against an ordered/partially_received PO. Pushes the
+// Receives quantities against an ordered, confirmed or part-received PO. Pushes the
 // new absolute quantity to Shopify's location for each variant *before*
 // touching the DB — if that call fails, nothing is recorded as received.
 // Deliberately does not write InventoryTracking.currentQuantity directly:
@@ -747,7 +812,10 @@ export async function receivePurchaseOrderItems(
     include: { lineItems: true },
   });
   if (!po) throw new Error("Purchase order not found.");
-  if (po.status !== "ordered" && po.status !== "partially_received") {
+  // Shared with the UI's own gate — these had drifted apart when `confirmed`
+  // was added, so the Receive button appeared on a confirmed order and the
+  // server then refused it.
+  if (!canReceiveStatus(po.status)) {
     throw new Error("This purchase order is not awaiting receipt.");
   }
 

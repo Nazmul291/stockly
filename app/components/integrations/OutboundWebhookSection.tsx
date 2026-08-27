@@ -32,7 +32,7 @@ export function OutboundWebhookSection({ value, onChange }: {
             disabled={!canUse}
             style={inputStyle()}
           />
-          <p style={helpText}>Stock Alert will POST a JSON payload to this URL whenever an alert is triggered.</p>
+          <p style={helpText}>Stockly will POST a JSON payload to this URL whenever an alert is triggered.</p>
 
           {canUse && value && (
             <div style={{ marginTop: 12, background: "#f9fafb", border: "1px solid #e5e7eb", borderRadius: 8, padding: "12px 14px" }}>

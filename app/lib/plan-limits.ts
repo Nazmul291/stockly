@@ -17,6 +17,7 @@ export const PLAN_LIMITS = {
     name: 'None',
     price: null,
     maxProducts: 0,
+    maxSuppliers: 0,
     status: 'disabled' as PlanStatus,
     features: [],
     restrictions: {
@@ -35,6 +36,7 @@ export const PLAN_LIMITS = {
       vendorGrouping: false,
       vendorLeadTimeReorderPoints: false,
       purchaseOrders: false,
+      reorderPlanner: false,
       demandForecast: false,
       customForecastRules: false,
     },
@@ -43,6 +45,7 @@ export const PLAN_LIMITS = {
     name: 'Basic',
     price: '$3.99',
     maxProducts: 1000,
+    maxSuppliers: 3,
     status: 'active' as PlanStatus,
     // Purely qualitative bullets — product count and trial length are
     // structural facts already derived from maxProducts/price elsewhere in
@@ -50,10 +53,11 @@ export const PLAN_LIMITS = {
     // that silently goes stale when maxProducts changes).
     features: [
       'Auto-hide sold out products',
-      'Email & WhatsApp notifications',
+      'Email notifications',
       'Native Shopify Flow triggers',
       'Global threshold settings',
       'Basic inventory tracking',
+      'Suppliers & purchase orders (3 suppliers)',
     ],
     restrictions: {
       slackNotifications: false,
@@ -70,7 +74,8 @@ export const PLAN_LIMITS = {
       deadStockAlerts: false,
       vendorGrouping: false,
       vendorLeadTimeReorderPoints: false,
-      purchaseOrders: false,
+      purchaseOrders: true,
+      reorderPlanner: false,
       demandForecast: false,
       customForecastRules: false,
     },
@@ -79,6 +84,7 @@ export const PLAN_LIMITS = {
     name: 'Professional',
     price: '$9.99',
     maxProducts: 10000,
+    maxSuppliers: 25,
     status: 'active' as PlanStatus,
     features: [
       'Everything in Basic, plus:',
@@ -89,6 +95,8 @@ export const PLAN_LIMITS = {
       'Auto-republish when restocked',
       'White-label branded emails',
       'Multiple notification recipients',
+      'Reorder Planner with suggested quantities',
+      'Up to 25 suppliers',
       'Priority support',
     ],
     restrictions: {
@@ -106,7 +114,8 @@ export const PLAN_LIMITS = {
       deadStockAlerts: false,
       vendorGrouping: false,
       vendorLeadTimeReorderPoints: false,
-      purchaseOrders: false,
+      purchaseOrders: true,
+      reorderPlanner: true,
       demandForecast: false,
       customForecastRules: false,
     },
@@ -120,12 +129,13 @@ export const PLAN_LIMITS = {
     name: 'Enterprise',
     price: '$19.99',
     maxProducts: Infinity,
+    maxSuppliers: Infinity,
     status: 'active' as PlanStatus,
     features: [
       'Everything in Professional, plus:',
       'Core vs. Limited-Edition report sections',
       'Dead stock alerts',
-      'Suppliers & purchase order generation',
+      'Unlimited suppliers',
       'Reorder points by vendor lead time',
       'Per-product demand forecast',
     ],
@@ -145,6 +155,7 @@ export const PLAN_LIMITS = {
       vendorGrouping: true,
       vendorLeadTimeReorderPoints: true,
       purchaseOrders: true,
+      reorderPlanner: true,
       demandForecast: true,
       customForecastRules: true,
     },
@@ -172,11 +183,54 @@ export function formatMaxProducts(maxProducts: number | null): string {
   return maxProducts !== null && Number.isFinite(maxProducts) ? maxProducts.toLocaleString() : 'Unlimited';
 }
 
+// Mirrors formatMaxProducts — Infinity has to be spelled out rather than
+// printed as "Infinity".
+export function formatMaxSuppliers(maxSuppliers: number): string {
+  return Number.isFinite(maxSuppliers) ? String(maxSuppliers) : 'Unlimited';
+}
+
 export function canUseFeature(
   plan: string | null | undefined,
   feature: keyof typeof PLAN_LIMITS.basic.restrictions,
 ): boolean {
   return getPlanLimits(plan).restrictions[feature];
+}
+
+export function getMaxSuppliers(plan?: string | null): number {
+  return getPlanLimits(plan).maxSuppliers;
+}
+
+// Purchase orders are available on every paid plan; what scales with the plan
+// is how many suppliers you can keep.
+//
+// A supplier cap rather than "purchase orders per month" is deliberate: it is
+// a static check at creation time, with no counter to reset, no timezone to
+// reset it in, and no proration when someone upgrades mid-cycle. It also maps
+// to business size honestly — a merchant with three suppliers is running a
+// different operation from one with forty.
+//
+// Downgrades never delete anything. A merchant who drops from Professional to
+// Basic with eighteen suppliers keeps all eighteen working, because stock is
+// already on order against them and they must still be able to receive it;
+// they simply cannot add a nineteenth until they are back under the cap.
+export function validateSupplierLimit(
+  plan: string | null | undefined,
+  currentSupplierCount: number,
+): { canAdd: boolean; currentCount: number; maxSuppliers: number; message: string } {
+  const limits = getPlanLimits(plan);
+  const canAdd = currentSupplierCount < limits.maxSuppliers;
+  return {
+    canAdd,
+    currentCount: currentSupplierCount,
+    maxSuppliers: limits.maxSuppliers,
+    message: canAdd
+      ? Number.isFinite(limits.maxSuppliers)
+        ? `You can add ${limits.maxSuppliers - currentSupplierCount} more supplier${limits.maxSuppliers - currentSupplierCount === 1 ? '' : 's'} on the ${limits.name} plan.`
+        : `You can add unlimited suppliers on the ${limits.name} plan.`
+      : limits.maxSuppliers === 0
+      ? 'Select a plan to start working with suppliers.'
+      : `The ${limits.name} plan includes ${limits.maxSuppliers} supplier${limits.maxSuppliers === 1 ? '' : 's'}, and you have ${currentSupplierCount}. Your existing suppliers keep working — upgrade to add more.`,
+  };
 }
 
 export function validateProductLimit(

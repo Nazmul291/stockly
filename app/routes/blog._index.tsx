@@ -3,9 +3,9 @@ import { useLoaderData } from "react-router";
 
 import { getAllBlogPosts, readingMinutes } from "../lib/blog-posts.server";
 
-const TITLE = "Blog — Inventory & Stockout Prevention Tips for Shopify Merchants | Stock Alert";
+const TITLE = "Blog — Inventory & Stockout Prevention Tips for Shopify Merchants | Stockly";
 const DESCRIPTION =
-  "Practical guides on Shopify inventory management, stockout prevention, and back-in-stock strategy — from the team behind Stock Alert.";
+  "Practical guides on Shopify inventory management, stockout prevention, and back-in-stock strategy — from the team behind Stockly.";
 
 // Static content — cache aggressively, same rationale as the landing page.
 export const headers: HeadersFunction = () => ({
@@ -49,7 +49,7 @@ export default function BlogIndex() {
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Blog",
-    name: "Stock Alert Blog",
+    name: "Stockly Blog",
     url: `${appUrl}/blog`,
     blogPost: posts.map((post) => ({
       "@type": "BlogPosting",
@@ -69,7 +69,7 @@ export default function BlogIndex() {
       />
 
       <div className="sa-blogHero">
-        <h1>Stock Alert Blog</h1>
+        <h1>Stockly Blog</h1>
         <p>Inventory management, stockout prevention, and back-in-stock strategy for Shopify merchants.</p>
       </div>
 

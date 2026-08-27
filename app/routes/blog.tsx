@@ -5,7 +5,7 @@ import { LandingFooter } from "../components/landing/LandingFooter";
 import chromeCss from "../styles/site-chrome.css?raw";
 import blogCss from "../styles/blog.css?raw";
 
-const APP_NAME = "Stock Alert";
+const APP_NAME = "Stockly";
 const APP_STORE_URL = "https://apps.shopify.com/stock-alert-4";
 const pageCss = `${chromeCss}\n${blogCss}`;
 

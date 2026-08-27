@@ -18,6 +18,21 @@ export type ReceiptDraft = {
   locationId?: string;
 };
 
+// How many units of a line are still outstanding. Never negative: the server
+// clamps receipts to the remainder, but a line edited down after a receipt
+// could otherwise report a negative remainder to the UI.
+export function remainingToReceive(li: { quantityOrdered: number; quantityReceived: number }): number {
+  return Math.max(0, li.quantityOrdered - li.quantityReceived);
+}
+
+// A line that's arrived in full. Both receive screens use this to show a
+// "Received" state instead of an input — offering a box that can only be
+// ignored (the server clamps to the remainder) invites the merchant to type
+// a number that silently does nothing.
+export function isLineFullyReceived(li: { quantityOrdered: number; quantityReceived: number }): boolean {
+  return li.quantityOrdered > 0 && remainingToReceive(li) === 0;
+}
+
 // A variant stocked at more than one location needs the merchant to pick
 // which one received the shipment when the line has no fixed locationId
 // from creation time (see receivePurchaseOrderItems in purchase-order.server.ts
@@ -29,6 +44,7 @@ export function isReceiveLocationMissing(
   locationEdits: Record<string, string>,
 ): boolean {
   return lineItems.some((li) => {
+    if (isLineFullyReceived(li)) return false;
     const qty = Math.max(0, parseInt(quantities[li.id] ?? "0") || 0);
     return qty > 0 && !li.locationId && li.locations.length > 1 && !locationEdits[li.id];
   });
@@ -48,7 +64,13 @@ export function buildReceiptDrafts(
   return lineItems
     .map((li) => ({
       lineItemId: li.id,
-      quantityReceived: Math.max(0, parseInt(quantities[li.id] ?? "0") || 0),
+      // Clamped to the outstanding quantity. The server clamps too — this is
+      // belt and braces so the request says what the merchant will actually
+      // get, rather than relying on the server to quietly trim it.
+      quantityReceived: Math.min(
+        remainingToReceive(li),
+        Math.max(0, parseInt(quantities[li.id] ?? "0") || 0),
+      ),
       locationId: locationEdits[li.id] || undefined,
     }))
     .filter((r) => r.quantityReceived > 0);

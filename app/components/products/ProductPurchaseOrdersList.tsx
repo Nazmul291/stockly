@@ -5,11 +5,12 @@ import type { ProductPurchaseOrderRow } from "../../lib/product-detail.server";
 import { ManagePurchaseOrderModal } from "./ManagePurchaseOrderModal";
 import { useLiveEventsStore } from "../../stores/live-events-store";
 import { StatusPill } from "../StatusPill";
+import { isPendingStatus } from "../../lib/purchase-order-status";
 
 // Completed purchase orders (received/cancelled) are already covered by the
 // History timeline below this list — this table is only for orders that
 // still need attention (draft/ordered/partially received).
-const PENDING_STATUSES = new Set(["draft", "ordered", "partially_received"]);
+
 
 // A single "Edit" button opens ManagePurchaseOrderModal, which holds every
 // lifecycle action (send to supplier, mark as ordered, receive items) for
@@ -78,7 +79,7 @@ export function ProductPurchaseOrdersList({ purchaseOrders, suppliers, productTi
   productTitle: string;
   loading?: boolean;
 }) {
-  const pending = purchaseOrders.filter((po) => PENDING_STATUSES.has(po.status));
+  const pending = purchaseOrders.filter((po) => isPendingStatus(po.status));
 
   if (!loading && pending.length === 0) {
     return <p style={{ fontSize: 13, color: "#9ca3af" }}>No pending purchase orders for this product.</p>;

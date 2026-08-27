@@ -1,6 +1,7 @@
 import prisma from "../db.server";
 import { invalidateShopCache } from "./shop-cache.server";
 import { EMAIL_RE } from "./validation";
+import { validateSupplierLimit } from "./plan-limits";
 
 export type SupplierInput = {
   name: string;
@@ -90,9 +91,27 @@ function parseSupplierInput(input: SupplierInput): { data: ParsedSupplierData } 
   };
 }
 
-export async function createSupplier(shop: string, input: SupplierInput): Promise<SupplierMutationResult> {
+// The plan cap is enforced here rather than at each call site: suppliers can
+// be created from the Suppliers page, the Create PO modal, and the product
+// admin extension, and a limit that only three of four paths honour is not a
+// limit. Callers pass the plan they already loaded.
+//
+// Note this blocks *creation* only. Existing suppliers keep working on any
+// plan, including after a downgrade — there may be stock on order against
+// them that still has to be received.
+export async function createSupplier(
+  shop: string,
+  input: SupplierInput,
+  plan?: string | null,
+): Promise<SupplierMutationResult> {
   const parsed = parseSupplierInput(input);
   if ("error" in parsed) return { success: false, error: parsed.error };
+
+  if (plan !== undefined) {
+    const currentCount = await prisma.supplier.count({ where: { shop } });
+    const limit = validateSupplierLimit(plan, currentCount);
+    if (!limit.canAdd) return { success: false, error: limit.message };
+  }
 
   const supplier = await prisma.supplier.create({ data: { shop, ...parsed.data } });
   invalidateShopCache(shop);

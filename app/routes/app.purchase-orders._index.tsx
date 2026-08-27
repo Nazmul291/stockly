@@ -10,8 +10,9 @@ import { getShopLocations } from "../lib/purchase-order.server";
 import { PurchaseOrderList, type PurchaseOrderRow } from "../components/purchase-orders/PurchaseOrderList";
 import { CreatePurchaseOrderModal } from "../components/purchase-orders/CreatePurchaseOrderModal";
 import { SuppliersUpsellCard } from "../components/suppliers/SuppliersUpsellCard";
+import { PO_STATUSES } from "../lib/purchase-order-status";
 
-const STATUS_FILTERS = ["all", "draft", "ordered", "partially_received", "received", "cancelled"] as const;
+const STATUS_FILTERS = ["all", ...PO_STATUSES] as const;
 
 // Recommendations and product search used to be served as ?intent=... query
 // params on this same loader, fetched via a plain fetch() from the modal.

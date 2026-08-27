@@ -108,7 +108,7 @@ function AnalyticsContent() {
         <div style={{ marginTop: 24, padding: "32px", textAlign: "center", background: "#f9fafb", border: "1px solid #e5e7eb", borderRadius: 10 }}>
           <div style={{ fontSize: 32, marginBottom: 12 }}>📊</div>
           <p style={{ fontWeight: 600, color: "#374151", marginBottom: 6 }}>No alerts yet</p>
-          <p style={{ fontSize: 14, color: "#6b7280" }}>Analytics will appear once Stock Alert starts firing notifications.</p>
+          <p style={{ fontSize: 14, color: "#6b7280" }}>Analytics will appear once Stockly starts firing notifications.</p>
         </div>
       )}
     </>

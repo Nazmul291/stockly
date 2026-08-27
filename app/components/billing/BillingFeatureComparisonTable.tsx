@@ -1,4 +1,4 @@
-import { PLAN_LIMITS, formatMaxProducts } from "../../lib/plan-limits";
+import { PLAN_LIMITS, formatMaxProducts, formatMaxSuppliers } from "../../lib/plan-limits";
 
 // Restriction-backed rows are generated from PLAN_LIMITS itself (single
 // source of truth shared with every server-side canUseFeature() gate) so
@@ -18,7 +18,8 @@ const RESTRICTION_ROWS: { key: keyof typeof PLAN_LIMITS.basic.restrictions; labe
   { key: "prioritySupport", label: "Priority support" },
   { key: "coreLimitedEditionSections", label: "Core vs. Limited-Edition report sections" },
   { key: "deadStockAlerts", label: "Dead stock alerts" },
-  { key: "purchaseOrders", label: "Suppliers & purchase order generation" },
+  { key: "purchaseOrders", label: "Suppliers & purchase orders" },
+  { key: "reorderPlanner", label: "Reorder Planner with suggested quantities" },
   { key: "vendorLeadTimeReorderPoints", label: "Reorder points by vendor lead time" },
 ];
 
@@ -31,6 +32,12 @@ const FEATURE_COMPARISON: { label: string; basic: string | boolean; pro: string 
     basic: formatMaxProducts(PLAN_LIMITS.basic.maxProducts),
     pro: formatMaxProducts(PLAN_LIMITS.pro.maxProducts),
     enterprise: formatMaxProducts(PLAN_LIMITS.enterprise.maxProducts),
+  },
+  {
+    label: "Suppliers",
+    basic: formatMaxSuppliers(PLAN_LIMITS.basic.maxSuppliers),
+    pro: formatMaxSuppliers(PLAN_LIMITS.pro.maxSuppliers),
+    enterprise: formatMaxSuppliers(PLAN_LIMITS.enterprise.maxSuppliers),
   },
   { label: "Email notifications", basic: true, pro: true, enterprise: true },
   { label: "Auto-hide sold-out products", basic: true, pro: true, enterprise: true },

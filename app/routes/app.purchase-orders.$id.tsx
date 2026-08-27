@@ -3,11 +3,13 @@ import { useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
-import { getCachedSession, invalidateShopCache } from "../lib/shop-cache.server";
+import { getCachedSession, getCachedShopAddress, getCachedShopEmail, getCachedShopName, invalidateShopCache } from "../lib/shop-cache.server";
 import { canUseFeature } from "../lib/plan-limits";
 import { sendPurchaseOrderEmail } from "../lib/notifications";
 import { receivePurchaseOrderItems, getVariantLocationsForPicker, type VariantLocationLevel, sanitizeQuantity, sanitizeUnitCost } from "../lib/purchase-order.server";
 import { PurchaseOrderDetail, type PurchaseOrderDetailData } from "../components/purchase-orders/PurchaseOrderDetail";
+import { canReceive as canReceiveStatus, canSendToSupplier } from "../lib/purchase-order-status";
+import { confirmationState, setConfirmedByMerchant } from "../lib/po-confirm.server";
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
@@ -28,10 +30,18 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   // Only fetched once receiving is actually possible — a draft/received/
   // cancelled PO has no use for location data, so this skips the extra
   // Shopify call entirely for those.
-  const canReceive = po.status === "ordered" || po.status === "partially_received";
+  const canReceive = canReceiveStatus(po.status);
   const locationsByVariant: Map<string, VariantLocationLevel[]> = canReceive
     ? await getVariantLocationsForPicker(admin, po.lineItems.map((li) => li.variantId)).catch(() => new Map())
     : new Map();
+
+  // Who the goods are being bought by — cached for 24h, so this is a Shopify
+  // call at most once a day rather than once per purchase order view.
+  const [buyerName, buyerEmail, buyerAddress] = await Promise.all([
+    getCachedShopName(shop).catch(() => null),
+    getCachedShopEmail(shop).catch(() => null),
+    getCachedShopAddress(shop).catch(() => null),
+  ]);
 
   const data: PurchaseOrderDetailData = {
     id: po.id,
@@ -44,6 +54,22 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
     tags: po.tags,
     sentToSupplierAt: po.sentToSupplierAt?.toISOString() ?? null,
     orderedAt: po.orderedAt?.toISOString() ?? null,
+    confirmedAt: po.confirmedAt?.toISOString() ?? null,
+    confirmedByEmail: po.confirmedByEmail,
+    confirmationExpiresAt: po.confirmationExpiresAt?.toISOString() ?? null,
+    confirmationState: confirmationState(po),
+    shipTo: {
+      locationId: po.shipToLocationId,
+      name: po.shipToName,
+      contactName: po.shipToContactName,
+      phone: po.shipToPhone,
+      address1: po.shipToAddress1,
+      address2: po.shipToAddress2,
+      city: po.shipToCity,
+      province: po.shipToProvince,
+      zip: po.shipToZip,
+      country: po.shipToCountry,
+    },
     receivedAt: po.receivedAt?.toISOString() ?? null,
     createdAt: po.createdAt.toISOString(),
     supplier: {
@@ -81,7 +107,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
     })),
   };
 
-  return { po: data };
+  return { po: data, buyer: { name: buyerName ?? shop.replace('.myshopify.com', ''), email: buyerEmail, ...(buyerAddress ?? {}) } };
 };
 
 export const action = async ({ request, params }: ActionFunctionArgs) => {
@@ -192,6 +218,31 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     }
   }
 
+  // The merchant heard back by phone or email rather than the supplier using
+  // the confirm link. Same end state either way.
+  if (intent === "mark_confirmed" || intent === "unconfirm") {
+    const confirmed = intent === "mark_confirmed";
+    if (confirmed && po.status !== "ordered") {
+      return { success: false as const, error: "Only an ordered purchase order can be confirmed." };
+    }
+    const ok = await setConfirmedByMerchant(shop, id, confirmed);
+    if (!ok) return { success: false as const, error: "Purchase order not found." };
+    invalidateShopCache(shop);
+    return { success: true as const, intent };
+  }
+
+  // For suppliers with no email: the merchant ordered on the supplier's own
+  // site and is recording that here. Sets the same timestamp a successful
+  // email send would, so the timeline reads identically either way.
+  if (intent === "mark_sent") {
+    if (po.status !== "ordered") {
+      return { success: false as const, error: "Only an ordered purchase order can be marked as sent." };
+    }
+    await prisma.purchaseOrder.updateMany({ where: { id, shop }, data: { sentToSupplierAt: new Date() } });
+    invalidateShopCache(shop);
+    return { success: true as const, intent };
+  }
+
   // Kept alongside order_now above — the general Purchase Orders page still
   // uses this as its own separate manual step (PurchaseOrderDetail.tsx).
   if (intent === "mark_ordered") {
@@ -207,7 +258,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   }
 
   if (intent === "send_to_supplier") {
-    if (po.status !== "draft" && po.status !== "ordered") {
+    if (!canSendToSupplier(po.status)) {
       return { success: false as const, error: "This purchase order can no longer be sent." };
     }
     // Fire-and-forget — same detached-async pattern as app.products.tsx's
@@ -227,7 +278,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   }
 
   if (intent === "receive_items") {
-    if (po.status !== "ordered" && po.status !== "partially_received") {
+    if (!canReceiveStatus(po.status)) {
       return { success: false as const, error: "This purchase order is not awaiting receipt." };
     }
     try {
@@ -254,11 +305,11 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
 };
 
 export default function PurchaseOrderDetailPage() {
-  const { po } = useLoaderData<typeof loader>();
+  const { po, buyer } = useLoaderData<typeof loader>();
 
   return (
     <s-page heading={`Purchase Order #${po.poNumber}`} sub-heading={po.supplier.name}>
-      <PurchaseOrderDetail po={po} />
+      <PurchaseOrderDetail po={po} buyer={buyer} />
     </s-page>
   );
 }

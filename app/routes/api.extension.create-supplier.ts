@@ -16,7 +16,7 @@ export const action = ({ request }: ActionFunctionArgs) =>
     const storeSession = await getCachedSession(shop);
     const plan = storeSession?.plan ?? "basic";
     if (!canUseFeature(plan, "purchaseOrders")) {
-      return { success: false as const, error: "Suppliers and purchase orders are an Enterprise plan feature." };
+      return { success: false as const, error: "Your current plan does not include suppliers and purchase orders." };
     }
 
     const body = (await request.json()) as Partial<SupplierInput>;
@@ -35,5 +35,5 @@ export const action = ({ request }: ActionFunctionArgs) =>
       country: body.country ?? "",
       paymentTerms: body.paymentTerms ?? "",
       currency: body.currency ?? "",
-    });
+    }, plan);
   });

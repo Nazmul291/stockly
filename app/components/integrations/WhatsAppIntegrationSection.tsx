@@ -3,7 +3,7 @@ import { useFetcher } from "react-router";
 import { ConnectRow, ConnectModal, fieldLabel, inputStyle, helpText } from "../IntegrationControls";
 import { useIntegrationsStore } from "../../stores/integrations-store";
 
-// WhatsApp — one number Stock Alert owns sends to whatever personal phone the
+// WhatsApp — one number Stockly owns sends to whatever personal phone the
 // merchant enters, so "connecting" is just proving they own that number: send
 // a code, they type it back. No Meta login involved at all.
 export function WhatsAppIntegrationSection() {

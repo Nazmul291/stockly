@@ -2,13 +2,16 @@ import { useEffect, useState } from "react";
 import { useFetcher, useNavigate } from "react-router";
 import { StatusPill } from "../StatusPill";
 import { STATUS_STYLE } from "./PurchaseOrderList";
-import { buildReceiptDrafts, isReceiveLocationMissing } from "../../lib/purchase-order-receive";
+import { buildReceiptDrafts, isReceiveLocationMissing, isLineFullyReceived, remainingToReceive } from "../../lib/purchase-order-receive";
 import { paymentTermsLabel } from "../../lib/supplier-options";
+import type { PurchaseOrderStatusValue } from "../../lib/purchase-order-status";
+import { canReceive as canReceiveStatus, canSendToSupplier } from "../../lib/purchase-order-status";
+import { PurchaseOrderTimeline } from "./PurchaseOrderTimeline";
 
 export type PurchaseOrderDetailData = {
   id: string;
   poNumber: number;
-  status: "draft" | "ordered" | "partially_received" | "received" | "cancelled";
+  status: PurchaseOrderStatusValue;
   totalCost: number | null;
   referenceNumber: string | null;
   supplierNote: string | null;
@@ -16,6 +19,22 @@ export type PurchaseOrderDetailData = {
   tags: string[];
   sentToSupplierAt: string | null;
   orderedAt: string | null;
+  confirmedAt: string | null;
+  confirmedByEmail: string | null;
+  confirmationExpiresAt: string | null;
+  confirmationState: "confirmed" | "awaiting" | "expired" | "not_sent";
+  shipTo: {
+    locationId: string | null;
+    name: string | null;
+    contactName: string | null;
+    phone: string | null;
+    address1: string | null;
+    address2: string | null;
+    city: string | null;
+    province: string | null;
+    zip: string | null;
+    country: string | null;
+  };
   receivedAt: string | null;
   createdAt: string;
   supplier: {
@@ -59,17 +78,117 @@ export type PurchaseOrderDetailData = {
 
 type ActionResult = { success: boolean; error?: string; intent?: string; message?: string };
 
-export function PurchaseOrderDetail({ po }: { po: PurchaseOrderDetailData }) {
+function addressLine(a: {
+  address1?: string | null; address2?: string | null; city?: string | null;
+  province?: string | null; zip?: string | null; country?: string | null;
+}): string {
+  return [a.address1, a.address2, a.city, a.province, a.zip, a.country].filter(Boolean).join(", ");
+}
+
+// The single question a merchant has about a sent order: did the supplier
+// accept it? Rendered as its own strip rather than a line in the timeline,
+// because "waiting on someone else" is the state that needs chasing.
+function ConfirmationBanner({
+  po, busy, onUndo,
+}: {
+  po: PurchaseOrderDetailData;
+  busy: boolean;
+  onUndo: () => void;
+}) {
+  if (po.status === "draft" || po.status === "cancelled") return null;
+
+  const deadline = po.confirmationExpiresAt ? new Date(po.confirmationExpiresAt) : null;
+  const fmt = (d: Date) => d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  const daysLeft = deadline ? Math.ceil((deadline.getTime() - Date.now()) / 86_400_000) : null;
+
+  const tone =
+    po.confirmationState === "confirmed" ? { bg: "#ecfdf5", border: "#a7f3d0", color: "#065f46", icon: "✅" }
+    : po.confirmationState === "expired" ? { bg: "#fef2f2", border: "#fecaca", color: "#991b1b", icon: "⏳" }
+    : po.confirmationState === "awaiting" ? { bg: "#fffbeb", border: "#fde68a", color: "#92400e", icon: "⌛" }
+    : { bg: "#f8fafc", border: "#e5e7eb", color: "#475569", icon: "✉️" };
+
+  const message =
+    po.confirmationState === "confirmed"
+      ? <>Supplier confirmed{po.confirmedAt ? ` on ${fmt(new Date(po.confirmedAt))}` : ""}
+          {po.confirmedByEmail ? <> by <strong>{po.confirmedByEmail}</strong></> : " (recorded manually)"}.</>
+      : po.confirmationState === "expired"
+      ? <>Not confirmed in time — the window closed{deadline ? ` on ${fmt(deadline)}` : ""}. Resend to give the supplier a new window.</>
+      : po.confirmationState === "awaiting"
+      ? <>Awaiting supplier confirmation{deadline ? <> — expires {fmt(deadline)}{daysLeft != null && daysLeft >= 0 ? ` (${daysLeft} day${daysLeft === 1 ? "" : "s"} left)` : ""}</> : ""}.</>
+      : <>Not sent to the supplier yet, so there is nothing to confirm.</>;
+
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 4, padding: "10px 14px", background: tone.bg, border: `1px solid ${tone.border}`, borderRadius: 10, fontSize: 13, color: tone.color }}>
+      <span aria-hidden>{tone.icon}</span>
+      <span style={{ flex: 1, minWidth: 200 }}>{message}</span>
+      {po.confirmationState === "confirmed" && (
+        <button
+          type="button" disabled={busy} onClick={onUndo}
+          title="Undo this confirmation — use if it was recorded by mistake."
+          style={{ background: "none", border: "none", color: tone.color, textDecoration: "underline", fontSize: 12.5, cursor: busy ? "not-allowed" : "pointer", padding: 0 }}
+        >
+          Undo
+        </button>
+      )}
+    </div>
+  );
+}
+
+function PartyCard({ title, icon, children }: { title: string; icon: string; children: React.ReactNode }) {
+  return (
+    <div style={{ background: "#fff", borderRadius: 10, border: "1px solid #e5e7eb", overflow: "hidden" }}>
+      <div style={{ padding: "9px 14px", borderBottom: "1px solid #f1f5f9", fontSize: 11, fontWeight: 700, color: "#64748b", letterSpacing: "0.08em", textTransform: "uppercase" }}>
+        {icon} {title}
+      </div>
+      <div style={{ padding: "13px 14px", fontSize: 13, color: "#475569", lineHeight: 1.65 }}>{children}</div>
+    </div>
+  );
+}
+
+// Labelled so a bare name can't be mistaken for the company's own.
+function ContactLine({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div style={{ marginTop: 2 }}>
+      <em style={{ color: "#64748b" }}>{label}:</em> {children}
+    </div>
+  );
+}
+
+export type PurchaseOrderBuyer = {
+  name: string;
+  email?: string | null;
+  address1?: string | null; address2?: string | null; city?: string | null;
+  province?: string | null; zip?: string | null; country?: string | null; phone?: string | null;
+};
+
+export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData; buyer?: PurchaseOrderBuyer }) {
   const editFetcher = useFetcher<ActionResult>();
   const actionFetcher = useFetcher<ActionResult>();
   const navigate = useNavigate();
 
   const isDraft = po.status === "draft";
-  const canReceive = po.status === "ordered" || po.status === "partially_received";
+  const canReceive = canReceiveStatus(po.status);
   // Draft sending now goes through "Order Now" below (save + order + email
   // in one step, matching ManagePurchaseOrderModal on the product page) —
   // this is only for resending once a PO is already past draft.
-  const canSend = po.status === "ordered";
+  // Not every supplier is reachable by email. Plenty are ordered from through
+  // a portal or catalogue page, and for those the old UI offered a "Send to
+  // Supplier" button that could only ever fail with "Supplier has no email on
+  // file" — a dead end with no way forward.
+  const supplierEmail = po.supplier.email?.trim() || null;
+  const supplierWebsite = po.supplier.website?.trim() || null;
+  const sendable = canSendToSupplier(po.status) && po.status !== "draft";
+  const canSend = sendable && !!supplierEmail;
+  const canOrderOnSite = sendable && !supplierEmail && !!supplierWebsite;
+  const noSupplierChannel = sendable && !supplierEmail && !supplierWebsite;
+  const canConfirm = po.status === "ordered" && po.confirmationState !== "confirmed";
+
+  // Older purchase orders predate the ship-to columns, but their line items
+  // still record the location the stock was ordered for — which is where it
+  // gets received. Falling back to that is far more useful than "not set".
+  const lineLocations = [...new Set(po.lineItems.map((li) => li.locationName).filter(Boolean))] as string[];
+  const shipToName = po.shipTo.name || lineLocations.join(", ") || null;
+  const shipToAddress = addressLine(po.shipTo);
   const canCancel = po.status !== "received" && po.status !== "cancelled";
 
   const [lineEdits, setLineEdits] = useState<Record<string, { quantityOrdered: string; unitCost: string }>>(
@@ -138,38 +257,87 @@ export function PurchaseOrderDetail({ po }: { po: PurchaseOrderDetailData }) {
         {po.receivedAt && <span style={{ fontSize: 13, color: "#6b7280" }}>Received {new Date(po.receivedAt).toLocaleDateString()}</span>}
       </div>
 
+      <ConfirmationBanner po={po} busy={busy} onUndo={() => actionFetcher.submit({ intent: "unconfirm" }, { method: "post" })} />
+
+      <div style={{ margin: "14px 0 18px", padding: "12px 14px", background: "#fff", border: "1px solid #e5e7eb", borderRadius: 10 }}>
+        <PurchaseOrderTimeline
+          status={po.status}
+          createdAt={po.createdAt}
+          orderedAt={po.orderedAt}
+          sentToSupplierAt={po.sentToSupplierAt}
+          confirmedAt={po.confirmedAt}
+          receivedAt={po.receivedAt}
+        />
+      </div>
+
       {(editFetcher.data && !editFetcher.data.success) || (actionFetcher.data && !actionFetcher.data.success) ? (
         <div style={{ background: "#fee2e2", border: "1px solid #fca5a5", borderRadius: 6, padding: "10px 14px", marginBottom: 16, color: "#991b1b", fontSize: 13 }}>
           {editFetcher.data?.error || actionFetcher.data?.error}
         </div>
       ) : null}
 
-      <div style={{ marginBottom: 16, padding: "12px 16px", background: "#f9fafb", borderRadius: 8, border: "1px solid #e5e7eb" }}>
-        <p style={{ margin: 0, fontSize: 13, color: "#374151" }}>
-          <strong>Supplier:</strong> {po.supplier.name} {po.supplier.email ? `(${po.supplier.email})` : "— no email on file"}
-        </p>
-        {po.supplier.contactName && (
-          <p style={{ margin: "4px 0 0", fontSize: 13, color: "#374151" }}>
-            <strong>Contact:</strong> {po.supplier.contactName}{po.supplier.phone ? ` · ${po.supplier.phone}` : ""}
-          </p>
-        )}
-        {(po.supplier.address1 || po.supplier.city || po.supplier.country) && (
-          <p style={{ margin: "4px 0 0", fontSize: 13, color: "#374151" }}>
-            <strong>Address:</strong> {[po.supplier.address1, po.supplier.address2, po.supplier.city, po.supplier.province, po.supplier.zip, po.supplier.country].filter(Boolean).join(", ")}
-          </p>
-        )}
-        {po.supplier.website && (
-          <p style={{ margin: "4px 0 0", fontSize: 13, color: "#374151" }}>
-            <strong>Website:</strong> <a href={po.supplier.website} target="_blank" rel="noreferrer">{po.supplier.website}</a>
-          </p>
-        )}
-        {(po.supplier.paymentTerms || po.supplier.currency) && (
-          <p style={{ margin: "4px 0 0", fontSize: 13, color: "#374151" }}>
-            {po.supplier.paymentTerms && <><strong>Payment terms:</strong> {paymentTermsLabel(po.supplier.paymentTerms)}</>}
-            {po.supplier.paymentTerms && po.supplier.currency ? " · " : ""}
-            {po.supplier.currency && <><strong>Currency:</strong> {po.supplier.currency}</>}
-          </p>
-        )}
+      {/* Supplier carries the most detail, so it gets the full width with its
+          address and contact side by side. Buyer and Ship To pair underneath:
+          together they answer "who ordered this, and where does it go". */}
+      <div style={{ marginBottom: 12 }}>
+        <PartyCard title="Supplier" icon="🏢">
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
+            <div>
+              <strong style={{ color: "#0f172a", fontSize: 14 }}>{po.supplier.name}</strong>
+              {addressLine(po.supplier) && <div style={{ marginTop: 4 }}>{addressLine(po.supplier)}</div>}
+            </div>
+            <div>
+              {po.supplier.contactName && <ContactLine label="Contact">{po.supplier.contactName}</ContactLine>}
+              <ContactLine label="Email">
+                {po.supplier.email
+                  ? <a href={`mailto:${po.supplier.email}`}>{po.supplier.email}</a>
+                  : <span style={{ color: "#9ca3af" }}>none on file</span>}
+              </ContactLine>
+              {po.supplier.phone && <ContactLine label="Phone">{po.supplier.phone}</ContactLine>}
+              {po.supplier.website && (
+                <ContactLine label="Website">
+                  <a href={po.supplier.website} target="_blank" rel="noreferrer">{po.supplier.website}</a>
+                </ContactLine>
+              )}
+              {(po.supplier.paymentTerms || po.supplier.currency) && (
+                <ContactLine label="Terms">
+                  {po.supplier.paymentTerms && paymentTermsLabel(po.supplier.paymentTerms)}
+                  {po.supplier.paymentTerms && po.supplier.currency ? " · " : ""}
+                  {po.supplier.currency}
+                </ContactLine>
+              )}
+            </div>
+          </div>
+        </PartyCard>
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12, marginBottom: 16 }}>
+        <PartyCard title="From (Buyer)" icon="👤">
+          <strong style={{ color: "#0f172a", fontSize: 14 }}>{buyer?.name ?? "This store"}</strong>
+          {buyer && addressLine(buyer) && <div style={{ marginTop: 4 }}>{addressLine(buyer)}</div>}
+          {buyer?.email && (
+            <ContactLine label="Email"><a href={`mailto:${buyer.email}`}>{buyer.email}</a></ContactLine>
+          )}
+          {buyer?.phone && <ContactLine label="Phone">{buyer.phone}</ContactLine>}
+        </PartyCard>
+
+        <PartyCard title="Ship To" icon="📍">
+          {shipToName ? (
+            <>
+              <strong style={{ color: "#0f172a", fontSize: 14 }}>{shipToName}</strong>
+              {shipToAddress && <div style={{ marginTop: 4 }}>{shipToAddress}</div>}
+              {po.shipTo.contactName && <ContactLine label="Contact">{po.shipTo.contactName}</ContactLine>}
+              {po.shipTo.phone && <ContactLine label="Phone">{po.shipTo.phone}</ContactLine>}
+              {!shipToAddress && (
+                <div style={{ marginTop: 4, fontSize: 12, color: "#9ca3af" }}>
+                  Destination taken from this order&rsquo;s line items — no address recorded.
+                </div>
+              )}
+            </>
+          ) : (
+            <span style={{ color: "#9ca3af" }}>No delivery destination recorded on this purchase order.</span>
+          )}
+        </PartyCard>
       </div>
 
       <div style={{ marginBottom: 16, padding: "12px 16px", background: "#f9fafb", borderRadius: 8, border: "1px solid #e5e7eb" }}>
@@ -260,9 +428,17 @@ export function PurchaseOrderDetail({ po }: { po: PurchaseOrderDetailData }) {
                 <td style={{ padding: "8px 12px" }}>{li.quantityReceived} / {li.quantityOrdered}</td>
                 {canReceive && (
                   <td style={{ padding: "8px 12px" }}>
+                    {isLineFullyReceived(li) ? (
+                      // Nothing outstanding — an input here could only be
+                      // typed into and ignored, since the server clamps to
+                      // the remainder.
+                      <span style={{ display: "inline-block", background: "#d1fae5", color: "#065f46", fontSize: 11.5, fontWeight: 700, borderRadius: 20, padding: "3px 10px" }}>
+                        Received
+                      </span>
+                    ) : (
                     <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                       <input
-                        type="number" min={0} max={Math.max(0, li.quantityOrdered - li.quantityReceived)}
+                        type="number" min={0} max={remainingToReceive(li)}
                         value={receiveEdits[li.id] ?? "0"}
                         onChange={(e) => setReceiveEdits((prev) => ({ ...prev, [li.id]: e.target.value }))}
                         style={{ width: 70, border: "1px solid #d1d5db", borderRadius: 6, padding: "3px 8px", fontSize: 13 }}
@@ -289,6 +465,7 @@ export function PurchaseOrderDetail({ po }: { po: PurchaseOrderDetailData }) {
                         </>
                       )}
                     </div>
+                    )}
                   </td>
                 )}
               </tr>
@@ -345,6 +522,48 @@ export function PurchaseOrderDetail({ po }: { po: PurchaseOrderDetailData }) {
             style={btnStyle(busy, "#fff", "#111827", "1px solid #d1d5db")}
           >
             {po.sentToSupplierAt ? "Resend to Supplier" : "Send to Supplier"}
+          </button>
+        )}
+        {canOrderOnSite && (
+          // An anchor, not a fetcher: this leaves the app for the supplier's
+          // own site, where the merchant places the order by hand. Marking it
+          // sent is a separate, deliberate click below — opening a tab is not
+          // evidence the order was actually placed.
+          <a
+            href={supplierWebsite!}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ ...btnStyle(false, "#fff", "#111827", "1px solid #d1d5db"), textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6 }}
+          >
+            Order on supplier site ↗
+          </a>
+        )}
+        {canConfirm && (
+          <button
+            type="button" disabled={busy}
+            title="Record that the supplier has acknowledged this order."
+            onClick={() => actionFetcher.submit({ intent: "mark_confirmed" }, { method: "post" })}
+            style={btnStyle(busy, "#fff", "#3730a3", "1px solid #c7d2fe")}
+          >
+            Mark as confirmed
+          </button>
+        )}
+        {canOrderOnSite && (
+          <button
+            type="button" disabled={busy}
+            onClick={() => actionFetcher.submit({ intent: "mark_sent" }, { method: "post" })}
+            style={btnStyle(busy, "#fff", "#374151", "1px solid #d1d5db")}
+          >
+            {po.sentToSupplierAt ? "Ordered manually ✓" : "Mark as ordered manually"}
+          </button>
+        )}
+        {noSupplierChannel && (
+          <button
+            type="button" disabled
+            title="This supplier has no email address or website. Add one on the supplier record to send or order this PO."
+            style={btnStyle(true, "#fff", "#9ca3af", "1px solid #e5e7eb")}
+          >
+            No supplier contact on file
           </button>
         )}
         {canReceive && (

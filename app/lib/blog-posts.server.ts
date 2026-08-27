@@ -125,10 +125,10 @@ const posts: BlogPost[] = [
           "**Don't rely on manually checking Shopify admin.** By the time you notice inventory is low by scrolling through your product list, it's often too late.",
         ],
       },
-      { type: "h2", text: "Where a Tool Like Stock Alert Fits In" },
+      { type: "h2", text: "Where a Tool Like Stockly Fits In" },
       {
         type: "p",
-        text: "Manually checking stock levels across dozens or hundreds of SKUs isn't realistic for most Shopify merchants — which is why real-time monitoring matters so much for shopify stockout prevention. Stock Alert watches your inventory continuously and sends instant email, Slack, or WhatsApp alerts the moment a product runs low or sells out, plus automatic back-in-stock notifications so customers can re-engage the second an item is available again. Plans start at $3.99/month, making it an easy way to close this revenue gap without adding to your daily workload.",
+        text: "Manually checking stock levels across dozens or hundreds of SKUs isn't realistic for most Shopify merchants — which is why real-time monitoring matters so much for shopify stockout prevention. Stockly watches your inventory continuously and sends instant email, Slack, or WhatsApp alerts the moment a product runs low or sells out, plus automatic back-in-stock notifications so customers can re-engage the second an item is available again. Plans start at $3.99/month, making it an easy way to close this revenue gap without adding to your daily workload.",
       },
       { type: "h2", text: "Stop Losing Sales You'll Never See in Your Analytics" },
       {
@@ -247,10 +247,10 @@ const posts: BlogPost[] = [
         type: "p",
         text: "The gap isn't small. A blast email might reach thousands of inboxes and convert a handful of buyers. A targeted back-in-stock alert reaches a much smaller list — but it's a list of people who already decided to buy, which is why it routinely converts at a far higher rate per message sent.",
       },
-      { type: "h2", text: "Where Stock Alert Fits In" },
+      { type: "h2", text: "Where Stockly Fits In" },
       {
         type: "p",
-        text: "Manually tracking which customers wanted which sold-out variant — and remembering to email each one the second it restocks — isn't realistic once you're managing more than a handful of SKUs. Stock Alert handles this automatically: it adds a signup widget to your sold-out product pages, tracks per-variant interest, and fires an instant email the moment that item is back in stock, with no manual list-building or blast emails required.",
+        text: "Manually tracking which customers wanted which sold-out variant — and remembering to email each one the second it restocks — isn't realistic once you're managing more than a handful of SKUs. Stockly handles this automatically: it adds a signup widget to your sold-out product pages, tracks per-variant interest, and fires an instant email the moment that item is back in stock, with no manual list-building or blast emails required.",
       },
       { type: "h2", text: "Turn Your Sold-Out Pages Into a Sales Channel" },
       {
@@ -358,10 +358,10 @@ const posts: BlogPost[] = [
         type: "p",
         text: "Notice that the three thresholds span nearly a 20x range. That's the whole point: a single store-wide number can only ever be correct for one of these products, and wrong for the other two.",
       },
-      { type: "h2", text: "Where Stock Alert Fits In" },
+      { type: "h2", text: "Where Stockly Fits In" },
       {
         type: "p",
-        text: "Calculating and updating a threshold like this for every SKU by hand doesn't scale past a handful of products. Stock Alert lets you set a sensible global default for your store, then override it per product, per collection, or per tag — so your bestsellers get an early warning while slow movers don't clutter your alerts, all through real-time email and Slack notifications the moment any of those thresholds are crossed.",
+        text: "Calculating and updating a threshold like this for every SKU by hand doesn't scale past a handful of products. Stockly lets you set a sensible global default for your store, then override it per product, per collection, or per tag — so your bestsellers get an early warning while slow movers don't clutter your alerts, all through real-time email and Slack notifications the moment any of those thresholds are crossed.",
       },
       { type: "h2", text: "Set It Once, Trust It Every Time" },
       {
@@ -478,10 +478,10 @@ const posts: BlogPost[] = [
         type: "p",
         text: "This flow captures demand at the moment it's created (the stockout itself) rather than waiting for the customer to come back and check on their own — which, as any merchant who's watched their analytics knows, most of them never do.",
       },
-      { type: "h2", text: "Where Stock Alert Fits In" },
+      { type: "h2", text: "Where Stockly Fits In" },
       {
         type: "p",
-        text: "Building any of these flows depends on inventory events actually reaching Klaviyo in the first place, which most Shopify inventory apps don't support out of the box. Stock Alert sends low-stock, out-of-stock, and back-in-stock events straight into your Klaviyo account as custom events tied to the relevant customer profile — alongside the Slack and email alerts your own team already relies on — so you can build flows and segments off real inventory changes instead of working around the gap.",
+        text: "Building any of these flows depends on inventory events actually reaching Klaviyo in the first place, which most Shopify inventory apps don't support out of the box. Stockly sends low-stock, out-of-stock, and back-in-stock events straight into your Klaviyo account as custom events tied to the relevant customer profile — alongside the Slack and email alerts your own team already relies on — so you can build flows and segments off real inventory changes instead of working around the gap.",
       },
       { type: "h2", text: "Start With One Flow" },
       {
@@ -549,10 +549,10 @@ const posts: BlogPost[] = [
         type: "p",
         text: "**Trigger:** a product goes out of stock (to hide) or restocks (to republish). **Action:** update the product's sales channel visibility or publish status accordingly. **Business value:** some merchants prefer to fully unpublish a sold-out product from certain sales channels — like Google Shopping or a specific market — rather than showing it as unavailable. This avoids sending paid or organic traffic to a page that can't convert, and re-publishing automatically on restock means you're not manually toggling visibility every time inventory changes. It's a cleaner alternative to just displaying “Sold Out” and hoping traffic doesn't land there anyway.",
       },
-      { type: "h2", text: "Where Stock Alert Fits In" },
+      { type: "h2", text: "Where Stockly Fits In" },
       {
         type: "p",
-        text: "None of these automations work without a reliable trigger source, and Shopify Flow doesn't natively expose inventory-level events like low-stock, out-of-stock, and restock. Stock Alert fires all three directly into Flow as native triggers, so you can build any of the five automations above (and combine them with Flow's existing conditions and actions) without writing custom code or maintaining a separate integration.",
+        text: "None of these automations work without a reliable trigger source, and Shopify Flow doesn't natively expose inventory-level events like low-stock, out-of-stock, and restock. Stockly fires all three directly into Flow as native triggers, so you can build any of the five automations above (and combine them with Flow's existing conditions and actions) without writing custom code or maintaining a separate integration.",
       },
       { type: "h2", text: "Start With One, Then Layer On More" },
       {
@@ -640,10 +640,10 @@ const posts: BlogPost[] = [
         type: "p",
         text: "In other words: don't choose between hiding sold-out products on Shopify and keeping their SEO and signup value — set it up so you don't have to.",
       },
-      { type: "h2", text: "Where Stock Alert Fits In" },
+      { type: "h2", text: "Where Stockly Fits In" },
       {
         type: "p",
-        text: "Manually tracking which products need to be hidden, and remembering to bring each one back the moment it restocks, doesn't scale past a handful of SKUs. Stock Alert automatically hides sold-out products from your storefront and republishes them the instant inventory is available again — no manual toggling, no products left invisible for weeks after they're back in stock.",
+        text: "Manually tracking which products need to be hidden, and remembering to bring each one back the moment it restocks, doesn't scale past a handful of SKUs. Stockly automatically hides sold-out products from your storefront and republishes them the instant inventory is available again — no manual toggling, no products left invisible for weeks after they're back in stock.",
       },
       { type: "h2", text: "Set the Rule Once" },
       {
@@ -726,10 +726,10 @@ const posts: BlogPost[] = [
         type: "p",
         text: "Same event, same product, same threshold. The only difference is where the alert landed — and that difference is the entire gap between a missed sale and a caught one.",
       },
-      { type: "h2", text: "Where Stock Alert Fits In" },
+      { type: "h2", text: "Where Stockly Fits In" },
       {
         type: "p",
-        text: "Stock Alert sends low-stock and out-of-stock alerts through whichever channel actually fits how you work — email, Slack, or WhatsApp — and supports Slack Connect so a whole team can collaborate on inventory alerts in a shared channel rather than routing everything through one person's inbox. You're not locked into one channel either; solo merchants can run WhatsApp alone, while growing teams can add Slack without losing the email option as a backup.",
+        text: "Stockly sends low-stock and out-of-stock alerts through whichever channel actually fits how you work — email, Slack, or WhatsApp — and supports Slack Connect so a whole team can collaborate on inventory alerts in a shared channel rather than routing everything through one person's inbox. You're not locked into one channel either; solo merchants can run WhatsApp alone, while growing teams can add Slack without losing the email option as a backup.",
       },
       { type: "h2", text: "Pick the Channel That Matches How You Actually Work" },
       {
@@ -806,10 +806,10 @@ const posts: BlogPost[] = [
         type: "p",
         text: "The pattern here is consistent: a single stockout tells you what happened. A history of stockouts tells you what to change. The first keeps you busy putting out fires; the second actually reduces how many fires there are to put out.",
       },
-      { type: "h2", text: "Where Stock Alert Fits In" },
+      { type: "h2", text: "Where Stockly Fits In" },
       {
         type: "p",
-        text: "This kind of analysis depends on having the data in the first place, which is often the actual blocker — not a lack of interest in analyzing patterns, but no centralized record to analyze. Stock Alert's analytics dashboard tracks your full alert history, stockout trends per product, and webhook health across your catalog in one place, so instead of piecing together which products keep running out from memory or scattered notifications, you can see the pattern laid out and act on it directly.",
+        text: "This kind of analysis depends on having the data in the first place, which is often the actual blocker — not a lack of interest in analyzing patterns, but no centralized record to analyze. Stockly's analytics dashboard tracks your full alert history, stockout trends per product, and webhook health across your catalog in one place, so instead of piecing together which products keep running out from memory or scattered notifications, you can see the pattern laid out and act on it directly.",
       },
       { type: "h2", text: "Start Looking Backward to Buy Smarter Forward" },
       {
@@ -824,7 +824,7 @@ const posts: BlogPost[] = [
   },
   {
     handle: "how-to-choose-shopify-stock-alert-app-buyers-guide",
-    title: "How to Choose the Right Stock Alert App for Your Shopify Store: A Buyer's Guide",
+    title: "How to Choose the Right Stockly App for Your Shopify Store: A Buyer's Guide",
     description:
       "An objective framework for evaluating any inventory alert app — notification channels, threshold flexibility, automation depth, integrations, pricing, and setup — for merchants hunting the best shopify low stock alert app.",
     publishedAt: "2026-07-24",
@@ -836,7 +836,7 @@ const posts: BlogPost[] = [
       },
       {
         type: "p",
-        text: "This guide isn't a ranked list. It's the criteria worth evaluating in any inventory alert app you're considering, so you can judge candidates — including Stock Alert — on what actually matters rather than on screenshots and star ratings.",
+        text: "This guide isn't a ranked list. It's the criteria worth evaluating in any inventory alert app you're considering, so you can judge candidates — including Stockly — on what actually matters rather than on screenshots and star ratings.",
       },
       { type: "h2", text: "The Six Criteria That Actually Separate These Apps" },
       {
@@ -886,7 +886,7 @@ const posts: BlogPost[] = [
       { type: "h2", text: "Notification Channels: Where Alerts Actually Get Seen" },
       {
         type: "p",
-        text: "An app that only sends email alerts is betting your response time on someone remembering to check an inbox competing with dozens of other messages. Look for an app that supports at least one real-time channel alongside email — Slack for teams who already collaborate there, WhatsApp for solo merchants running the business from a phone. Stock Alert is one example that covers all three, letting you pick whichever channel your team is actually going to notice.",
+        text: "An app that only sends email alerts is betting your response time on someone remembering to check an inbox competing with dozens of other messages. Look for an app that supports at least one real-time channel alongside email — Slack for teams who already collaborate there, WhatsApp for solo merchants running the business from a phone. Stockly is one example that covers all three, letting you pick whichever channel your team is actually going to notice.",
       },
       { type: "h2", text: "Threshold Flexibility: One Number Rarely Fits a Whole Catalog" },
       {
@@ -906,7 +906,7 @@ const posts: BlogPost[] = [
       { type: "h2", text: "Pricing Transparency: What You See Should Be What You Pay" },
       {
         type: "p",
-        text: "Watch for apps that charge based on usage metrics that are hard to predict in advance — per alert sent, per subscriber tracked, or tiered by order volume in ways that aren't clearly explained upfront. A transparent, flat monthly price (Stock Alert, for reference, starts at $3.99/month) makes it easy to budget for and easy to justify, regardless of which app you ultimately choose. If a pricing page requires a calculator to understand, that's worth factoring into your decision.",
+        text: "Watch for apps that charge based on usage metrics that are hard to predict in advance — per alert sent, per subscriber tracked, or tiered by order volume in ways that aren't clearly explained upfront. A transparent, flat monthly price (Stockly, for reference, starts at $3.99/month) makes it easy to budget for and easy to justify, regardless of which app you ultimately choose. If a pricing page requires a calculator to understand, that's worth factoring into your decision.",
       },
       { type: "h2", text: "Ease of Setup: Will You Actually Finish Configuring It?" },
       {
@@ -929,11 +929,11 @@ const posts: BlogPost[] = [
       { type: "h2", text: "What to Try First" },
       {
         type: "p",
-        text: "If the six criteria above matter to your store — and for most merchants managing more than a handful of SKUs, they do — Stock Alert is a reasonable place to start a trial. It covers real-time email, Slack, and WhatsApp alerts, per-product and per-collection thresholds, auto-hide/auto-republish, Shopify Flow triggers, Klaviyo and webhook integrations, and an analytics dashboard to track it all — at a $3.99/month entry price that makes it low-risk to test against your own catalog rather than someone else's screenshots.",
+        text: "If the six criteria above matter to your store — and for most merchants managing more than a handful of SKUs, they do — Stockly is a reasonable place to start a trial. It covers real-time email, Slack, and WhatsApp alerts, per-product and per-collection thresholds, auto-hide/auto-republish, Shopify Flow triggers, Klaviyo and webhook integrations, and an analytics dashboard to track it all — at a $3.99/month entry price that makes it low-risk to test against your own catalog rather than someone else's screenshots.",
       },
       {
         type: "p",
-        text: "That said, the goal of this guide isn't to tell you Stock Alert is the only option — it's to give you a framework that works regardless of which app you land on. Run any serious candidate through the table above, test the specific features that matter most for how your store actually operates, and choose based on what holds up under a real stockout, not just what looks good in a demo.",
+        text: "That said, the goal of this guide isn't to tell you Stockly is the only option — it's to give you a framework that works regardless of which app you land on. Run any serious candidate through the table above, test the specific features that matter most for how your store actually operates, and choose based on what holds up under a real stockout, not just what looks good in a demo.",
       },
     ],
   },
@@ -1025,10 +1025,10 @@ const posts: BlogPost[] = [
         type: "p",
         text: "For multi-channel sellers, a buffer threshold and real-time alerting aren't optional extras — they're the only practical way to compensate for sync delays you can't eliminate outright.",
       },
-      { type: "h2", text: "Where Stock Alert Fits In" },
+      { type: "h2", text: "Where Stockly Fits In" },
       {
         type: "p",
-        text: "Catching an oversold situation before it happens depends on knowing about a low-stock or sold-out product the moment it happens, not after a customer has already placed an order. Stock Alert monitors your inventory in real time, sends instant low-stock alerts via email, Slack, or WhatsApp before a product fully sells out, and automatically hides sold-out products from your storefront the moment they hit zero — closing the exact gap that manual checks and channel sync delays leave open.",
+        text: "Catching an oversold situation before it happens depends on knowing about a low-stock or sold-out product the moment it happens, not after a customer has already placed an order. Stockly monitors your inventory in real time, sends instant low-stock alerts via email, Slack, or WhatsApp before a product fully sells out, and automatically hides sold-out products from your storefront the moment they hit zero — closing the exact gap that manual checks and channel sync delays leave open.",
       },
       { type: "h2", text: "Build the Buffer In, Don't Rely on Catching It Later" },
       {
@@ -1125,7 +1125,7 @@ const posts: BlogPost[] = [
       { type: "h2", text: "Getting Started" },
       {
         type: "p",
-        text: `If you've never set up anything like this before, don't overthink it. Stock Alert offers a free ${TRIAL_DAYS}-day trial with plans starting at $3.99/month, and the setup is built for exactly this moment — a new store owner who wants low-stock and out-of-stock alerts (by email, Slack, or WhatsApp), plus back-in-stock notifications for customers, without needing to be an inventory expert to configure it.`,
+        text: `If you've never set up anything like this before, don't overthink it. Stockly offers a free ${TRIAL_DAYS}-day trial with plans starting at $3.99/month, and the setup is built for exactly this moment — a new store owner who wants low-stock and out-of-stock alerts (by email, Slack, or WhatsApp), plus back-in-stock notifications for customers, without needing to be an inventory expert to configure it.`,
       },
       {
         type: "p",
@@ -1209,10 +1209,10 @@ const posts: BlogPost[] = [
           "**During the sale** — Monitor real-time alerts continuously, act on stock-out predictions as soon as they flag a product, and be ready to pause ads or adjust promotions the moment a bestseller starts running low.",
         ],
       },
-      { type: "h2", text: "Where Stock Alert Fits In" },
+      { type: "h2", text: "Where Stockly Fits In" },
       {
         type: "p",
-        text: "Static thresholds are a reasonable baseline the rest of the year, but they struggle to keep up with how fast sales velocity shifts during a holiday sale. Stock Alert's stock-out prediction feature estimates how much time a product has left based on its actual current sales pace — not just a fixed unit count — so you get a meaningful early warning even when a bestseller's sales speed changes hour to hour, alongside instant alerts across email, Slack, or WhatsApp the moment it matters.",
+        text: "Static thresholds are a reasonable baseline the rest of the year, but they struggle to keep up with how fast sales velocity shifts during a holiday sale. Stockly's stock-out prediction feature estimates how much time a product has left based on its actual current sales pace — not just a fixed unit count — so you get a meaningful early warning even when a bestseller's sales speed changes hour to hour, alongside instant alerts across email, Slack, or WhatsApp the moment it matters.",
       },
       { type: "h2", text: "Prep Now, React Less Later" },
       {

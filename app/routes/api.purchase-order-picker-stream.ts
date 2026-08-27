@@ -2,6 +2,8 @@ import type { LoaderFunctionArgs } from "react-router";
 import { authenticatedSingleShotJSON } from "../lib/sse.server";
 import { previewPurchaseOrders, searchTrackedProducts, withLiveUnitCost, getShopLocations } from "../lib/purchase-order.server";
 import prisma from "../db.server";
+import { getCachedSession } from "../lib/shop-cache.server";
+import { canUseFeature } from "../lib/plan-limits";
 
 // Backs the general Purchase Orders page's Create Purchase Order modal —
 // deliberately its own resource route (no default export / UI component),
@@ -38,7 +40,19 @@ export const loader = ({ request }: LoaderFunctionArgs) =>
       return { products: await withLiveUnitCost(admin, products) };
     }
 
-    // Default: suggested_lines
+    // Default: suggested_lines.
+    //
+    // Gated where "context" and "search_products" are not: every plan can
+    // build a purchase order by hand, so they need the supplier list and
+    // product search. What the Reorder Planner adds — the app working out
+    // which products are due and how many to order — is the Professional
+    // and Enterprise feature, so an unsubscribed caller gets an empty
+    // preview rather than the suggestions.
+    const storeSession = await getCachedSession(shop);
+    if (!canUseFeature(storeSession?.plan ?? null, "reorderPlanner")) {
+      return { preview: [] };
+    }
+
     const supplierId = url.searchParams.get("supplierId");
     const preview = await previewPurchaseOrders(shop, supplierId ? [supplierId] : undefined);
     const withLiveCosts = await Promise.all(

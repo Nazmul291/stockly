@@ -21,7 +21,7 @@ export function MonitoringScopeSection({
     <div style={{ marginTop: 24 }}>
       <s-section heading="Monitoring Scope">
         <p style={{ fontSize: 14, color: "#6b7280", marginTop: 0, marginBottom: 16 }}>
-          Choose which products Stock Alert tracks. Changes take effect on the next sync.
+          Choose which products Stockly tracks. Changes take effect on the next sync.
         </p>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 16 }}>

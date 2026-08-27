@@ -6,10 +6,10 @@ import { LandingFooter } from "../components/landing/LandingFooter";
 import chromeCss from "../styles/site-chrome.css?raw";
 import blogCss from "../styles/blog.css?raw";
 
-const APP_NAME = "Stock Alert";
+const APP_NAME = "Stockly";
 const APP_STORE_URL = "https://apps.shopify.com/stock-alert-4";
-const TITLE = "Terms of Service — Stock Alert";
-const DESCRIPTION = "The terms that govern your use of the Stock Alert Shopify app.";
+const TITLE = "Terms of Service — Stockly";
+const DESCRIPTION = "The terms that govern your use of the Stockly Shopify app.";
 const contactEmail = "nazmul291@gmail.com";
 const lastUpdated = "July 6, 2026";
 const pageCss = `${chromeCss}\n${blogCss}`;
@@ -53,18 +53,18 @@ export default function TermsOfService() {
           <header className="sa-blogArticleHeader">
             <h1>Terms of Service</h1>
           </header>
-          <p className="sa-blogMeta">Stock Alert · Last updated {lastUpdated}</p>
+          <p className="sa-blogMeta">Stockly · Last updated {lastUpdated}</p>
 
           <div className="sa-blogBody">
             <p>
-              These Terms of Service ("Terms") govern your use of the Stock Alert Shopify app
+              These Terms of Service ("Terms") govern your use of the Stockly Shopify app
               ("Service") operated by Nazmul Codes ("we", "us", "our").
               By installing the app you agree to these Terms.
             </p>
 
             <h2>1. Description of Service</h2>
             <p>
-              Stock Alert monitors your Shopify store's inventory levels and sends notifications
+              Stockly monitors your Shopify store's inventory levels and sends notifications
               (email or Slack, with WhatsApp coming soon) when products reach low-stock or
               out-of-stock thresholds. You may also connect Asana (to create tasks per stock event), Klaviyo (to send events
               into your marketing flows), Shopify Flow (to trigger your own workflows), or your own
@@ -75,7 +75,7 @@ export default function TermsOfService() {
 
             <h2>2. Eligibility</h2>
             <p>
-              You must have an active Shopify store to use Stock Alert. You represent that you
+              You must have an active Shopify store to use Stockly. You represent that you
               have the authority to bind your business to these Terms.
             </p>
 
@@ -98,14 +98,14 @@ export default function TermsOfService() {
 
             <h2>5. Shopify API and Permissions</h2>
             <p>
-              Stock Alert requires access to your store's product, inventory, and order data via the
+              Stockly requires access to your store's product, inventory, and order data via the
               Shopify API. We request only the scopes necessary to provide the Service. You can
               revoke access at any time by uninstalling the app.
             </p>
 
             <h2>6. Third-Party Integrations</h2>
             <p>
-              Stock Alert lets you optionally connect third-party services — Slack, WhatsApp, Asana,
+              Stockly lets you optionally connect third-party services — Slack, WhatsApp, Asana,
               Klaviyo, Shopify Flow, and outbound webhook endpoints you configure. Connecting these is
               your choice, and your use of each is also subject to that provider's own terms. We are
               not responsible for the availability, security, or handling of data by any third-party

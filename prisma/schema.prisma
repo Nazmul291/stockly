@@ -9,38 +9,39 @@ datasource db {
 }
 
 model Session {
-  id            String    @id
-  shop          String    @unique
-  state         String
-  isOnline      Boolean   @default(false)
-  scope         String?
-  expires       DateTime?
-  accessToken   String
-  userId        BigInt?
-  firstName     String?
-  lastName      String?
-  email         String?   @db.VarChar(255)
-  accountOwner  Boolean   @default(false)
-  locale        String?
-  collaborator  Boolean?  @default(false)
-  emailVerified Boolean?  @default(false)
+  id                  String    @id
+  shop                String    @unique
+  state               String
+  isOnline            Boolean   @default(false)
+  scope               String?
+  expires             DateTime?
+  accessToken         String
+  userId              BigInt?
+  firstName           String?
+  lastName            String?
+  email               String?   @db.VarChar(255)
+  accountOwner        Boolean   @default(false)
+  locale              String?
+  collaborator        Boolean?  @default(false)
+  emailVerified       Boolean?  @default(false)
   refreshToken        String?
   refreshTokenExpires DateTime?
-  plan          Plan?
-  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  plan                Plan?
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
-  storeSettings          StoreSettings?
-  inventoryTracking      InventoryTracking[]
-  inventoryItemMap       InventoryItemMap[]
-  alertHistory           AlertHistory[]
-  setupProgress          SetupProgress?
-  backInStockSubscribers BackInStockSubscriber[]
-  dashboardSnapshots     DashboardSnapshot[]
-  suppliers              Supplier[]
-  purchaseOrders         PurchaseOrder[]
-  forecastRules          ForecastRule[]
+  storeSettings             StoreSettings?
+  inventoryTracking         InventoryTracking[]
+  inventoryItemMap          InventoryItemMap[]
+  alertHistory              AlertHistory[]
+  setupProgress             SetupProgress?
+  backInStockSubscribers    BackInStockSubscriber[]
+  dashboardSnapshots        DashboardSnapshot[]
+  suppliers                 Supplier[]
+  purchaseOrders            PurchaseOrder[]
+  forecastRules             ForecastRule[]
   forecastCollectionMembers ForecastCollectionMember[]
+  shippingLocations         ShippingLocation[]
 
   @@index([plan])
 }
@@ -66,86 +67,90 @@ enum InventoryStatus {
 }
 
 model StoreSettings {
-  id                   String   @id @default(uuid()) @db.Uuid
-  shop                 String   @unique
-  lowStockThreshold    Int      @default(5) @map("low_stock_threshold")
-  autoHideEnabled      Boolean  @default(false) @map("auto_hide_enabled")
-  emailNotifications   Boolean  @default(true) @map("email_notifications")
-  slackNotifications   Boolean  @default(false) @map("slack_notifications")
-  notificationEmail    String?  @map("notification_email")
-  slackWebhookUrl      String?  @map("slack_webhook_url")
-  autoRepublishEnabled Boolean   @default(false) @map("auto_republish_enabled")
-  digestEnabled        Boolean   @default(true) @map("digest_enabled")
-  digestFrequency      String    @default("weekly") @map("digest_frequency")
+  id                            String    @id @default(uuid()) @db.Uuid
+  shop                          String    @unique
+  lowStockThreshold             Int       @default(5) @map("low_stock_threshold")
+  autoHideEnabled               Boolean   @default(false) @map("auto_hide_enabled")
+  emailNotifications            Boolean   @default(true) @map("email_notifications")
+  slackNotifications            Boolean   @default(false) @map("slack_notifications")
+  notificationEmail             String?   @map("notification_email")
+  slackWebhookUrl               String?   @map("slack_webhook_url")
+  autoRepublishEnabled          Boolean   @default(false) @map("auto_republish_enabled")
+  digestEnabled                 Boolean   @default(true) @map("digest_enabled")
+  digestFrequency               String    @default("weekly") @map("digest_frequency")
   // IANA identifier (e.g. "America/New_York") — shared by both the digest and
   // the alert-batch schedule below; the worker's crons run hourly and compare
   // each shop's local hour against digestHour/alertBatchHour in this zone,
   // rather than firing once at a fixed UTC hour (see shouldSendDigestNow /
   // shouldSendAlertBatchNow in inventory-buffer.worker.ts).
-  digestTimezone       String    @default("UTC") @map("digest_timezone") @db.VarChar(64)
+  digestTimezone                String    @default("UTC") @map("digest_timezone") @db.VarChar(64)
   // Local hour (0-23) the digest sends at. Day of week (0=Sun..6=Sat) only
   // applies when digestFrequency="weekly".
-  digestHour           Int       @default(8) @map("digest_hour")
-  digestDayOfWeek      Int       @default(1) @map("digest_day_of_week")
-  lastDigestSentAt     DateTime? @map("last_digest_sent_at") @db.Timestamptz
+  digestHour                    Int       @default(8) @map("digest_hour")
+  digestDayOfWeek               Int       @default(1) @map("digest_day_of_week")
+  lastDigestSentAt              DateTime? @map("last_digest_sent_at") @db.Timestamptz
   // Email + Slack cadence only for low_stock/out_of_stock/restock alerts —
   // "instant" (today's behavior) or "daily" (one batched summary at
   // alertBatchHour local time, see processAlertBatches). In-app history,
   // WhatsApp, Klaviyo, Asana, and Shopify Flow are unaffected by this and
   // always fire immediately.
-  alertDeliveryMode      String    @default("daily") @map("alert_delivery_mode")
+  alertDeliveryMode             String    @default("daily") @map("alert_delivery_mode")
   // Local hour (0-23, per digestTimezone) the daily batch flushes at.
-  alertBatchHour         Int       @default(23) @map("alert_batch_hour")
-  lastAlertBatchSentAt   DateTime? @map("last_alert_batch_sent_at") @db.Timestamptz
+  alertBatchHour                Int       @default(23) @map("alert_batch_hour")
+  lastAlertBatchSentAt          DateTime? @map("last_alert_batch_sent_at") @db.Timestamptz
   // Per-event-type mute — Email + Slack only, same scoping as above.
-  lowStockMuted          Boolean   @default(false) @map("low_stock_muted")
-  outOfStockMuted        Boolean   @default(false) @map("out_of_stock_muted")
-  restockMuted           Boolean   @default(false) @map("restock_muted")
-  brandLogoUrl         String?   @map("brand_logo_url") @db.VarChar(500)
-  brandColor           String?   @map("brand_color") @db.VarChar(7)
-  brandSenderName      String?   @map("brand_sender_name") @db.VarChar(100)
-  outboundWebhookUrl   String?   @map("outbound_webhook_url") @db.VarChar(500)
-  supplierLeadTimeDays Int       @default(7) @map("supplier_lead_time_days")
+  lowStockMuted                 Boolean   @default(false) @map("low_stock_muted")
+  outOfStockMuted               Boolean   @default(false) @map("out_of_stock_muted")
+  restockMuted                  Boolean   @default(false) @map("restock_muted")
+  brandLogoUrl                  String?   @map("brand_logo_url") @db.VarChar(500)
+  brandColor                    String?   @map("brand_color") @db.VarChar(7)
+  brandSenderName               String?   @map("brand_sender_name") @db.VarChar(100)
+  outboundWebhookUrl            String?   @map("outbound_webhook_url") @db.VarChar(500)
+  supplierLeadTimeDays          Int       @default(7) @map("supplier_lead_time_days")
   // How reorder *suggestions* are computed — "smart" | "classic" | "custom".
   // Deliberately scoped to suggestions only: low-stock alerting and
   // inventoryStatus classification are unaffected by this and always run
   // (see forecast-mode.ts). Defaults to "smart", today's behavior.
-  forecastMode         String    @default("smart") @map("forecast_mode")
+  forecastMode                  String    @default("smart") @map("forecast_mode")
   // Extra days of cover held beyond lead time, in "smart" mode:
   // reorderPoint = avgDailySales * (supplierLeadTimeDays + safetyStockDays).
   // Defaults to 0 specifically so existing shops' suggested quantities are
   // byte-identical after this ships — any other default silently changes
   // every open reorder recommendation on deploy.
-  safetyStockDays      Int       @default(0) @map("safety_stock_days")
+  safetyStockDays               Int       @default(0) @map("safety_stock_days")
   // "classic" mode's fixed per-variant reorder point. Null means "reuse the
   // effective low-stock threshold" (store-wide lowStockThreshold, or the
   // product's custom_threshold metafield override), so classic mode works
   // immediately without configuring a second, competing "minimum" number.
-  minStockLevel        Int?      @map("min_stock_level")
-  monitoringFilter     String    @default("all") @map("monitoring_filter")
-  monitoringCollectionId String? @map("monitoring_collection_id") @db.VarChar(50)
-  monitoringTags         String?  @map("monitoring_tags") @db.VarChar(500)
-  whatsappNotifications  Boolean  @default(false) @map("whatsapp_notifications")
-  whatsappPhone          String?  @map("whatsapp_phone") @db.VarChar(30)
-  whatsappPhoneVerified          Boolean   @default(false) @map("whatsapp_phone_verified")
-  whatsappVerificationCode       String?   @map("whatsapp_verification_code") @db.VarChar(10)
-  whatsappVerificationExpiresAt  DateTime? @map("whatsapp_verification_expires_at") @db.Timestamptz
-  klaviyoEnabled         Boolean  @default(false) @map("klaviyo_enabled")
-  klaviyoApiKey          String?  @map("klaviyo_api_key") @db.VarChar(500)
-  slackTeamName          String?  @map("slack_team_name") @db.VarChar(200)
-  slackChannelName       String?  @map("slack_channel_name") @db.VarChar(200)
-  slackAccessToken       String?  @map("slack_access_token") @db.VarChar(500)
-  asanaEnabled           Boolean   @default(false) @map("asana_enabled")
-  asanaAccessToken       String?   @map("asana_access_token") @db.VarChar(500)
-  asanaRefreshToken      String?   @map("asana_refresh_token") @db.VarChar(500)
-  asanaTokenExpiresAt    DateTime? @map("asana_token_expires_at") @db.Timestamptz
-  asanaUserName          String?   @map("asana_user_name") @db.VarChar(200)
-  asanaWorkspaceGid      String?   @map("asana_workspace_gid") @db.VarChar(50)
-  asanaWorkspaceName     String?   @map("asana_workspace_name") @db.VarChar(200)
-  limitedEditionTag      String?   @map("limited_edition_tag") @db.VarChar(100)
-  deadStockThresholdDays Int       @default(60) @map("dead_stock_threshold_days")
-  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  minStockLevel                 Int?      @map("min_stock_level")
+  monitoringFilter              String    @default("all") @map("monitoring_filter")
+  monitoringCollectionId        String?   @map("monitoring_collection_id") @db.VarChar(50)
+  monitoringTags                String?   @map("monitoring_tags") @db.VarChar(500)
+  whatsappNotifications         Boolean   @default(false) @map("whatsapp_notifications")
+  whatsappPhone                 String?   @map("whatsapp_phone") @db.VarChar(30)
+  whatsappPhoneVerified         Boolean   @default(false) @map("whatsapp_phone_verified")
+  whatsappVerificationCode      String?   @map("whatsapp_verification_code") @db.VarChar(10)
+  whatsappVerificationExpiresAt DateTime? @map("whatsapp_verification_expires_at") @db.Timestamptz
+  klaviyoEnabled                Boolean   @default(false) @map("klaviyo_enabled")
+  klaviyoApiKey                 String?   @map("klaviyo_api_key") @db.VarChar(500)
+  slackTeamName                 String?   @map("slack_team_name") @db.VarChar(200)
+  slackChannelName              String?   @map("slack_channel_name") @db.VarChar(200)
+  slackAccessToken              String?   @map("slack_access_token") @db.VarChar(500)
+  asanaEnabled                  Boolean   @default(false) @map("asana_enabled")
+  asanaAccessToken              String?   @map("asana_access_token") @db.VarChar(500)
+  asanaRefreshToken             String?   @map("asana_refresh_token") @db.VarChar(500)
+  asanaTokenExpiresAt           DateTime? @map("asana_token_expires_at") @db.Timestamptz
+  asanaUserName                 String?   @map("asana_user_name") @db.VarChar(200)
+  asanaWorkspaceGid             String?   @map("asana_workspace_gid") @db.VarChar(50)
+  asanaWorkspaceName            String?   @map("asana_workspace_name") @db.VarChar(200)
+  limitedEditionTag             String?   @map("limited_edition_tag") @db.VarChar(100)
+  deadStockThresholdDays        Int       @default(60) @map("dead_stock_threshold_days")
+  // How many days a supplier has to confirm a purchase order before the
+  // confirmation link stops working. Stated in the PO email's terms so the
+  // supplier knows the deadline, and used verbatim as the token's lifetime.
+  supplierConfirmDays           Int       @default(7) @map("supplier_confirm_days")
+  createdAt                     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt                     DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
   session Session @relation(fields: [shop], references: [shop], onDelete: Cascade)
 
@@ -154,13 +159,13 @@ model StoreSettings {
 }
 
 model AsanaEventMapping {
-  id          String   @id @default(uuid()) @db.Uuid
-  shop        String
-  eventType   String   @db.VarChar(20) // "low_stock" | "out_of_stock" | "restock"
-  projectGid  String   @map("project_gid") @db.VarChar(50)
-  projectName String   @map("project_name") @db.VarChar(200)
-  sectionGid  String?  @map("section_gid") @db.VarChar(50)
-  sectionName String?  @map("section_name") @db.VarChar(200)
+  id              String   @id @default(uuid()) @db.Uuid
+  shop            String
+  eventType       String   @db.VarChar(20) // "low_stock" | "out_of_stock" | "restock"
+  projectGid      String   @map("project_gid") @db.VarChar(50)
+  projectName     String   @map("project_name") @db.VarChar(200)
+  sectionGid      String?  @map("section_gid") @db.VarChar(50)
+  sectionName     String?  @map("section_name") @db.VarChar(200)
   // "multi_task" (default, one task per event) | "daily" (one task per day,
   // named with the date, events appended as subtasks) | "lifetime" (one task
   // ever, no date, events appended as subtasks forever).
@@ -169,8 +174,8 @@ model AsanaEventMapping {
   currentTaskGid  String?  @map("current_task_gid") @db.VarChar(50)
   // "YYYY-MM-DD" (UTC) the current parent task was created for — "daily" mode only.
   currentTaskDate String?  @map("current_task_date") @db.VarChar(10)
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
   @@unique([shop, eventType])
   @@index([shop])
@@ -178,39 +183,39 @@ model AsanaEventMapping {
 }
 
 model InventoryTracking {
-  id               String          @id @default(uuid()) @db.Uuid
-  shop             String
-  productId        BigInt          @map("product_id")
-  variantId        BigInt          @map("variant_id")
-  productTitle     String?         @map("product_title") @db.VarChar(500)
-  variantTitle     String?         @map("variant_title") @db.VarChar(500)
-  sku              String?         @db.VarChar(255)
-  currentQuantity  Int             @default(0) @map("current_quantity")
-  previousQuantity Int?            @map("previous_quantity")
-  lastCheckedAt    DateTime        @default(now()) @map("last_checked_at") @db.Timestamptz
-  lastAlertSentAt  DateTime?       @map("last_alert_sent_at") @db.Timestamptz
-  lastAlertType    AlertType?      @map("last_alert_type")
-  isHidden           Boolean         @default(false) @map("is_hidden")
-  monitoringEnabled  Boolean         @default(true) @map("monitoring_enabled")
-  inventoryStatus    InventoryStatus @default(in_stock) @map("inventory_status")
-  imageUrl           String?         @map("image_url")
-  imageAlt           String?         @map("image_alt")
-  avgDailySales        Float?    @map("avg_daily_sales")
-  velocityUpdatedAt    DateTime? @map("velocity_updated_at") @db.Timestamptz
-  stockOutDays         Int?      @map("stock_out_days")
-  manualDailySales     Float?    @map("manual_daily_sales")
-  expectedRestockDate  DateTime? @map("expected_restock_date") @db.Timestamptz
-  supplierId           String?   @map("supplier_id") @db.Uuid
-  unitCost             Float?    @map("unit_cost")
-  tags                 String?   @db.VarChar(1000)
+  id                  String          @id @default(uuid()) @db.Uuid
+  shop                String
+  productId           BigInt          @map("product_id")
+  variantId           BigInt          @map("variant_id")
+  productTitle        String?         @map("product_title") @db.VarChar(500)
+  variantTitle        String?         @map("variant_title") @db.VarChar(500)
+  sku                 String?         @db.VarChar(255)
+  currentQuantity     Int             @default(0) @map("current_quantity")
+  previousQuantity    Int?            @map("previous_quantity")
+  lastCheckedAt       DateTime        @default(now()) @map("last_checked_at") @db.Timestamptz
+  lastAlertSentAt     DateTime?       @map("last_alert_sent_at") @db.Timestamptz
+  lastAlertType       AlertType?      @map("last_alert_type")
+  isHidden            Boolean         @default(false) @map("is_hidden")
+  monitoringEnabled   Boolean         @default(true) @map("monitoring_enabled")
+  inventoryStatus     InventoryStatus @default(in_stock) @map("inventory_status")
+  imageUrl            String?         @map("image_url")
+  imageAlt            String?         @map("image_alt")
+  avgDailySales       Float?          @map("avg_daily_sales")
+  velocityUpdatedAt   DateTime?       @map("velocity_updated_at") @db.Timestamptz
+  stockOutDays        Int?            @map("stock_out_days")
+  manualDailySales    Float?          @map("manual_daily_sales")
+  expectedRestockDate DateTime?       @map("expected_restock_date") @db.Timestamptz
+  supplierId          String?         @map("supplier_id") @db.Uuid
+  unitCost            Float?          @map("unit_cost")
+  tags                String?         @db.VarChar(1000)
   // Shopify's product.vendor, mirrored locally so a vendor-scoped
   // ForecastRule can be evaluated without a Shopify round trip —
   // previewPurchaseOrders has no admin context and runs on every dashboard
   // render. Null until the shop's next full sync populates it.
-  vendor               String?   @db.VarChar(255)
-  zeroSalesSinceAt     DateTime? @map("zero_sales_since_at") @db.Timestamptz
-  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz
+  vendor              String?         @db.VarChar(255)
+  zeroSalesSinceAt    DateTime?       @map("zero_sales_since_at") @db.Timestamptz
+  createdAt           DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime        @updatedAt @map("updated_at") @db.Timestamptz
 
   session  Session   @relation(fields: [shop], references: [shop], onDelete: Cascade)
   supplier Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
@@ -237,34 +242,34 @@ model InventoryTracking {
 // have no single product to hang a metafield on, and the resolver has to be
 // able to load every rule for a shop in one query.
 model ForecastRule {
-  id        String   @id @default(uuid()) @db.Uuid
-  shop      String
-  name      String   @db.VarChar(200)
-  enabled   Boolean  @default(true)
+  id              String   @id @default(uuid()) @db.Uuid
+  shop            String
+  name            String   @db.VarChar(200)
+  enabled         Boolean  @default(true)
   // "product" | "collection" | "vendor" | "tag". Kept as a plain string,
   // matching how monitoringFilter/alertDeliveryMode are stored, so adding a
   // scope later needs no enum migration.
-  scopeType String   @map("scope_type") @db.VarChar(20)
+  scopeType       String   @map("scope_type") @db.VarChar(20)
   // productId / collectionId / vendor name / tag, per scopeType.
-  scopeValue String  @map("scope_value") @db.VarChar(255)
+  scopeValue      String   @map("scope_value") @db.VarChar(255)
   // "velocity" (scale with sales rate) or "fixed" (flat stock level).
-  basis     String   @db.VarChar(20)
+  basis           String   @db.VarChar(20)
   // All nullable — a rule overrides only what it sets; anything left null
   // falls through to the store-level default.
-  leadTimeDays    Int? @map("lead_time_days")
-  safetyStockDays Int? @map("safety_stock_days")
-  minStockLevel   Int? @map("min_stock_level")
+  leadTimeDays    Int?     @map("lead_time_days")
+  safetyStockDays Int?     @map("safety_stock_days")
+  minStockLevel   Int?     @map("min_stock_level")
   // Recurring seasonal window as MM-DD encoded ints (Nov 1 => 1101). Both
   // null = always active. start > end means the window wraps the new year
   // (e.g. 1101..0228), which the resolver handles explicitly.
-  seasonStart Int? @map("season_start")
-  seasonEnd   Int? @map("season_end")
+  seasonStart     Int?     @map("season_start")
+  seasonEnd       Int?     @map("season_end")
   // Seeded in bands by scope specificity on create (product 400 /
   // collection 300 / vendor 200 / tag 100) so the common case needs no
   // manual tuning; breaks ties between rules of the same specificity.
-  priority  Int      @default(100)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  priority        Int      @default(100)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
   session Session @relation(fields: [shop], references: [shop], onDelete: Cascade)
 
@@ -354,9 +359,47 @@ model AlertHistory {
   @@map("alert_history")
 }
 
+// Reusable delivery addresses for POs that don't ship to a Shopify location
+// — a 3PL, a second warehouse, a supplier drop-shipping to a customer.
+//
+// Kept separate from Shopify's own locations because these are places the
+// store doesn't hold inventory at, so they'll never appear in the Shopify
+// location list. lastUsedAt drives the "use this address again?" suggestion:
+// the merchant types an address once and picks it from then on.
+model ShippingLocation {
+  id          String    @id @default(uuid()) @db.Uuid
+  shop        String
+  // What the merchant calls it in the picker, e.g. "Brooklyn 3PL".
+  label       String    @db.VarChar(255)
+  contactName String?   @map("contact_name") @db.VarChar(255)
+  phone       String?   @db.VarChar(30)
+  address1    String?   @db.VarChar(255)
+  address2    String?   @db.VarChar(255)
+  city        String?   @db.VarChar(255)
+  province    String?   @db.VarChar(255)
+  zip         String?   @db.VarChar(30)
+  country     String?   @db.VarChar(255)
+  lastUsedAt  DateTime? @map("last_used_at") @db.Timestamptz
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  session Session @relation(fields: [shop], references: [shop], onDelete: Cascade)
+
+  @@index([shop])
+  // The suggestion query is "this shop's most recently used address".
+  @@index([shop, lastUsedAt])
+  @@map("shipping_locations")
+}
+
 enum PurchaseOrderStatus {
   draft
   ordered
+  // The supplier has acknowledged the order. Distinct from `ordered` (we
+  // sent it) — this is the point where the merchant knows it was accepted
+  // and a delivery date is real rather than hoped for. `sent` deliberately
+  // isn't a status: sentToSupplierAt already records it, and duplicating
+  // that as state would let the two disagree.
+  confirmed
   partially_received
   received
   cancelled
@@ -418,11 +461,55 @@ model PurchaseOrder {
   supplierNote          String?             @map("supplier_note")
   terms                 String?             @db.VarChar(100)
   tags                  String[]            @default([])
-  sentToSupplierAt      DateTime?           @map("sent_to_supplier_at") @db.Timestamptz
-  orderedAt             DateTime?           @map("ordered_at") @db.Timestamptz
-  receivedAt            DateTime?           @map("received_at") @db.Timestamptz
-  createdAt             DateTime            @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt             DateTime            @updatedAt @map("updated_at") @db.Timestamptz
+  // Money breakdown shown on the PO email. All nullable: every PO created
+  // before these existed has no discount/shipping/tax of its own, and a null
+  // renders as a zero row rather than inventing a figure.
+  discountAmount        Float?              @map("discount_amount")
+  shippingCost          Float?              @map("shipping_cost")
+  taxRate               Float?              @map("tax_rate")
+  taxAmount             Float?              @map("tax_amount")
+
+  // Where the goods should be delivered. Snapshotted onto the PO rather than
+  // referenced, so editing a saved address later can never rewrite what a
+  // supplier was already told. shipToLocationId is set when the destination
+  // is one of the store's own Shopify locations; it's null for a one-off or
+  // saved secondary address.
+  shipToLocationId  String? @map("ship_to_location_id") @db.VarChar(50)
+  shipToName        String? @map("ship_to_name") @db.VarChar(255)
+  shipToContactName String? @map("ship_to_contact_name") @db.VarChar(255)
+  shipToPhone       String? @map("ship_to_phone") @db.VarChar(30)
+  shipToAddress1    String? @map("ship_to_address1") @db.VarChar(255)
+  shipToAddress2    String? @map("ship_to_address2") @db.VarChar(255)
+  shipToCity        String? @map("ship_to_city") @db.VarChar(255)
+  shipToProvince    String? @map("ship_to_province") @db.VarChar(255)
+  shipToZip         String? @map("ship_to_zip") @db.VarChar(30)
+  shipToCountry     String? @map("ship_to_country") @db.VarChar(255)
+
+  expectedDeliveryAt DateTime? @map("expected_delivery_at") @db.Timestamptz
+
+  // Stamped when the order is sent, from the store's supplierConfirmDays.
+  // Frozen per-order on purpose: changing the store setting must not silently
+  // move a deadline the supplier was already told in writing.
+  //
+  // Expiry is *derived* from this rather than written by a cron — no
+  // background job to fail, and no rows left quietly stale by a missed run.
+  confirmationExpiresAt DateTime? @map("confirmation_expires_at") @db.Timestamptz
+  // Which address actually confirmed. Proof of who acted, and it can differ
+  // from the address on file when an order is forwarded internally.
+  confirmedByEmail      String?   @map("confirmed_by_email") @db.VarChar(255)
+
+  // One-time code emailed to the supplier to prove they control the mailbox.
+  // Stored hashed — a leaked database row must not hand someone the ability
+  // to confirm orders.
+  confirmCodeHash      String?   @map("confirm_code_hash") @db.VarChar(128)
+  confirmCodeExpiresAt DateTime? @map("confirm_code_expires_at") @db.Timestamptz
+  confirmCodeAttempts  Int       @default(0) @map("confirm_code_attempts")
+  sentToSupplierAt     DateTime? @map("sent_to_supplier_at") @db.Timestamptz
+  orderedAt            DateTime? @map("ordered_at") @db.Timestamptz
+  confirmedAt          DateTime? @map("confirmed_at") @db.Timestamptz
+  receivedAt           DateTime? @map("received_at") @db.Timestamptz
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
   session   Session                 @relation(fields: [shop], references: [shop], onDelete: Cascade)
   supplier  Supplier                @relation(fields: [supplierId], references: [id])
@@ -446,6 +533,9 @@ model PurchaseOrderLineItem {
   quantityOrdered  Int      @map("quantity_ordered")
   quantityReceived Int      @default(0) @map("quantity_received")
   unitCost         Float?   @map("unit_cost")
+  // Snapshotted at creation so the PO email keeps showing the product as it
+  // was ordered, even if the image is later changed or the product deleted.
+  imageUrl         String?  @map("image_url") @db.VarChar(1000)
   // Destination location this line was ordered for — only set by the
   // product-detail page's per-location Create Purchase Order flow. Null for
   // lines created the general way (app.purchase-orders._index.tsx), which
@@ -481,9 +571,6 @@ model SetupProgress {
   @@map("setup_progress")
 }
 
-
-
-
 // Per-shop sync progress — persisted so all web VMs see the same state.
 model SyncState {
   shop          String    @id
@@ -507,9 +594,9 @@ model InventoryBuffer {
   shop      String
   productId String
   variantId String?
-  alertType String   // "low_stock" | "out_of_stock"
-  payload   Json     // Full notification context; overwritten on each upsert
-  jobId     String?  // pg-boss job ID of the current pending debounce job
+  alertType String // "low_stock" | "out_of_stock"
+  payload   Json // Full notification context; overwritten on each upsert
+  jobId     String? // pg-boss job ID of the current pending debounce job
   createdAt DateTime @default(now()) @db.Timestamptz
   updatedAt DateTime @updatedAt @db.Timestamptz
 
@@ -581,16 +668,16 @@ model ChatConversation {
 // are kept briefly so an in-flight request holding a previous id still
 // resolves rather than erroring.
 model GeminiCache {
-  id     String @id @default(uuid()) @db.Uuid
+  id            String   @id @default(uuid()) @db.Uuid
   // Google's resource name, e.g. "cachedContents/abc123".
-  cacheName String @map("cache_name") @db.VarChar(200)
+  cacheName     String   @map("cache_name") @db.VarChar(200)
   // A cache is only usable with the exact model it was created for, so the
   // model is stored alongside it and checked before reuse.
-  model     String @db.VarChar(100)
+  model         String   @db.VarChar(100)
   // SHA-256 of the knowledge document, so the refresh job can tell whether
   // the content actually changed or the cache merely needs renewing.
-  knowledgeHash String @map("knowledge_hash") @db.VarChar(64)
-  tokenCount    Int    @map("token_count")
+  knowledgeHash String   @map("knowledge_hash") @db.VarChar(64)
+  tokenCount    Int      @map("token_count")
   expiresAt     DateTime @map("expires_at") @db.Timestamptz
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
 

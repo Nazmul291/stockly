@@ -91,7 +91,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   };
 
   if (intent === "create_supplier") {
-    const result = await createSupplier(shop, input);
+    const result = await createSupplier(shop, input, plan);
     return { ...result, intent };
   }
 

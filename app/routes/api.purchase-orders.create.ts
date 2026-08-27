@@ -4,7 +4,8 @@ import prisma from "../db.server";
 import { getCachedSession, invalidateShopCache } from "../lib/shop-cache.server";
 import { canUseFeature } from "../lib/plan-limits";
 import { createSupplier } from "../lib/supplier.server";
-import { createPurchaseOrder, type CreatePurchaseOrderLine } from "../lib/purchase-order.server";
+import { createPurchaseOrder, type CreatePurchaseOrderLine, type CreatePurchaseOrderShipTo } from "../lib/purchase-order.server";
+import { saveShippingLocation, touchShippingLocation } from "../lib/shipping-location.server";
 
 // The one canonical create-supplier / create-purchase-order endpoint, shared
 // by the Purchase Orders page, the Products list page, and the product
@@ -30,7 +31,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const plan = storeSession?.plan ?? null;
 
   if (!canUseFeature(plan, "purchaseOrders")) {
-    return Response.json({ success: false, error: "Purchase orders are an Enterprise plan feature." });
+    return Response.json({ success: false, error: "Your current plan does not include purchase orders." });
   }
 
   const form = await request.formData();
@@ -52,7 +53,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       country: (form.get("country") as string) ?? "",
       paymentTerms: (form.get("paymentTerms") as string) ?? "",
       currency: (form.get("currency") as string) ?? "",
-    });
+    }, plan);
     return Response.json(result);
   }
 
@@ -72,11 +73,53 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     try {
       const rawLines = JSON.parse((form.get("lines") as string) ?? "[]") as CreatePurchaseOrderLine[];
       const lines = rawLines.map((l) => ({ ...l, locationId, locationName }));
+      // Ship To. Three shapes arrive here:
+      //   (absent)          -> deliver to the location the PO was raised for
+      //   shipToSavedId     -> reuse a saved secondary address
+      //   shipToLabel + ... -> a newly typed address, saved for next time
+      const savedId = ((form.get("shipToSavedId") as string) ?? "").trim();
+      const typedLabel = ((form.get("shipToLabel") as string) ?? "").trim();
+      let shipTo: CreatePurchaseOrderShipTo | null = null;
+
+      if (savedId) {
+        const reused = await touchShippingLocation(shop, savedId);
+        if (!reused) return Response.json({ success: false, error: "That saved address no longer exists." });
+        shipTo = { ...reused, locationId: null, name: reused.label };
+      } else if (typedLabel) {
+        const saved = await saveShippingLocation(shop, {
+          label: typedLabel,
+          contactName: (form.get("shipToContactName") as string) ?? "",
+          phone: (form.get("shipToPhone") as string) ?? "",
+          address1: (form.get("shipToAddress1") as string) ?? "",
+          address2: (form.get("shipToAddress2") as string) ?? "",
+          city: (form.get("shipToCity") as string) ?? "",
+          province: (form.get("shipToProvince") as string) ?? "",
+          zip: (form.get("shipToZip") as string) ?? "",
+          country: (form.get("shipToCountry") as string) ?? "",
+        });
+        shipTo = { ...saved, locationId: null, name: saved.label };
+      } else if (locationId) {
+        // Default: the goods come back to wherever this stock is counted.
+        // createPurchaseOrder fills the address in from Shopify.
+        shipTo = { locationId, name: locationName };
+      }
+
+      const rawExpected = ((form.get("expectedDeliveryAt") as string) ?? "").trim();
+      const num = (key: string) => {
+        const v = parseFloat(((form.get(key) as string) ?? "").trim());
+        return Number.isFinite(v) ? v : null;
+      };
+
       const po = await createPurchaseOrder(shop, supplierId, lines, admin, {
         referenceNumber: (form.get("referenceNumber") as string) ?? "",
         supplierNote: (form.get("supplierNote") as string) ?? "",
         terms: (form.get("terms") as string) ?? "",
         tags: JSON.parse((form.get("tags") as string) ?? "[]") as string[],
+        expectedDeliveryAt: rawExpected && !Number.isNaN(Date.parse(rawExpected)) ? new Date(rawExpected) : null,
+        discountAmount: num("discountAmount"),
+        shippingCost: num("shippingCost"),
+        taxRate: num("taxRate"),
+        shipTo,
       });
 
       // Deliberately its own try/catch, after the PO is already committed —

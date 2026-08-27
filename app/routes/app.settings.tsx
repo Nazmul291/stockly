@@ -56,6 +56,13 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const bool = (key: string) => form.get(key) === "true";
 
   const rawThreshold = parseInt(form.get("lowStockThreshold") as string);
+  // How long a supplier has to confirm a purchase order. Clamped rather than
+  // rejected — an out-of-range value here shouldn't block saving unrelated
+  // settings, and any value in this range is a defensible business choice.
+  const rawConfirmDays = parseInt(form.get("supplierConfirmDays") as string);
+  const supplierConfirmDays = Number.isFinite(rawConfirmDays)
+    ? Math.min(60, Math.max(1, rawConfirmDays))
+    : 7;
 
   const errors: Record<string, string> = {};
 
@@ -80,6 +87,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     autoHideEnabled: bool("autoHideEnabled"),
     autoRepublishEnabled: bool("autoRepublishEnabled"),
     lowStockThreshold: rawThreshold,
+    supplierConfirmDays,
     supplierLeadTimeDays: !isNaN(rawLeadTime) && rawLeadTime >= 1 && rawLeadTime <= 90 ? rawLeadTime : 7,
     monitoringFilter:
       rawMonitoringFilter === "all" || rawMonitoringFilter === "collection" || rawMonitoringFilter === "tags"
@@ -183,6 +191,7 @@ const DEFAULT_SETTINGS: SettingsData["settings"] = {
   autoHideEnabled: false,
   autoRepublishEnabled: false,
   lowStockThreshold: 5,
+  supplierConfirmDays: 7,
   digestEnabled: true,
   digestFrequency: "weekly",
   digestTimezone: "UTC",
@@ -365,6 +374,7 @@ function SettingsContent() {
           lowStockThreshold={settings.lowStockThreshold}
           lowStockError={saveErrors?.lowStockThreshold}
           supplierLeadTimeDays={settings.supplierLeadTimeDays}
+          supplierConfirmDays={settings.supplierConfirmDays}
         />
 
         <ForecastModeSection

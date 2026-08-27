@@ -30,7 +30,7 @@ export function EmailBrandingSection({
                 name="brandSenderName"
                 value={brandSenderName}
                 onChange={(e) => onBrandSenderNameChange(e.target.value)}
-                placeholder="Stock Alert"
+                placeholder="Stockly"
                 disabled={!canWhiteLabelEmails}
                 style={inputStyle()}
               />

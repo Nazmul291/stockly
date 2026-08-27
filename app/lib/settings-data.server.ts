@@ -4,6 +4,7 @@ type SettingsValues = {
   autoHideEnabled: boolean;
   autoRepublishEnabled: boolean;
   lowStockThreshold: number;
+  supplierConfirmDays: number;
   digestEnabled: boolean;
   digestFrequency: string;
   digestTimezone: string;
@@ -62,6 +63,7 @@ export async function loadSettingsData(shop: string): Promise<SettingsData> {
           autoHideEnabled: settings.autoHideEnabled,
           autoRepublishEnabled: settings.autoRepublishEnabled,
           lowStockThreshold: settings.lowStockThreshold,
+          supplierConfirmDays: settings.supplierConfirmDays,
           digestEnabled: settings.digestEnabled,
           digestFrequency: settings.digestFrequency,
           digestTimezone: settings.digestTimezone ?? "UTC",
@@ -89,6 +91,7 @@ export async function loadSettingsData(shop: string): Promise<SettingsData> {
           autoHideEnabled: false,
           autoRepublishEnabled: false,
           lowStockThreshold: 5,
+          supplierConfirmDays: 7,
           digestEnabled: true,
           digestFrequency: "weekly",
           digestTimezone: "UTC",
