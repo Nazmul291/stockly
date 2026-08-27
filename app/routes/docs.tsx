@@ -7,11 +7,11 @@ import chromeCss from "../styles/site-chrome.css?raw";
 import blogCss from "../styles/blog.css?raw";
 import { TRIAL_DAYS } from "../lib/plan-limits";
 
-const APP_NAME = "Stock Alert";
+const APP_NAME = "Stockly";
 const APP_STORE_URL = "https://apps.shopify.com/stock-alert-4";
-const TITLE = "Documentation — Stock Alert";
+const TITLE = "Documentation — Stockly";
 const DESCRIPTION =
-  "How to set up low-stock thresholds, notification channels, auto-hide/republish, and integrations in Stock Alert for Shopify.";
+  "How to set up low-stock thresholds, notification channels, auto-hide/republish, and integrations in Stockly for Shopify.";
 const pageCss = `${chromeCss}\n${blogCss}`;
 
 // Static content — cache aggressively, same rationale as the landing page.
@@ -71,7 +71,7 @@ export default function Docs() {
             <h1>Documentation</h1>
           </header>
           <p className="sa-blogMeta">
-            Everything you need to set up and get the most out of Stock Alert.
+            Everything you need to set up and get the most out of Stockly.
           </p>
 
           <nav aria-label="On this page" style={{ marginBottom: 40 }}>
@@ -87,7 +87,7 @@ export default function Docs() {
           <div className="sa-blogBody">
             <h2 id="getting-started">Getting started</h2>
             <p>
-              Install Stock Alert from the Shopify App Store and it starts syncing your product and
+              Install Stockly from the Shopify App Store and it starts syncing your product and
               inventory data immediately. Every plan includes a {TRIAL_DAYS}-day free trial and no credit card is
               required to start it.
             </p>
@@ -101,7 +101,7 @@ export default function Docs() {
             <h2 id="thresholds">Stock thresholds</h2>
             <p>
               A global threshold applies to every product by default — once available inventory drops to
-              or below that number, Stock Alert fires a low-stock alert. On Professional and Enterprise
+              or below that number, Stockly fires a low-stock alert. On Professional and Enterprise
               plans you can override the threshold per product, or scope monitoring to specific
               collections and tags, instead of applying one number store-wide.
             </p>
@@ -120,7 +120,7 @@ export default function Docs() {
             <h2 id="auto-hide">Auto-hide & auto-republish</h2>
             <p>
               Sold-out products are automatically hidden from your storefront on every plan, so shoppers
-              never land on a page they can't buy from. On Professional and Enterprise, Stock Alert also
+              never land on a page they can't buy from. On Professional and Enterprise, Stockly also
               auto-republishes the product the instant it's restocked — no manual re-listing needed.
             </p>
 

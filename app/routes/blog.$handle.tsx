@@ -4,7 +4,7 @@ import { useLoaderData } from "react-router";
 import { BlogContent } from "../components/blog/BlogContent";
 import { getBlogPost, readingMinutes } from "../lib/blog-posts.server";
 
-const APP_NAME = "Stock Alert";
+const APP_NAME = "Stockly";
 const APP_STORE_URL = "https://apps.shopify.com/stock-alert-4";
 
 export const headers: HeadersFunction = () => ({
@@ -24,11 +24,11 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
 
 export const meta: MetaFunction<typeof loader> = ({ data }) => {
   if (!data) {
-    return [{ title: "Post Not Found — Stock Alert" }, { name: "robots", content: "noindex" }];
+    return [{ title: "Post Not Found — Stockly" }, { name: "robots", content: "noindex" }];
   }
   const { appUrl, post } = data;
   const url = `${appUrl}/blog/${post.handle}`;
-  const title = `${post.title} | Stock Alert`;
+  const title = `${post.title} | Stockly`;
   return [
     { title },
     { name: "description", content: post.description },
@@ -117,7 +117,7 @@ export default function BlogPost() {
       <div className="sa-blogCta">
         <p>Stop losing sales to stockouts — get instant alerts the moment inventory runs low.</p>
         <a className="sa-blogCtaButton" href={APP_STORE_URL} target="_blank" rel="noopener noreferrer">
-          Add Stock Alert to Shopify
+          Add Stockly to Shopify
         </a>
       </div>
     </article>

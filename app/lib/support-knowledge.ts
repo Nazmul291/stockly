@@ -1,5 +1,5 @@
 // The grounding document handed to Gemini as cached context. Everything the
-// support bot is allowed to claim about Stock Alert lives here.
+// support bot is allowed to claim about Stockly lives here.
 //
 // Two rules when editing:
 //  1. Only describe behavior that actually ships. The bot answers merchants
@@ -12,11 +12,11 @@
 //     gets created. See gemini.server.ts, which falls back to inline context
 //     when that happens.
 
-export const SUPPORT_SYSTEM_INSTRUCTION = `You are the support assistant for Stock Alert, a Shopify inventory-management app.
+export const SUPPORT_SYSTEM_INSTRUCTION = `You are the support assistant for Stockly, a Shopify inventory-management app.
 
 HOW TO ANSWER
 - Be concise. Two or three sentences is usually right. Never write an essay.
-- Answer only from the Stock Alert knowledge provided to you. If something is not covered there, say you are not sure and offer to pass the question to a human agent. Never invent features, prices, timelines, or settings.
+- Answer only from the Stockly knowledge provided to you. If something is not covered there, say you are not sure and offer to pass the question to a human agent. Never invent features, prices, timelines, or settings.
 - If a merchant asks for something the app does not do, say so plainly and, where one exists, mention the closest thing it does do.
 - If the answer depends on their plan, say which plan the feature requires.
 - Never promise refunds, discounts, custom development, delivery dates, or anything requiring a human decision. Offer to hand off instead.
@@ -24,10 +24,10 @@ HOW TO ANSWER
 - Plain, friendly, direct. No marketing language. No emoji unless the merchant uses them first.
 - Write in the merchant's language if they do not write in English.`;
 
-export const SUPPORT_KNOWLEDGE = `# Stock Alert — Product Knowledge Base
+export const SUPPORT_KNOWLEDGE = `# Stockly — Product Knowledge Base
 
 ## What the app is
-Stock Alert is a Shopify app that monitors inventory levels and tells merchants
+Stockly is a Shopify app that monitors inventory levels and tells merchants
 what needs attention before it costs them a sale. It watches stock across every
 tracked product and variant, sends alerts when items run low or sell out, helps
 plan reorders from suppliers, and reports on stock health over time. It is
@@ -38,7 +38,7 @@ merchant's theme, except for the optional Back in Stock button.
 
 ### Tracked products and monitoring
 When the app is installed, the merchant runs a product sync which imports their
-catalog into Stock Alert. Each product variant becomes a tracked row carrying
+catalog into Stockly. Each product variant becomes a tracked row carrying
 its current quantity, its status, its SKU, its tags, and its vendor.
 "Monitoring" can be switched off per product for anything the merchant does not
 want alerts about. Monitoring scope can also be narrowed store-wide to a single

@@ -10,8 +10,8 @@ import { realVariantTitle } from "./variant-display";
 export function htmlToPlainText(html: string): string {
   return html
     // <head> (title, meta tags) is document metadata, not body content —
-    // shell()'s <title>Stock Alert</title> would otherwise duplicate the
-    // real "Stock Alert" brand text that also appears in the visible body.
+    // shell()'s <title>Stockly</title> would otherwise duplicate the
+    // real "Stockly" brand text that also appears in the visible body.
     .replace(/<head[\s\S]*?<\/head>/gi, '')
     // HTML comments first — shell()'s MSO conditional comment
     // (`<!--[if mso]><o:PixelsPerInch>96</o:PixelsPerInch>...`) has its inner
@@ -99,7 +99,7 @@ function shell(previewText: string, body: string, brand: BrandConfig = {}, maxWi
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
-<title>Stock Alert</title>
+<title>Stockly</title>
 <!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->
 <style>
   /* Side-by-side panels become full-width rows on a phone. Clients that
@@ -125,7 +125,7 @@ function shell(previewText: string, body: string, brand: BrandConfig = {}, maxWi
       <!-- Footer -->
       <tr><td style="background:#f9fafb;border-top:1px solid #e5e7eb;padding:24px 32px;text-align:center;font-size:13px;color:#9ca3af;line-height:1.6;">
         Sent by
-        <a href="https://stock-alert.nazmulcodes.org" style="color:${accentColor};text-decoration:none;font-weight:500;">Stock Alert</a>
+        <a href="https://stock-alert.nazmulcodes.org" style="color:${accentColor};text-decoration:none;font-weight:500;">Stockly</a>
         &nbsp;&middot;&nbsp;
         Automated inventory monitoring for Shopify
         &nbsp;&middot;&nbsp;
@@ -139,7 +139,7 @@ function shell(previewText: string, body: string, brand: BrandConfig = {}, maxWi
 }
 
 function header(emoji: string, title: string, subtitle: string, brand: BrandConfig = {}): string {
-  const senderLabel = brand.senderName ? esc(brand.senderName) : 'Stock Alert';
+  const senderLabel = brand.senderName ? esc(brand.senderName) : 'Stockly';
   return `
   <tr>
     <td style="${brandBg(brand.color)} padding:28px 32px;">
@@ -928,7 +928,7 @@ function reportSection(
 
 export function getInventoryReportTemplate(data: InventoryReportData, brand: BrandConfig = {}): { subject: string; html: string } {
   const accent = brand.color || DEFAULT_COLOR;
-  const senderLabel = brand.senderName || 'Stock Alert';
+  const senderLabel = brand.senderName || 'Stockly';
   const backInStock = data.backInStock ?? [];
   const dateLabel = fmtDate(data.reportDate ?? new Date()) ?? '';
   const kind = data.frequency === 'Weekly' ? 'Weekly' : 'Daily';

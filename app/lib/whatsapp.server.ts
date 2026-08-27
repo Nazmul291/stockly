@@ -1,4 +1,4 @@
-// Stock Alert sends from a single WhatsApp Business number it owns (set up
+// Stockly sends from a single WhatsApp Business number it owns (set up
 // once via Meta's self-service "Integrate with API" path — not per merchant).
 // Merchants just supply their own personal phone as a recipient and verify
 // ownership with a one-time code; there's no per-merchant Meta account to

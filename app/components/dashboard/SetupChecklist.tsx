@@ -20,7 +20,7 @@ export function SetupChecklist({
     {
       done: progress.appInstalled,
       title: "Install & subscribe",
-      description: "Stock Alert is installed and your plan is active.",
+      description: "Stockly is installed and your plan is active.",
       action: null,
     },
     {
@@ -32,7 +32,7 @@ export function SetupChecklist({
     {
       done: progress.firstProductTracked,
       title: "Sync your products",
-      description: "Import your Shopify catalog so Stock Alert can monitor inventory levels.",
+      description: "Import your Shopify catalog so Stockly can monitor inventory levels.",
       action: null,
       syncAction: true,
     },

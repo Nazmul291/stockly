@@ -1,4 +1,4 @@
-# Stock Alert — Feature Sheet
+# Stockly — Feature Sheet
 
 Real-time inventory monitoring & back-in-stock automation for Shopify
 

@@ -6,10 +6,10 @@ import { LandingFooter } from "../components/landing/LandingFooter";
 import chromeCss from "../styles/site-chrome.css?raw";
 import blogCss from "../styles/blog.css?raw";
 
-const APP_NAME = "Stock Alert";
+const APP_NAME = "Stockly";
 const APP_STORE_URL = "https://apps.shopify.com/stock-alert-4";
-const TITLE = "Privacy Policy — Stock Alert";
-const DESCRIPTION = "What data Stock Alert collects, how it's used, and your rights.";
+const TITLE = "Privacy Policy — Stockly";
+const DESCRIPTION = "What data Stockly collects, how it's used, and your rights.";
 const contactEmail = "nazmul291@gmail.com";
 const lastUpdated = "July 6, 2026";
 const pageCss = `${chromeCss}\n${blogCss}`;
@@ -53,11 +53,11 @@ export default function PrivacyPolicy() {
           <header className="sa-blogArticleHeader">
             <h1>Privacy Policy</h1>
           </header>
-          <p className="sa-blogMeta">Stock Alert · Last updated {lastUpdated}</p>
+          <p className="sa-blogMeta">Stockly · Last updated {lastUpdated}</p>
 
           <div className="sa-blogBody">
             <p>
-              Stock Alert ("we", "our", "the app") is a Shopify app that monitors inventory levels
+              Stockly ("we", "our", "the app") is a Shopify app that monitors inventory levels
               and sends notifications to store owners. This policy explains what data we collect,
               how we use it, and your rights.
             </p>
@@ -96,7 +96,7 @@ export default function PrivacyPolicy() {
             <h2>4. Data Retention</h2>
             <p>
               Your data is retained for as long as your store has the app installed.
-              When you uninstall Stock Alert, Shopify sends us a <code>shop/redact</code> webhook
+              When you uninstall Stockly, Shopify sends us a <code>shop/redact</code> webhook
               within 48 hours, which permanently deletes all your store data from our systems —
               including settings, product tracking records, alert history, back-in-stock subscribers,
               and any connected Slack, Asana, or Klaviyo tokens and configuration.
@@ -133,7 +133,7 @@ export default function PrivacyPolicy() {
             </p>
 
             <h2>7. Children's Privacy</h2>
-            <p>Stock Alert is intended for use by Shopify merchants (businesses). We do not knowingly collect data from individuals under 16 years of age.</p>
+            <p>Stockly is intended for use by Shopify merchants (businesses). We do not knowingly collect data from individuals under 16 years of age.</p>
 
             <h2>8. Changes to This Policy</h2>
             <p>

@@ -8,7 +8,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   switch (topic) {
     case "CUSTOMERS_DATA_REQUEST":
     case "CUSTOMERS_REDACT":
-      // Stock Alert stores no customer PII beyond back-in-stock email addresses,
+      // Stockly stores no customer PII beyond back-in-stock email addresses,
       // which are linked to the shop (not a Shopify customer ID) and are deleted
       // with the shop on uninstall. Nothing to redact per-customer.
       break;

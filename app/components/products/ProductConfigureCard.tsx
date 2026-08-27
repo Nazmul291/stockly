@@ -154,7 +154,7 @@ export function ProductConfigureCard({
             <div>
               <p style={{ margin: 0, fontWeight: 600, fontSize: 13, color: "#374151" }}>Monitoring</p>
               <p style={{ margin: "2px 0 0", fontSize: 12, color: monitoring && tracked ? "#059669" : "#9ca3af" }}>
-                {!tracked ? "Enable Shopify Tracking first." : monitoring ? "Active — Stock Alert will send alerts for this product." : "Inactive — no alerts will be sent."}
+                {!tracked ? "Enable Shopify Tracking first." : monitoring ? "Active — Stockly will send alerts for this product." : "Inactive — no alerts will be sent."}
               </p>
             </div>
             <div

@@ -28,7 +28,7 @@ export default function AdminLayout() {
     <div style={{ minHeight: "100vh", background: "#f6f6f7", fontFamily: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" }}>
       <header style={{ background: ADMIN_ACCENT, color: "#fff", padding: "0 24px", display: "flex", alignItems: "center", justifyContent: "space-between", height: 56 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 26 }}>
-          <span style={{ fontWeight: 700, fontSize: 15 }}>Stock Alert Admin</span>
+          <span style={{ fontWeight: 700, fontSize: 15 }}>Stockly Admin</span>
           <nav style={{ display: "flex", gap: 4 }}>
             {NAV.map((item) => (
               <NavLink

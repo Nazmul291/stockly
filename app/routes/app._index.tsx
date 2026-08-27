@@ -166,7 +166,7 @@ export default function Dashboard() {
 
   if (!progress.termsAccepted) {
     return (
-      <OnboardingCard title="Welcome to Stock Alert!" subtitle="Let's confirm a few things before we get started.">
+      <OnboardingCard title="Welcome to Stockly!" subtitle="Let's confirm a few things before we get started.">
         <TermsAcceptanceStep onSubmit={() => patchProgress({ termsAccepted: true })} />
       </OnboardingCard>
     );

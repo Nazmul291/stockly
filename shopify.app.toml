@@ -3,7 +3,8 @@
 client_id = "38a870cdc7f41175fd49a52689539f9d"
 application_url = "https://stock-alert.nazmulcodes.org/app"
 embedded = true
-name = "Inventa"
+name = "Stockly"
+handle = "stockly-gen8"
 
 # Shopify CLI otherwise walks the whole project looking for shopify.web.toml
 # and errors on duplicates. Agent worktrees under .claude/worktrees/ are full

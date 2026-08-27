@@ -30,10 +30,10 @@ export default function Auth() {
   if (!hasShopParam && !actionData) {
     return (
       <AppProvider embedded={false}>
-        <s-page heading="Stock Alert">
+        <s-page heading="Stockly">
           <s-section heading="Install from the Shopify App Store">
             <p style={{ marginBottom: 16, color: "#374151" }}>
-              Stock Alert must be installed through the Shopify App Store. Click the button below to go to the listing, then click <strong>Install</strong>.
+              Stockly must be installed through the Shopify App Store. Click the button below to go to the listing, then click <strong>Install</strong>.
             </p>
             <s-button
               variant="primary"

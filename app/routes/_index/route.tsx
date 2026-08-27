@@ -16,11 +16,11 @@ import chromeCss from "../../styles/site-chrome.css?raw";
 
 const pageCss = `${chromeCss}\n${inlineCss}`;
 
-const APP_NAME = "Stock Alert";
+const APP_NAME = "Stockly";
 const APP_STORE_URL = "https://apps.shopify.com/stock-alert-4";
-const TITLE = "Stock Alert — Low Stock & Back in Stock Alerts for Shopify";
+const TITLE = "Stockly — Low Stock & Back in Stock Alerts for Shopify";
 const DESCRIPTION =
-  "Stock Alert watches your Shopify inventory around the clock and alerts you the moment a product runs low — by email, WhatsApp, or Slack — plus automatic back-in-stock notifications for your customers.";
+  "Stockly watches your Shopify inventory around the clock and alerts you the moment a product runs low — by email, WhatsApp, or Slack — plus automatic back-in-stock notifications for your customers.";
 
 // The landing page is fully static — appUrl comes from an env var that never
 // changes at runtime. Cache aggressively so repeat visitors and CDNs never

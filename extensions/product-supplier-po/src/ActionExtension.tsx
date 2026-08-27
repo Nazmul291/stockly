@@ -514,7 +514,7 @@ function Extension() {
 
           {context.variants.length === 0 ? (
             <s-banner tone="warning" heading="No tracked variants">
-              Track this product in Stock Alert before ordering it.
+              Track this product in Stockly before ordering it.
             </s-banner>
           ) : (
             context.variants.map((variant) => (

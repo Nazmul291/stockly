@@ -9,11 +9,11 @@ import chromeCss from "../styles/site-chrome.css?raw";
 import blogCss from "../styles/blog.css?raw";
 import { TRIAL_DAYS } from "../lib/plan-limits";
 
-const APP_NAME = "Stock Alert";
+const APP_NAME = "Stockly";
 const APP_STORE_URL = "https://apps.shopify.com/stock-alert-4";
-const TITLE = "Pricing — Stock Alert";
+const TITLE = "Pricing — Stockly";
 const DESCRIPTION =
-  `Simple, transparent pricing for Stock Alert — Basic, Professional, and Enterprise plans, each with a ${TRIAL_DAYS}-day free trial. Compare every feature side by side.`;
+  `Simple, transparent pricing for Stockly — Basic, Professional, and Enterprise plans, each with a ${TRIAL_DAYS}-day free trial. Compare every feature side by side.`;
 const pageCss = `${chromeCss}\n${blogCss}`;
 
 // Static content — cache aggressively, same rationale as the landing page.
@@ -51,7 +51,7 @@ export default function Pricing() {
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Product",
-    name: "Stock Alert",
+    name: "Stockly",
     offers: {
       "@type": "AggregateOffer",
       lowPrice: "3.99",

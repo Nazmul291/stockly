@@ -208,7 +208,7 @@ async function createAsanaTaskForEvent(
 // Stock alerts are proactive/business-initiated, so WhatsApp requires sending
 // through a pre-approved Message Template rather than free text (free text
 // only works within 24h of the recipient messaging first). "stock_alert" is
-// created once, manually, on Stock Alert's own shared WhatsApp Business
+// created once, manually, on Stockly's own shared WhatsApp Business
 // number — see app/lib/whatsapp.server.ts. Its single BODY component takes 3
 // params: title line, detail line, url — same three pieces of content every
 // call site below already builds.
@@ -226,7 +226,7 @@ function adminProductUrl(shop: string, productId: string, variantId?: string): s
 
 function fromAddress(settings: SettingsContext): { name: string; address: string } {
   return {
-    name: settings.brandSenderName || 'Stock Alert',
+    name: settings.brandSenderName || 'Stockly',
     address: process.env.EMAIL_USER || 'noreply@nazmulcodes.org',
   };
 }
@@ -583,11 +583,11 @@ export async function sendTestNotification(
           await transporter.sendMail({
             from: fromAddress(settings),
             to: recipient,
-            subject: `[Test] Stock Alert is connected — ${storeName}`,
+            subject: `[Test] Stockly is connected — ${storeName}`,
             html: `
               <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;max-width:560px;margin:0 auto;padding:32px 24px;background:#fff;">
                 <div style="background:linear-gradient(135deg,#667eea,#764ba2);padding:24px;border-radius:8px 8px 0 0;text-align:center;color:#fff;font-size:20px;font-weight:700;">
-                  Stock Alert — Test Notification
+                  Stockly — Test Notification
                 </div>
                 <div style="padding:28px 24px;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 8px 8px;">
                   <p style="margin:0 0 12px;font-size:15px;color:#111827;">Your email notifications are working correctly.</p>
@@ -616,9 +616,9 @@ export async function sendTestNotification(
     try {
       const webhook = new IncomingWebhook(settings.slackWebhookUrl);
       await webhook.send({
-        text: `[Test] Stock Alert is connected — ${storeName}`,
+        text: `[Test] Stockly is connected — ${storeName}`,
         blocks: [
-          { type: 'header', text: { type: 'plain_text', text: 'Stock Alert — Test Notification' } },
+          { type: 'header', text: { type: 'plain_text', text: 'Stockly — Test Notification' } },
           {
             type: 'section',
             text: {
@@ -640,7 +640,7 @@ export async function sendTestNotification(
       await sendWhatsAppMessage(
         settings.whatsappPhone,
         '✅ Test Notification',
-        `Stock Alert is connected for ${storeName}. You'll receive WhatsApp alerts when inventory thresholds are triggered.`,
+        `Stockly is connected for ${storeName}. You'll receive WhatsApp alerts when inventory thresholds are triggered.`,
         `https://${store.shop}/admin`,
       );
       console.log(`[Notifications] WhatsApp test sent OK`);
@@ -656,7 +656,7 @@ export async function sendTestNotification(
   if (settings.klaviyoEnabled && settings.klaviyoApiKey) {
     if (store.email) {
       const klaviyoResult = await sendKlaviyoEvent(settings.klaviyoApiKey, 'Test Notification', { email: store.email }, {
-        message: `Stock Alert is connected for ${storeName}.`,
+        message: `Stockly is connected for ${storeName}.`,
       });
       result.klaviyo = klaviyoResult.ok ? { sent: true } : { sent: false, error: klaviyoResult.error };
     } else {
@@ -830,13 +830,13 @@ export async function sendBackInStockNotifications(
     }, brand);
     try {
       await transporter.sendMail({
-        // Same "{Store} via Stock Alert" disclosure as sendPurchaseOrderEmail
+        // Same "{Store} via Stockly" disclosure as sendPurchaseOrderEmail
         // — this is the one email in this file that reaches an actual shop
         // customer rather than the merchant or a supplier, so it's exactly
         // as exposed to a recipient-side "Unconfirmed Sender" warning when
         // the display name (the merchant's store) doesn't match the sending
         // domain (nazmulcodes.org).
-        from: { name: `${storeName} via Stock Alert`, address: process.env.EMAIL_USER || 'noreply@nazmulcodes.org' },
+        from: { name: `${storeName} via Stockly`, address: process.env.EMAIL_USER || 'noreply@nazmulcodes.org' },
         to: sub.email,
         subject,
         html,
@@ -871,7 +871,7 @@ export async function sendBackInStockNotifications(
 
 export async function sendDigestEmail(shop: string, recipients: string[], data: DigestEmailData, brand: BrandConfig = {}): Promise<void> {
   const { subject, html } = getDigestEmailTemplate(data, brand);
-  const senderName = brand.senderName || 'Stock Alert';
+  const senderName = brand.senderName || 'Stockly';
   for (const recipient of recipients) {
     try {
       await transporter.sendMail({
@@ -894,7 +894,7 @@ export async function sendDigestEmail(shop: string, recipients: string[], data: 
 // separate since it's a different feature (see AlertBatchEmailData's comment).
 export async function sendAlertBatchEmail(shop: string, recipients: string[], data: AlertBatchEmailData, brand: BrandConfig = {}): Promise<void> {
   const { subject, html } = getAlertBatchEmailTemplate(data, brand);
-  const senderName = brand.senderName || 'Stock Alert';
+  const senderName = brand.senderName || 'Stockly';
   for (const recipient of recipients) {
     try {
       await transporter.sendMail({
@@ -961,7 +961,7 @@ export async function sendAlertBatchSlack(webhookUrl: string, data: AlertBatchEm
 // framing below — best-effort only. A supplier-facing PO email should never
 // look like it's from a third-party app the supplier has no relationship
 // with, so this always prefers the merchant's actual business identity over
-// the generic "Stock Alert" fallback the other (merchant-facing) email types
+// the generic "Stockly" fallback the other (merchant-facing) email types
 // in this file use. Falls back to the shop domain if the API call fails or
 // the store hasn't set a shop name/email (e.g. a fresh dev store).
 type ShopIdentity = {
@@ -1037,7 +1037,7 @@ export async function sendTemplatePreviewEmail(
   try {
     const { subject, html } = await renderTemplatePreview(shop, template, brand);
     await transporter.sendMail({
-      from: settings ? fromAddress(settings) : { name: 'Stock Alert', address: process.env.EMAIL_USER || 'noreply@nazmulcodes.org' },
+      from: settings ? fromAddress(settings) : { name: 'Stockly', address: process.env.EMAIL_USER || 'noreply@nazmulcodes.org' },
       to: recipients.join(', '),
       subject: `[Preview] ${subject}`,
       html,
@@ -1069,7 +1069,7 @@ export async function sendSupplierConfirmCodeEmail(
 
   try {
     await transporter.sendMail({
-      from: settings ? fromAddress(settings) : { name: 'Stock Alert', address: process.env.EMAIL_USER || 'noreply@nazmulcodes.org' },
+      from: settings ? fromAddress(settings) : { name: 'Stockly', address: process.env.EMAIL_USER || 'noreply@nazmulcodes.org' },
       to,
       subject: `Your confirmation code for PO-${poNumber}: ${code}`,
       html: `
@@ -1250,7 +1250,7 @@ export async function sendPurchaseOrderEmail(shop: string, purchaseOrderId: stri
       // undisclosed — Zoho and other providers flag exactly that mismatch as
       // an "Unconfirmed Sender" warning otherwise, even though SPF/DKIM/DMARC
       // all pass for this domain. Same pattern as "Acme Inc via DocuSign".
-      from: { name: `${storeName} via Stock Alert`, address: process.env.EMAIL_USER || 'noreply@nazmulcodes.org' },
+      from: { name: `${storeName} via Stockly`, address: process.env.EMAIL_USER || 'noreply@nazmulcodes.org' },
       to: po.supplier.email,
       replyTo,
       bcc,

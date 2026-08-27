@@ -41,7 +41,7 @@ export default function AdminLoginPage() {
   return (
     <div style={{ minHeight: "100vh", background: "#f6f6f7", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, fontFamily: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" }}>
       <div style={{ width: "100%", maxWidth: 380, background: "#fff", border: "1px solid #e5e7eb", borderRadius: 12, padding: 28, boxShadow: "0 10px 40px rgba(0,0,0,0.06)" }}>
-        <h1 style={{ margin: "0 0 4px", fontSize: 19, fontWeight: 700, color: "#111827" }}>Stock Alert Admin</h1>
+        <h1 style={{ margin: "0 0 4px", fontSize: 19, fontWeight: 700, color: "#111827" }}>Stockly Admin</h1>
         <p style={{ margin: "0 0 22px", fontSize: 13, color: "#6b7280" }}>Sign in to manage support and users.</p>
 
         {actionData?.error && <AdminBanner tone="error">{actionData.error}</AdminBanner>}

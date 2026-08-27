@@ -127,7 +127,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     return { intent: "disconnect_slack", success: true };
   }
 
-  // WhatsApp — one number Stock Alert owns sends to whatever personal phone
+  // WhatsApp — one number Stockly owns sends to whatever personal phone
   // the merchant enters, so "connecting" is just proving they own that number:
   // send a code, they type it back. No Meta login involved at all.
   if (intent === "send_whatsapp_code") {
@@ -376,7 +376,7 @@ export default function IntegrationsPage() {
   const retry = useIntegrationsStore((s) => s.retry);
 
   return (
-    <s-page heading="Integrations" sub-heading="Connect Stock Alert to Slack, WhatsApp, Shopify Flow, Klaviyo, Asana, and your own systems">
+    <s-page heading="Integrations" sub-heading="Connect Stockly to Slack, WhatsApp, Shopify Flow, Klaviyo, Asana, and your own systems">
       {slackError && (
         <div style={{ background: "#fee2e2", border: "1px solid #fca5a5", borderRadius: 8, padding: "12px 16px", marginBottom: 16, color: "#991b1b", fontSize: 14 }}>
           Couldn&apos;t connect to Slack — please try again.

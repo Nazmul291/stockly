@@ -49,7 +49,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 // (see its shrink) — the two actions never write overlapping StoreSettings
 // columns, so there's exactly one save-path per field.
 const TEMPLATE_TABS = [
-  { key: "inventory_report" as const, label: "Stock Alert Report" },
+  { key: "inventory_report" as const, label: "Stockly Report" },
   { key: "purchase_order" as const, label: "Purchase Order" },
 ];
 
