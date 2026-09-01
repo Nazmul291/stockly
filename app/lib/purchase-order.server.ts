@@ -522,6 +522,9 @@ export async function createPurchaseOrder(
 
   const cleanUrlInfo = details?.platformUrl ? cleanPlatformUrl(details.platformUrl) : null;
   const platformUrl = cleanUrlInfo?.cleanUrl || null;
+  if (isPlatform && !platformUrl) {
+    throw new Error("Product URL is required for platform orders.");
+  }
   const platformName = details?.platformName?.trim() || cleanUrlInfo?.detectedPlatform || (isPlatform ? "Platform Order" : null);
   const platformOrderId = details?.platformOrderId?.trim() || null;
 

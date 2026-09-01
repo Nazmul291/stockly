@@ -350,7 +350,7 @@ export function CreatePurchaseOrderModal({
 
   async function handleAiDetectPlatformUrl() {
     if (!activeProductId) {
-      setAiDetectMsg({ type: "info", text: "Please select a product first to detect its platform URL." });
+      setAiDetectMsg({ type: "info", text: "Please select a product first to detect its product URL." });
       return;
     }
 
@@ -370,7 +370,7 @@ export function CreatePurchaseOrderModal({
         if (data.error === "AI_CREDITS_EXHAUSTED") {
           setAiDetectMsg({ type: "error", text: data.explanation || "AI credits exhausted. Upgrade plan or buy more credits." });
         } else {
-          setAiDetectMsg({ type: "error", text: data.explanation || data.error || "Failed to detect platform URL with AI." });
+          setAiDetectMsg({ type: "error", text: data.explanation || data.error || "Failed to detect product URL with AI." });
         }
         return;
       }
@@ -383,17 +383,17 @@ export function CreatePurchaseOrderModal({
         }
         setAiDetectMsg({
           type: "success",
-          text: `✨ Detected ${data.supplier?.platformName || "Platform"} URL from product metadata!`,
+          text: `✨ Detected product link (${data.supplier?.platformName || "Platform"}) from product metadata!`,
         });
       } else if (data.supplier?.name) {
         setAiDetectMsg({
           type: "info",
-          text: `AI identified supplier "${data.supplier.name}", but no direct platform link was found in metafields.`,
+          text: `AI identified supplier "${data.supplier.name}", but no direct product link was found in metafields.`,
         });
       } else {
         setAiDetectMsg({
           type: "info",
-          text: "No supplier or platform URL found in this product's metafields.",
+          text: "No supplier or product URL found in this product's metafields.",
         });
       }
     } catch (err) {
@@ -520,7 +520,7 @@ export function CreatePurchaseOrderModal({
   const isDirect = orderType === "direct";
   const canSubmit = isDirect
     ? !!supplierId && !!locationId && hasValidLine && !creatingPurchaseOrder
-    : (!!platformUrl.trim() || !!platformName.trim()) && !!locationId && hasValidLine && !creatingPurchaseOrder;
+    : !!platformUrl.trim() && !!locationId && hasValidLine && !creatingPurchaseOrder;
 
   const subtotal = lineEntries.reduce((sum, [, l]) => sum + (parseInt(l.quantityOrdered) || 0) * (parseFloat(l.unitCost) || 0), 0);
   const parsedDiscount = parseFloat(discountAmount) || 0;
@@ -886,8 +886,8 @@ export function CreatePurchaseOrderModal({
               {/* Platform Product / Order URL */}
               <div style={{ marginBottom: 10 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-                  <label style={{ fontSize: 12, fontWeight: 500, color: "#6b7280", margin: 0 }}>
-                    Product / Platform URL
+                  <label style={{ fontSize: 12, fontWeight: 600, color: "#374151", margin: 0 }}>
+                    Product URL <span style={{ color: "#dc2626" }}>*</span>
                   </label>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     {aiCreditsLeft !== null && (
@@ -947,17 +947,20 @@ export function CreatePurchaseOrderModal({
                 <div style={{ position: "relative" }}>
                   <input
                     type="url"
+                    required
+                    aria-required="true"
                     placeholder="Paste product link (e.g. https://www.aliexpress.com/item/...)"
                     value={platformUrl}
                     onChange={(e) => handlePlatformUrlChange(e.target.value)}
                     style={{
                       width: "100%",
-                      border: "1px solid #d1d5db",
+                      border: !platformUrl.trim() ? "1px solid #f87171" : "1px solid #d1d5db",
                       borderRadius: 6,
                       padding: "7px 10px",
                       fontSize: 13,
                       boxSizing: "border-box",
                       paddingRight: platformUrl ? 80 : 10,
+                      background: !platformUrl.trim() ? "#fffafa" : "#fff",
                     }}
                   />
                   {platformUrl && (
@@ -984,8 +987,8 @@ export function CreatePurchaseOrderModal({
                   )}
                 </div>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 4 }}>
-                  <p style={{ margin: 0, fontSize: 11, color: "#9ca3af" }}>
-                    Tracking queries (e.g. spm, pdp_npi, tracelog) are automatically stripped.
+                  <p style={{ margin: 0, fontSize: 11, color: !platformUrl.trim() ? "#dc2626" : "#9ca3af", fontWeight: !platformUrl.trim() ? 500 : 400 }}>
+                    {!platformUrl.trim() ? "• Product URL is required to create a platform purchase order" : "Tracking queries (e.g. spm, pdp_npi, tracelog) are automatically stripped."}
                   </p>
                   {urlWasCleaned && (
                     <span style={{ fontSize: 11, color: "#059669", fontWeight: 600 }}>
