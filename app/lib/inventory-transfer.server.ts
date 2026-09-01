@@ -214,7 +214,7 @@ async function deductOriginInventory(
   }
 
   if (quantities.length > 0) {
-    await setInventoryQuantities(admin, quantities, "transfer_out");
+    await setInventoryQuantities(admin, quantities, "movement_created");
   }
 }
 
@@ -224,6 +224,7 @@ async function addDestinationInventory(
   destinationLocationId: string,
   destinationLocationName: string,
   receipts: Array<{ variantId: bigint; quantityReceived: number; productTitle?: string | null; sku?: string | null }>,
+  reason: "movement_received" | "movement_canceled" | "received" | "restock" = "movement_received",
 ) {
   const levelsByVariant = await getVariantLocationLevels(admin, receipts.map((r) => r.variantId));
   const quantities: Array<{ inventoryItemId: string; locationId: string; quantity: number; changeFromQuantity: null }> = [];
@@ -251,7 +252,7 @@ async function addDestinationInventory(
   }
 
   if (quantities.length > 0) {
-    const { userErrors } = await setInventoryQuantities(admin, quantities, "transfer_in");
+    const { userErrors } = await setInventoryQuantities(admin, quantities, reason);
     if (userErrors.length > 0) throw new Error(userErrors.join(", "));
   }
 }
@@ -403,6 +404,7 @@ export async function cancelInventoryTransfer(
         transfer.originLocationId,
         transfer.originLocationName,
         unreceivedLines,
+        "movement_canceled",
       ).catch((err) => console.warn("Failed to restore cancelled transfer stock to origin:", err));
     }
   }
