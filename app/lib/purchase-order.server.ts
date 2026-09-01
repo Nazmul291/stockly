@@ -7,6 +7,7 @@ import { storeForecastParams, computeReorderTargets, maxTriggerQuantity } from "
 import { getForecastContext, resolveForRow } from "./forecast-context.server";
 import { canReceive as canReceiveStatus } from "./purchase-order-status";
 import { cleanPlatformUrl } from "./platform-orders";
+import { convertCurrency, getShopBaseCurrency } from "./currency-exchange.server";
 
 export type PreviewLine = {
   productId: string;
@@ -435,11 +436,16 @@ export type CreatePurchaseOrderShipTo = {
 async function syncLineCostsToShopify(
   admin: AdminApiContext,
   lineItems: { productId: bigint; variantId: bigint; unitCost: number | null; productTitle: string | null; sku: string | null }[],
+  poCurrency?: string | null,
+  shopName?: string,
 ): Promise<string | null> {
   const costedLines = lineItems.filter((li) => li.unitCost != null);
   if (costedLines.length === 0) return null;
 
   try {
+    const shopCurrency = await getShopBaseCurrency(admin, shopName);
+    const fromCurrency = (poCurrency || shopCurrency).toUpperCase();
+
     const variantIds = costedLines.map((li) => li.variantId);
     const productIds = [...new Set(costedLines.map((li) => li.productId))];
     const [inventoryItemIds, pricingRules] = await Promise.all([
@@ -454,7 +460,16 @@ async function syncLineCostsToShopify(
         failures.push(label);
         continue;
       }
-      const { userErrors } = await updateInventoryItemCost(admin, inventoryItemId, li.unitCost!);
+
+      // Convert from PO Currency to Store Base Currency with safe margin ceiling
+      const { convertedAmount: convertedCost } = await convertCurrency(
+        li.unitCost!,
+        fromCurrency,
+        shopCurrency,
+        "ceil",
+      );
+
+      const { userErrors } = await updateInventoryItemCost(admin, inventoryItemId, convertedCost);
       if (userErrors.length > 0) {
         failures.push(`${label} (${userErrors.join(", ")})`);
         continue;
@@ -462,8 +477,10 @@ async function syncLineCostsToShopify(
 
       const rule = pricingRules.get(li.productId.toString());
       if (rule?.enabled) {
-        const newPrice = applyPricingRule(rule, li.unitCost!);
-        const { userErrors: priceErrors } = await updateVariantPrice(admin, li.productId.toString(), li.variantId.toString(), newPrice);
+        // Apply pricing rule to the converted base cost in Store Currency
+        const calculatedPrice = applyPricingRule(rule, convertedCost);
+        const finalPrice = Math.ceil(calculatedPrice * 100) / 100;
+        const { userErrors: priceErrors } = await updateVariantPrice(admin, li.productId.toString(), li.variantId.toString(), finalPrice);
         if (priceErrors.length > 0) failures.push(`${label} price (${priceErrors.join(", ")})`);
       }
     }
@@ -625,7 +642,7 @@ export async function createPurchaseOrder(
       // or failing the whole creation. Only attempted for lines the merchant
       // actually gave a cost for, and only when there's a live Shopify
       // session to push it through.
-      const costSyncWarning = admin ? await syncLineCostsToShopify(admin, purchaseOrder.lineItems) : null;
+      const costSyncWarning = admin ? await syncLineCostsToShopify(admin, purchaseOrder.lineItems, purchaseOrder.currency, shop) : null;
 
       const supplierDisplayName = supplier?.name ?? platformName ?? "Platform Order";
 

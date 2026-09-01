@@ -142,6 +142,20 @@ export function CreatePurchaseOrderModal({
     (preselect?.defaultSupplierId ? suppliers.find((s) => s.id === preselect.defaultSupplierId)?.currency : null) ||
     "USD";
   const [currency, setCurrency] = useState<string>(initialCurrency);
+  const [exchangeData, setExchangeData] = useState<{ shopCurrency: string; rates: Record<string, number> } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/currency-rates")
+      .then((r) => r.json())
+      .then((data) => {
+        if (active && data.success) {
+          setExchangeData({ shopCurrency: data.shopCurrency || "USD", rates: data.rates || {} });
+        }
+      })
+      .catch((err) => console.warn("Failed to fetch exchange rates:", err));
+    return () => { active = false; };
+  }, []);
 
   // Suppliers created inline this session, merged on top of the `suppliers`
   // prop rather than a useState(suppliers) snapshot — a prop that arrives
@@ -404,6 +418,14 @@ export function CreatePurchaseOrderModal({
   const subtotal = lineEntries.reduce((sum, [, l]) => sum + (parseInt(l.quantityOrdered) || 0) * (parseFloat(l.unitCost) || 0), 0);
   const parsedDiscount = parseFloat(discountAmount) || 0;
   const netTotal = Math.max(0, subtotal - parsedDiscount);
+
+  const shopCurrency = exchangeData?.shopCurrency || "USD";
+  const isForeignCurrency = currency.toUpperCase() !== shopCurrency.toUpperCase();
+  const fromRate = exchangeData?.rates?.[currency.toUpperCase()] || 1;
+  const toRate = exchangeData?.rates?.[shopCurrency.toUpperCase()] || 1;
+  const fxRate = fromRate > 0 ? toRate / fromRate : 1;
+  const convertedSubtotal = Math.ceil(subtotal * fxRate * 100) / 100;
+  const convertedNetTotal = Math.ceil(netTotal * fxRate * 100) / 100;
 
   async function handleCreate() {
     const chosenLocation = locations.find((l) => l.id === locationId) ?? null;
@@ -936,13 +958,20 @@ export function CreatePurchaseOrderModal({
                         <div style={{ fontSize: 11, color: "#9ca3af", textDecoration: "line-through" }}>{formatMoney(parseFloat(l.compareAtPrice), currency)}</div>
                       )}
                     </div>
-                    <input
-                      type="number" min={0} step={0.01}
-                      value={l.unitCost}
-                      onChange={(e) => updateLine(variantId, { unitCost: e.target.value })}
-                      aria-label={`Unit cost for ${l.productTitle ?? "product"}`}
-                      style={{ width: 90, boxSizing: "border-box", border: "1px solid #d1d5db", borderRadius: 6, padding: "3px 8px", fontSize: 13, textAlign: "right" }}
-                    />
+                    <div style={{ width: 90, textAlign: "right", flexShrink: 0 }}>
+                      <input
+                        type="number" min={0} step={0.01}
+                        value={l.unitCost}
+                        onChange={(e) => updateLine(variantId, { unitCost: e.target.value })}
+                        aria-label={`Unit cost for ${l.productTitle ?? "product"}`}
+                        style={{ width: "100%", boxSizing: "border-box", border: "1px solid #d1d5db", borderRadius: 6, padding: "3px 8px", fontSize: 13, textAlign: "right" }}
+                      />
+                      {isForeignCurrency && l.unitCost && !isNaN(parseFloat(l.unitCost)) && parseFloat(l.unitCost) > 0 && (
+                        <div style={{ fontSize: 10, color: "#059669", fontWeight: 600, marginTop: 2, whiteSpace: "nowrap" }} title={`Converted for Shopify: ${formatMoney(Math.ceil(parseFloat(l.unitCost) * fxRate * 100) / 100, shopCurrency)}`}>
+                          ≈ {formatMoney(Math.ceil(parseFloat(l.unitCost) * fxRate * 100) / 100, shopCurrency)}
+                        </div>
+                      )}
+                    </div>
                     <input
                       type="number" min={0}
                       value={l.quantityOrdered}
@@ -1008,6 +1037,18 @@ export function CreatePurchaseOrderModal({
               <span>Total Estimated Cost ({currency}):</span>
               <span style={{ color: "#1e40af", fontSize: 15 }}>{formatMoney(netTotal, currency)}</span>
             </div>
+
+            {isForeignCurrency && (
+              <div style={{ marginTop: 10, padding: "8px 12px", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: 6 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, color: "#065f46" }}>
+                  <span style={{ fontWeight: 600 }}>Converted for Shopify ({shopCurrency}):</span>
+                  <span style={{ fontWeight: 700, fontSize: 13 }}>≈ {formatMoney(convertedNetTotal, shopCurrency)}</span>
+                </div>
+                <div style={{ fontSize: 11, color: "#047857", marginTop: 3 }}>
+                  1 {currency} ≈ {fxRate.toFixed(4)} {shopCurrency} · Cost per item in Shopify will sync as {formatMoney(convertedNetTotal, shopCurrency)}
+                </div>
+              </div>
+            )}
           </div>
 
           <div style={{ marginTop: 16 }}>
