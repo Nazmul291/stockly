@@ -1,6 +1,6 @@
-# Shopify App Template - React Router
+# Stockly — Inventory Alerts & Supply Chain Management for Shopify
 
-This is a template for building a [Shopify app](https://shopify.dev/docs/apps/getting-started) using [React Router](https://reactrouter.com/). It was forked from the [Shopify Remix app template](https://github.com/Shopify/shopify-app-template-remix) and converted to React Router.
+Stockly is a high-performance inventory monitoring, automated stockout prevention, and supplier transfer/purchase order management app for Shopify built on React Router.
 
 Rather than cloning this repo, follow the [Quick Start steps](https://github.com/Shopify/shopify-app-template-react-router#quick-start).
 
