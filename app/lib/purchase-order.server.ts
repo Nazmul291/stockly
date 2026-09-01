@@ -230,6 +230,134 @@ export async function previewPurchaseOrders(shop: string, supplierIds?: string[]
   });
 }
 
+export type SupervisedReorderGroup = {
+  supplierId: string | null;
+  supplierName: string;
+  isUnassigned: boolean;
+  isPlatform: boolean;
+  platformName: string | null;
+  platformUrl: string | null;
+  leadTimeDays: number;
+  currency: string | null;
+  lines: PreviewLine[];
+};
+
+export async function getSupervisedReorderGroups(shop: string): Promise<SupervisedReorderGroup[]> {
+  const [suppliers, rows, settings] = await Promise.all([
+    prisma.supplier.findMany({ where: { shop }, orderBy: { name: "asc" } }),
+    prisma.inventoryTracking.findMany({
+      where: {
+        shop,
+        monitoringEnabled: true,
+        currentQuantity: { lt: 0 }, // Negative stock / backorders
+      },
+      orderBy: { currentQuantity: "asc" }, // Most negative first
+    }),
+    prisma.storeSettings.findUnique({ where: { shop } }),
+  ]);
+
+  const defaultLeadTime = settings?.supplierLeadTimeDays ?? 7;
+  const suppliersById = new Map(suppliers.map((s) => [s.id, s]));
+
+  const byGroup = new Map<string, { meta: SupervisedReorderGroup; lines: PreviewLine[] }>();
+  const unassignedKey = "__unassigned__";
+
+  for (const row of rows) {
+    const deficit = Math.abs(row.currentQuantity);
+    const supplier = row.supplierId ? suppliersById.get(row.supplierId) : null;
+    const isPlatform = row.lastOrderType === "platform" || (!row.supplierId && !!row.supplierUrl);
+
+    let groupKey: string;
+
+    if (supplier) {
+      groupKey = supplier.id;
+      if (!byGroup.has(groupKey)) {
+        byGroup.set(groupKey, {
+          meta: {
+            supplierId: supplier.id,
+            supplierName: supplier.name,
+            isUnassigned: false,
+            isPlatform: false,
+            platformName: null,
+            platformUrl: null,
+            leadTimeDays: supplier.leadTimeDays ?? defaultLeadTime,
+            currency: row.lastCurrency ?? supplier.currency ?? null,
+            lines: [],
+          },
+          lines: [],
+        });
+      }
+    } else if (isPlatform) {
+      const platformName = row.lastPlatformName || (row.supplierUrl ? cleanPlatformUrl(row.supplierUrl).detectedPlatform : null) || "Platform";
+      groupKey = `platform:${platformName}`;
+      if (!byGroup.has(groupKey)) {
+        byGroup.set(groupKey, {
+          meta: {
+            supplierId: groupKey,
+            supplierName: `${platformName} (Platform)`,
+            isUnassigned: false,
+            isPlatform: true,
+            platformName,
+            platformUrl: row.supplierUrl ?? null,
+            leadTimeDays: defaultLeadTime,
+            currency: row.lastCurrency ?? null,
+            lines: [],
+          },
+          lines: [],
+        });
+      }
+    } else {
+      groupKey = unassignedKey;
+      if (!byGroup.has(groupKey)) {
+        byGroup.set(groupKey, {
+          meta: {
+            supplierId: null,
+            supplierName: "⚠️ Unassigned Supplier (Needs PO)",
+            isUnassigned: true,
+            isPlatform: false,
+            platformName: null,
+            platformUrl: null,
+            leadTimeDays: defaultLeadTime,
+            currency: null,
+            lines: [],
+          },
+          lines: [],
+        });
+      }
+    }
+
+    const line: PreviewLine = {
+      productId: row.productId.toString(),
+      variantId: row.variantId.toString(),
+      productTitle: row.productTitle,
+      variantTitle: row.variantTitle,
+      sku: row.sku,
+      imageUrl: row.imageUrl,
+      imageAlt: row.imageAlt,
+      currentQuantity: row.currentQuantity,
+      stockOutDays: 0,
+      avgDailySales: row.avgDailySales,
+      manualDailySales: row.manualDailySales,
+      unitCost: row.unitCost,
+      price: null,
+      compareAtPrice: null,
+      suggestedQuantity: deficit, // Exact deficit quantity to fulfill negative stock
+      matchedRuleName: "Oversold Backorder",
+      supplierUrl: row.supplierUrl ?? null,
+      lastOrderType: row.lastOrderType ?? (isPlatform ? "platform" : "direct"),
+      lastPlatformName: row.lastPlatformName ?? null,
+      lastCurrency: row.lastCurrency ?? null,
+    };
+
+    byGroup.get(groupKey)!.lines.push(line);
+  }
+
+  return Array.from(byGroup.values()).map((g) => ({
+    ...g.meta,
+    lines: g.lines,
+  }));
+}
+
 async function nextPoNumber(tx: Prisma.TransactionClient, shop: string): Promise<number> {
   const max = await tx.purchaseOrder.aggregate({ where: { shop }, _max: { poNumber: true } });
   return (max._max.poNumber ?? 0) + 1;
