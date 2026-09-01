@@ -19,9 +19,6 @@ async function test() {
             name
             createdAt
             displayFulfillmentStatus
-            customer {
-              displayName
-            }
             lineItems(first: 10) {
               edges {
                 node {

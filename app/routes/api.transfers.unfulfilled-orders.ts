@@ -10,9 +10,6 @@ const UNFULFILLED_ORDERS_QUERY = `
           name
           createdAt
           displayFulfillmentStatus
-          customer {
-            displayName
-          }
           lineItems(first: 10) {
             edges {
               node {
@@ -141,7 +138,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
         id: node.id,
         name: node.name,
         createdAt: node.createdAt,
-        customerName: node.customer?.displayName ?? null,
+        customerName: null,
         displayFulfillmentStatus: node.displayFulfillmentStatus,
         lineItems,
       };
