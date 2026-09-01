@@ -301,7 +301,23 @@ export async function getProductDetail(shop: string, productId: string, plan: st
 
   let product: ProductRow;
   if (rows.length > 0) {
-    product = buildTrackedProductRow(productId, rows, undefined, suppliersById);
+    if (!rows[0].imageUrl) {
+      const live = await fetchLiveProduct(admin, productId);
+      if (live?.imageUrl) {
+        prisma.inventoryTracking.updateMany({
+          where: { shop, productId: productIdBigInt },
+          data: { imageUrl: live.imageUrl, imageAlt: live.imageAlt, productTitle: live.title },
+        }).catch(() => {});
+      }
+      product = buildTrackedProductRow(
+        productId,
+        rows,
+        live ? { imageUrl: live.imageUrl, imageAlt: live.imageAlt, shopifyStatus: live.status } : undefined,
+        suppliersById,
+      );
+    } else {
+      product = buildTrackedProductRow(productId, rows, undefined, suppliersById);
+    }
   } else {
     const live = await fetchLiveProduct(admin, productId);
     if (!live) return null;

@@ -55,7 +55,13 @@ type ProductInventoryVariantEdge = {
   };
 };
 type ProductInventoryResponse = {
-  data?: { product?: { variants: { edges: ProductInventoryVariantEdge[] } } | null };
+  data?: {
+    product?: {
+      title?: string;
+      featuredMedia?: { preview?: { image?: { url: string; altText: string | null } | null } | null } | null;
+      variants: { edges: ProductInventoryVariantEdge[] };
+    } | null;
+  };
   errors?: { message: string }[];
 };
 type MetafieldsSetResponse = { data?: { metafieldsSet?: { userErrors: { field: string[] | null; message: string }[] } } };
@@ -117,11 +123,19 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       // the old products-list modal action documented: a stale/incomplete
       // client snapshot must never silently drop a DB write.
       let variantsFresh: Array<{ variantId: string; variantTitle: string | null; sku: string | null; qty: number; inventoryItemId: string | null; alreadyTracked: boolean }> = [];
+      let fetchedProductTitle = productTitle;
+      let featuredImageUrl: string | null = null;
+      let featuredImageAlt: string | null = null;
       try {
         const res = await admin.graphql(PRODUCT_INVENTORY_QUERY, { variables: { id: `gid://shopify/Product/${productId}` } });
         const json: ProductInventoryResponse = await res.json();
         if (json.errors?.length) throw new Error(json.errors.map((e) => e.message).join("; "));
-        const edges = json.data?.product?.variants?.edges ?? [];
+        const pNode = json.data?.product;
+        if (pNode?.title) fetchedProductTitle = pNode.title;
+        featuredImageUrl = pNode?.featuredMedia?.preview?.image?.url ?? null;
+        featuredImageAlt = pNode?.featuredMedia?.preview?.image?.altText ?? null;
+
+        const edges = pNode?.variants?.edges ?? [];
         variantsFresh = edges.map((e) => {
           const v = e.node;
           const qty = (v.inventoryItem?.inventoryLevels?.edges ?? []).reduce((sum: number, le) => {
@@ -195,8 +209,11 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
           await prisma.inventoryTracking.update({
             where: { id: existingRow.id },
             data: {
+              productTitle: fetchedProductTitle || existingRow.productTitle,
               variantTitle: v.variantTitle,
               sku: v.sku,
+              imageUrl: existingRow.imageUrl || featuredImageUrl,
+              imageAlt: existingRow.imageAlt || featuredImageAlt,
               monitoringEnabled: effectiveMonitoringEnabled,
               manualDailySales,
               expectedRestockDate,
@@ -205,8 +222,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
             },
           });
         } else {
-          // First time this variant is tracked — no webhook history exists
-          // yet, so seed its baseline quantity/status now.
+          // First time this variant is tracked — seed baseline quantity/status and preserve image.
           const invStatus: "in_stock" | "low_stock" | "out_of_stock" =
             v.qty <= 0 ? "out_of_stock" : v.qty <= effectiveThreshold ? "low_stock" : "in_stock";
           await prisma.inventoryTracking.create({
@@ -214,9 +230,11 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
               shop,
               productId: BigInt(productId),
               variantId: BigInt(v.variantId),
-              productTitle,
+              productTitle: fetchedProductTitle || "Product",
               variantTitle: v.variantTitle,
               sku: v.sku,
+              imageUrl: featuredImageUrl,
+              imageAlt: featuredImageAlt,
               currentQuantity: v.qty,
               previousQuantity: v.qty,
               inventoryStatus: invStatus,
