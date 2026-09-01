@@ -37,6 +37,18 @@ export type CreateTransferInput = {
   autoShip?: boolean;
 };
 
+export function serializeTransfer<T extends { lineItems?: any[] }>(transfer: T): any {
+  if (!transfer) return transfer;
+  return {
+    ...transfer,
+    lineItems: transfer.lineItems?.map((li) => ({
+      ...li,
+      productId: li.productId ? li.productId.toString() : null,
+      variantId: li.variantId ? li.variantId.toString() : null,
+    })),
+  };
+}
+
 export function buildTrackingUrl(carrier: string | null | undefined, trackingNumber: string | null | undefined): string | null {
   const num = (trackingNumber ?? "").trim();
   if (!num) return null;

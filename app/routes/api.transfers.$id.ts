@@ -5,6 +5,7 @@ import {
   receiveInventoryTransferItems,
   cancelInventoryTransfer,
   buildTrackingUrl,
+  serializeTransfer,
 } from "../lib/inventory-transfer.server";
 import prisma from "../db.server";
 
@@ -44,7 +45,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
         { carrier, trackingNumber, trackingUrl, expectedArrivalAt },
         admin,
       );
-      return Response.json({ success: true, transfer });
+      return Response.json({ success: true, transfer: serializeTransfer(transfer) });
     }
 
     if (actionType === "receive") {
@@ -61,12 +62,12 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
         receipts,
         admin,
       );
-      return Response.json({ success: true, transfer });
+      return Response.json({ success: true, transfer: serializeTransfer(transfer) });
     }
 
     if (actionType === "cancel") {
       const transfer = await cancelInventoryTransfer(shop, transferId, admin);
-      return Response.json({ success: true, transfer });
+      return Response.json({ success: true, transfer: serializeTransfer(transfer) });
     }
 
     if (actionType === "update_tracking") {
@@ -85,7 +86,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
         },
         include: { lineItems: true },
       });
-      return Response.json({ success: true, transfer: updated });
+      return Response.json({ success: true, transfer: serializeTransfer(updated) });
     }
 
     return Response.json({ success: false, error: "Invalid action type" }, { status: 400 });

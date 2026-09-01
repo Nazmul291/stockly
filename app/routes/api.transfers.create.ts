@@ -1,6 +1,6 @@
 import type { ActionFunctionArgs } from "react-router";
 import { authenticate } from "../shopify.server";
-import { createInventoryTransfer, type CreateTransferLine } from "../lib/inventory-transfer.server";
+import { createInventoryTransfer, serializeTransfer, type CreateTransferLine } from "../lib/inventory-transfer.server";
 
 export const action = async ({ request }: ActionFunctionArgs) => {
   const { session, admin } = await authenticate.admin(request);
@@ -78,7 +78,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       admin,
     );
 
-    return Response.json({ success: true, transfer });
+    return Response.json({ success: true, transfer: serializeTransfer(transfer) });
   } catch (error) {
     console.error("Failed to create inventory transfer:", error);
     return Response.json(
