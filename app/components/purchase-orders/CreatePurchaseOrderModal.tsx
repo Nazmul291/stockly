@@ -12,6 +12,7 @@ import { cleanPlatformUrl, PLATFORM_OPTIONS, PLATFORM_THEME, type PlatformOption
 const NEW_SUPPLIER = "__new__";
 
 export type LineState = {
+  productId?: string;
   productTitle: string | null;
   variantTitle: string | null;
   sku: string | null;
@@ -22,6 +23,7 @@ export type LineState = {
   compareAtPrice: string | null;
   quantityOrdered: string;
   unitCost: string;
+  supplierUrl?: string | null;
 };
 export type CandidateRow = {
   productId: string;
@@ -48,6 +50,7 @@ function formatMoney(n: number): string {
 
 function rowToLine(row: CandidateRow): LineState {
   return {
+    productId: row.productId,
     productTitle: row.productTitle,
     variantTitle: row.variantTitle,
     sku: row.sku,
@@ -62,6 +65,7 @@ function rowToLine(row: CandidateRow): LineState {
     // only meant to review.
     quantityOrdered: row.suggestedQuantity > 0 ? String(row.suggestedQuantity) : "",
     unitCost: row.unitCost != null ? String(row.unitCost) : "",
+    supplierUrl: row.supplierUrl ?? null,
   };
 }
 
@@ -172,10 +176,30 @@ export function CreatePurchaseOrderModal({
   const [supplierNote, setSupplierNote] = useState("");
   const [terms, setTerms] = useState("");
   const [tagsInput, setTagsInput] = useState("");
+  const [discountAmount, setDiscountAmount] = useState<string>("");
   const [pickerOpen, setPickerOpen] = useState(false);
+
+  const [detectingUrl, setDetectingUrl] = useState(false);
+  const [aiCreditsLeft, setAiCreditsLeft] = useState<number | null>(null);
+  const [aiDetectMsg, setAiDetectMsg] = useState<{ type: "success" | "error" | "info"; text: string } | null>(null);
 
   const [createdPo, setCreatedPo] = useState<CreatedPurchaseOrder | null>(null);
   const [createWarnings, setCreateWarnings] = useState<string[]>([]);
+
+  const activeProductId = preselect?.productId || Object.values(lines)[0]?.productId;
+
+  function handleSetOrderType(type: "direct" | "platform") {
+    setOrderType(type);
+    if (type === "platform") {
+      setLines((prev) => {
+        const entries = Object.entries(prev);
+        if (entries.length <= 1) return prev;
+        const firstProductId = entries[0][1].productId;
+        if (!firstProductId) return prev;
+        return Object.fromEntries(entries.filter(([, l]) => l.productId === firstProductId));
+      });
+    }
+  }
 
   function handlePlatformUrlChange(rawInput: string) {
     if (!rawInput.trim()) {
@@ -188,6 +212,61 @@ export function CreatePurchaseOrderModal({
     setUrlWasCleaned(cleanUrl !== rawInput.trim());
     if (detectedPlatform) {
       setPlatformName(detectedPlatform);
+    }
+  }
+
+  async function handleAiDetectPlatformUrl() {
+    if (!activeProductId) {
+      setAiDetectMsg({ type: "info", text: "Please select a product first to detect its platform URL." });
+      return;
+    }
+
+    setDetectingUrl(true);
+    setAiDetectMsg(null);
+    try {
+      const res = await fetch("/api/ai/extract-supplier", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productId: activeProductId }),
+      });
+      const data = await res.json();
+      if (typeof data.remainingCredits === "number") {
+        setAiCreditsLeft(data.remainingCredits);
+      }
+      if (!res.ok || data.error) {
+        if (data.error === "AI_CREDITS_EXHAUSTED") {
+          setAiDetectMsg({ type: "error", text: data.explanation || "AI credits exhausted. Upgrade plan or buy more credits." });
+        } else {
+          setAiDetectMsg({ type: "error", text: data.explanation || data.error || "Failed to detect platform URL with AI." });
+        }
+        return;
+      }
+
+      const extractedUrl = data.supplier?.platformUrl || data.supplier?.website || "";
+      if (extractedUrl) {
+        handlePlatformUrlChange(extractedUrl);
+        if (data.supplier?.platformName) {
+          setPlatformName(data.supplier.platformName);
+        }
+        setAiDetectMsg({
+          type: "success",
+          text: `✨ Detected ${data.supplier?.platformName || "Platform"} URL from product metadata!`,
+        });
+      } else if (data.supplier?.name) {
+        setAiDetectMsg({
+          type: "info",
+          text: `AI identified supplier "${data.supplier.name}", but no direct platform link was found in metafields.`,
+        });
+      } else {
+        setAiDetectMsg({
+          type: "info",
+          text: "No supplier or platform URL found in this product's metafields.",
+        });
+      }
+    } catch (err) {
+      setAiDetectMsg({ type: "error", text: err instanceof Error ? err.message : "Network error during AI detection." });
+    } finally {
+      setDetectingUrl(false);
     }
   }
 
@@ -254,6 +333,26 @@ export function CreatePurchaseOrderModal({
 
   function toggleLine(row: CandidateRow) {
     setLines((prev) => {
+      if (orderType === "platform") {
+        if (prev[row.variantId]) {
+          const next = { ...prev };
+          delete next[row.variantId];
+          return next;
+        }
+        // If selecting a variant from a different product, switch order strictly to this new product
+        const hasOtherProduct = Object.values(prev).some((l) => l.productId && l.productId !== row.productId);
+        if (hasOtherProduct) {
+          if (row.supplierUrl && !platformUrl) {
+            handlePlatformUrlChange(row.supplierUrl);
+          }
+          return { [row.variantId]: rowToLine(row) };
+        }
+        if (row.supplierUrl && !platformUrl) {
+          handlePlatformUrlChange(row.supplierUrl);
+        }
+        return { ...prev, [row.variantId]: rowToLine(row) };
+      }
+
       if (prev[row.variantId]) {
         const next = { ...prev };
         delete next[row.variantId];
@@ -282,6 +381,10 @@ export function CreatePurchaseOrderModal({
     ? !!supplierId && !!locationId && hasValidLine && !creatingPurchaseOrder
     : (!!platformUrl.trim() || !!platformName.trim()) && !!locationId && hasValidLine && !creatingPurchaseOrder;
 
+  const subtotal = lineEntries.reduce((sum, [, l]) => sum + (parseInt(l.quantityOrdered) || 0) * (parseFloat(l.unitCost) || 0), 0);
+  const parsedDiscount = parseFloat(discountAmount) || 0;
+  const netTotal = Math.max(0, subtotal - parsedDiscount);
+
   async function handleCreate() {
     const chosenLocation = locations.find((l) => l.id === locationId) ?? null;
     const submitLines = lineEntries
@@ -303,6 +406,7 @@ export function CreatePurchaseOrderModal({
       supplierNote,
       terms,
       tags,
+      ...(parsedDiscount > 0 ? { discountAmount: String(parsedDiscount) } : {}),
       ...(preselect?.productId ? { productId: preselect.productId } : {}),
       // Only sent when the merchant actually chose another destination;
       // otherwise the server defaults Ship To to the PO's own location.
@@ -381,7 +485,7 @@ export function CreatePurchaseOrderModal({
           <div style={{ display: "flex", background: "#f3f4f6", borderRadius: 8, padding: 3, marginBottom: 14 }}>
             <button
               type="button"
-              onClick={() => setOrderType("direct")}
+              onClick={() => handleSetOrderType("direct")}
               style={{
                 flex: 1,
                 padding: "6px 12px",
@@ -400,7 +504,7 @@ export function CreatePurchaseOrderModal({
             </button>
             <button
               type="button"
-              onClick={() => setOrderType("platform")}
+              onClick={() => handleSetOrderType("platform")}
               style={{
                 flex: 1,
                 padding: "6px 12px",
@@ -464,112 +568,133 @@ export function CreatePurchaseOrderModal({
                   {supplierError && (
                     <p style={{ margin: "0 0 8px", fontSize: 12, color: "#991b1b" }}>{supplierError}</p>
                   )}
-                  <div style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
+                  <p style={{ margin: "0 0 10px", fontSize: 12, fontWeight: 600, color: "#374151" }}>New Supplier Details</p>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                     <input
-                      type="text" placeholder="Company *" value={newSupplierName} onChange={(e) => setNewSupplierName(e.target.value)}
-                      style={{ flex: "1 1 160px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
+                      type="text" placeholder="Company Name *" value={newSupplierName} onChange={(e) => setNewSupplierName(e.target.value)}
+                      style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box" }}
+                    />
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                      <input
+                        type="text" placeholder="Contact Name" value={newSupplierContactName} onChange={(e) => setNewSupplierContactName(e.target.value)}
+                        style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box" }}
+                      />
+                      <input
+                        type="email" placeholder="Email *" value={newSupplierEmail} onChange={(e) => setNewSupplierEmail(e.target.value)}
+                        style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box" }}
+                      />
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                      <input
+                        type="tel" placeholder="Phone *" value={newSupplierPhone} onChange={(e) => setNewSupplierPhone(e.target.value)}
+                        style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box" }}
+                      />
+                      <input
+                        type="url" placeholder="Website" value={newSupplierWebsite} onChange={(e) => setNewSupplierWebsite(e.target.value)}
+                        style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box" }}
+                      />
+                    </div>
+                    <input
+                      type="text" placeholder="Address line 1" value={newSupplierAddress1} onChange={(e) => setNewSupplierAddress1(e.target.value)}
+                      style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box" }}
                     />
                     <input
-                      type="text" placeholder="Contact name" value={newSupplierContactName} onChange={(e) => setNewSupplierContactName(e.target.value)}
-                      style={{ flex: "1 1 160px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
+                      type="text" placeholder="Address line 2 (apartment, suite, etc.)" value={newSupplierAddress2} onChange={(e) => setNewSupplierAddress2(e.target.value)}
+                      style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box" }}
                     />
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
+                      <input
+                        type="text" placeholder="City" value={newSupplierCity} onChange={(e) => setNewSupplierCity(e.target.value)}
+                        style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box" }}
+                      />
+                      <input
+                        type="text" placeholder="State / Province" value={newSupplierProvince} onChange={(e) => setNewSupplierProvince(e.target.value)}
+                        style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box" }}
+                      />
+                      <input
+                        type="text" placeholder="ZIP / Postal code" value={newSupplierZip} onChange={(e) => setNewSupplierZip(e.target.value)}
+                        style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box" }}
+                      />
+                    </div>
+                    <input
+                      type="text" placeholder="Country" value={newSupplierCountry} onChange={(e) => setNewSupplierCountry(e.target.value)}
+                      style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box" }}
+                    />
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
+                      <select
+                        value={newSupplierPaymentTerms} onChange={(e) => setNewSupplierPaymentTerms(e.target.value)}
+                        style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box" }}
+                      >
+                        <option value="">Payment terms…</option>
+                        {PAYMENT_TERMS_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>{opt.label}</option>
+                        ))}
+                      </select>
+                      <select
+                        value={newSupplierCurrency} onChange={(e) => setNewSupplierCurrency(e.target.value)}
+                        style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box" }}
+                      >
+                        <option value="">Currency…</option>
+                        {CURRENCY_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>{opt.label}</option>
+                        ))}
+                      </select>
+                      <input
+                        type="number" min={0} placeholder="Lead time (days)" value={newSupplierLeadTime} onChange={(e) => setNewSupplierLeadTime(e.target.value)}
+                        style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box" }}
+                      />
+                    </div>
+                    <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
+                      <button
+                        type="button" onClick={() => { setShowNewSupplierForm(false); resetNewSupplierForm(); }}
+                        style={{ padding: "6px 12px", borderRadius: 6, border: "1px solid #d1d5db", background: "#fff", color: "#374151", cursor: "pointer", fontSize: 12 }}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button" onClick={createNewSupplier}
+                        disabled={!newSupplierName.trim() || !newSupplierEmail.trim() || !newSupplierPhone.trim() || creatingSupplier}
+                        style={{ padding: "6px 14px", borderRadius: 6, border: "none", background: "#111827", color: "#fff", cursor: "pointer", fontSize: 12, fontWeight: 600 }}
+                      >
+                        {creatingSupplier ? "Saving…" : "Save Supplier"}
+                      </button>
+                    </div>
                   </div>
-                  <div style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
-                    <input
-                      type="email" required placeholder="Email *" value={newSupplierEmail} onChange={(e) => setNewSupplierEmail(e.target.value)}
-                      style={{ flex: "1 1 160px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
-                    />
-                    <input
-                      type="tel" required placeholder="Phone *" value={newSupplierPhone} onChange={(e) => setNewSupplierPhone(e.target.value)}
-                      style={{ flex: "1 1 160px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
-                    />
-                    <input
-                      type="url" placeholder="Website" value={newSupplierWebsite} onChange={(e) => setNewSupplierWebsite(e.target.value)}
-                      style={{ flex: "1 1 160px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
-                    />
-                  </div>
-                  <div style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
-                    <input
-                      type="text" placeholder="Address" value={newSupplierAddress1} onChange={(e) => setNewSupplierAddress1(e.target.value)}
-                      style={{ flex: "1 1 220px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
-                    />
-                    <input
-                      type="text" placeholder="Apartment, suite, etc" value={newSupplierAddress2} onChange={(e) => setNewSupplierAddress2(e.target.value)}
-                      style={{ flex: "1 1 180px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
-                    />
-                  </div>
-                  <div style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
-                    <input
-                      type="text" placeholder="City" value={newSupplierCity} onChange={(e) => setNewSupplierCity(e.target.value)}
-                      style={{ flex: "1 1 130px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
-                    />
-                    <input
-                      type="text" placeholder="State/Province" value={newSupplierProvince} onChange={(e) => setNewSupplierProvince(e.target.value)}
-                      style={{ flex: "1 1 130px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
-                    />
-                    <input
-                      type="text" placeholder="ZIP code" value={newSupplierZip} onChange={(e) => setNewSupplierZip(e.target.value)}
-                      style={{ flex: "1 1 110px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
-                    />
-                    <input
-                      type="text" placeholder="Country/region" value={newSupplierCountry} onChange={(e) => setNewSupplierCountry(e.target.value)}
-                      style={{ flex: "1 1 150px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
-                    />
-                  </div>
-                  <div style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
-                    <select
-                      value={newSupplierPaymentTerms} onChange={(e) => setNewSupplierPaymentTerms(e.target.value)}
-                      style={{ flex: "1 1 180px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
-                    >
-                      {PAYMENT_TERMS_OPTIONS.map((o) => (
-                        <option key={o.value} value={o.value}>{o.value ? o.label : "Payment terms"}</option>
-                      ))}
-                    </select>
-                    <select
-                      value={newSupplierCurrency} onChange={(e) => setNewSupplierCurrency(e.target.value)}
-                      style={{ flex: "1 1 140px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
-                    >
-                      <option value="">Currency</option>
-                      {CURRENCY_OPTIONS.map((o) => (
-                        <option key={o.value} value={o.value}>{o.label}</option>
-                      ))}
-                    </select>
-                    <input
-                      type="number" min={1} placeholder="Lead time (days)" value={newSupplierLeadTime} onChange={(e) => setNewSupplierLeadTime(e.target.value)}
-                      style={{ flex: "1 1 120px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
-                    />
-                  </div>
-                  <button
-                    type="button" onClick={createNewSupplier} disabled={!newSupplierName.trim() || !newSupplierEmail.trim() || !newSupplierPhone.trim() || creatingSupplier}
-                    style={{ padding: "6px 14px", borderRadius: 6, border: "none", background: "#111827", color: "#fff", fontSize: 13, fontWeight: 600, cursor: !newSupplierName.trim() || !newSupplierEmail.trim() || !newSupplierPhone.trim() ? "not-allowed" : "pointer" }}
-                  >
-                    {creatingSupplier ? "Creating…" : "Create Supplier"}
-                  </button>
                 </div>
               )}
             </>
           ) : (
             <>
-              {/* Platform Selector + Location */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 10 }}>
+              {/* Platform Details + Location */}
+              <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr", gap: 12, marginBottom: 10 }}>
                 <div>
-                  <label style={{ display: "block", fontSize: 12, fontWeight: 500, color: "#6b7280", marginBottom: 4 }}>
-                    Online Platform / Marketplace
-                  </label>
-                  <select
-                    value={platformName}
-                    onChange={(e) => setPlatformName(e.target.value)}
-                    style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "7px 10px", fontSize: 13, boxSizing: "border-box" }}
-                  >
-                    {PLATFORM_OPTIONS.map((p) => (
-                      <option key={p} value={p}>{p}</option>
-                    ))}
-                  </select>
+                  <label style={{ display: "block", fontSize: 12, fontWeight: 500, color: "#6b7280", marginBottom: 4 }}>Platform Name</label>
+                  <div style={{ display: "flex", gap: 6 }}>
+                    <select
+                      value={PLATFORM_OPTIONS.includes(platformName as PlatformOption) ? platformName : "Other"}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val !== "Other") setPlatformName(val);
+                      }}
+                      style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "7px 10px", fontSize: 13, boxSizing: "border-box" }}
+                    >
+                      {PLATFORM_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>{opt}</option>
+                      ))}
+                    </select>
+                    {!PLATFORM_OPTIONS.includes(platformName as PlatformOption) && (
+                      <input
+                        type="text"
+                        placeholder="Platform name"
+                        value={platformName}
+                        onChange={(e) => setPlatformName(e.target.value)}
+                        style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "7px 10px", fontSize: 13, boxSizing: "border-box" }}
+                      />
+                    )}
+                  </div>
                 </div>
                 <div>
-                  <label style={{ display: "block", fontSize: 12, fontWeight: 500, color: "#6b7280", marginBottom: 4 }}>
-                    Destination Location
-                  </label>
+                  <label style={{ display: "block", fontSize: 12, fontWeight: 500, color: "#6b7280", marginBottom: 4 }}>Location</label>
                   <select
                     value={locationId}
                     onChange={(e) => setLocationIdOverride(e.target.value)}
@@ -586,14 +711,65 @@ export function CreatePurchaseOrderModal({
 
               {/* Platform Product / Order URL */}
               <div style={{ marginBottom: 10 }}>
-                <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 500, color: "#6b7280", marginBottom: 4 }}>
-                  <span>Product / Platform URL</span>
-                  {urlWasCleaned && (
-                    <span style={{ fontSize: 11, color: "#059669", fontWeight: 600 }}>
-                      ✓ Clean canonical URL (tracking params removed)
-                    </span>
-                  )}
-                </label>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+                  <label style={{ fontSize: 12, fontWeight: 500, color: "#6b7280", margin: 0 }}>
+                    Product / Platform URL
+                  </label>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    {aiCreditsLeft !== null && (
+                      <span style={{ fontSize: 11, color: "#4f46e5", fontWeight: 600, background: "#e0e7ff", padding: "1px 6px", borderRadius: 10 }}>
+                        ⚡ {aiCreditsLeft} credits
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleAiDetectPlatformUrl}
+                      disabled={detectingUrl || !activeProductId}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 4,
+                        fontSize: 11,
+                        fontWeight: 600,
+                        color: activeProductId ? "#4f46e5" : "#9ca3af",
+                        background: activeProductId ? "#eef2ff" : "#f3f4f6",
+                        border: `1px solid ${activeProductId ? "#c7d2fe" : "#e5e7eb"}`,
+                        borderRadius: 5,
+                        padding: "2px 8px",
+                        cursor: detectingUrl || !activeProductId ? "not-allowed" : "pointer",
+                      }}
+                    >
+                      {detectingUrl ? "✨ Scanning..." : "✨ Detect with AI"}
+                    </button>
+                  </div>
+                </div>
+
+                {aiDetectMsg && (
+                  <div
+                    style={{
+                      background: aiDetectMsg.type === "success" ? "#ecfdf5" : aiDetectMsg.type === "error" ? "#fef2f2" : "#f0fdfa",
+                      border: `1px solid ${aiDetectMsg.type === "success" ? "#a7f3d0" : aiDetectMsg.type === "error" ? "#fca5a5" : "#99f6e4"}`,
+                      borderRadius: 6,
+                      padding: "6px 10px",
+                      marginBottom: 8,
+                      fontSize: 12,
+                      color: aiDetectMsg.type === "success" ? "#065f46" : aiDetectMsg.type === "error" ? "#991b1b" : "#0f766e",
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                    }}
+                  >
+                    <span>{aiDetectMsg.text}</span>
+                    <button
+                      type="button"
+                      onClick={() => setAiDetectMsg(null)}
+                      style={{ background: "none", border: "none", cursor: "pointer", color: "inherit", fontSize: 14, padding: 0 }}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                )}
+
                 <div style={{ position: "relative" }}>
                   <input
                     type="url"
@@ -633,9 +809,16 @@ export function CreatePurchaseOrderModal({
                     </a>
                   )}
                 </div>
-                <p style={{ margin: "4px 0 0", fontSize: 11, color: "#9ca3af" }}>
-                  Tracking queries (e.g. spm, pdp_npi, tracelog) are automatically stripped to keep records clean.
-                </p>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 4 }}>
+                  <p style={{ margin: 0, fontSize: 11, color: "#9ca3af" }}>
+                    Tracking queries (e.g. spm, pdp_npi, tracelog) are automatically stripped.
+                  </p>
+                  {urlWasCleaned && (
+                    <span style={{ fontSize: 11, color: "#059669", fontWeight: 600 }}>
+                      ✓ Clean canonical URL
+                    </span>
+                  )}
+                </div>
               </div>
 
               <ShipToSection
@@ -646,8 +829,15 @@ export function CreatePurchaseOrderModal({
             </>
           )}
 
-          <div style={{ marginBottom: 8 }}>
-            <label style={{ display: "block", fontSize: 12, fontWeight: 500, color: "#6b7280", marginBottom: 4 }}>Products</label>
+          <div style={{ marginBottom: 8, marginTop: 14 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+              <label style={{ fontSize: 12, fontWeight: 500, color: "#6b7280", margin: 0 }}>Products</label>
+              {orderType === "platform" && (
+                <span style={{ fontSize: 11, color: "#1e40af", fontWeight: 600, background: "#eff6ff", padding: "1px 8px", borderRadius: 10 }}>
+                  🌐 Single Product Mode
+                </span>
+              )}
+            </div>
             <div
               role="button" tabIndex={0}
               onClick={() => setPickerOpen(true)}
@@ -657,19 +847,12 @@ export function CreatePurchaseOrderModal({
                 cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "space-between", background: "#fff", color: "#9ca3af",
               }}
             >
-              <span>Search or select products…</span>
+              <span>{orderType === "platform" ? "Select variants for 1 product…" : "Search or select products…"}</span>
               <span style={{ color: "#9ca3af" }}>🔍</span>
             </div>
           </div>
 
-          {/* Same variant-table layout as the product-detail page's own
-              Create Purchase Order card used to have — header row, row
-              structure, and input styling all mirror it, swapping its
-              checkbox for a thumbnail and adding a remove button and an
-              editable SKU field (selection itself happens in
-              ProductPickerModal, not here). Bounded height so a long
-              selection still can't push the PO detail fields below out of
-              view. */}
+          {/* Variant table */}
           {lineEntries.length > 0 && (
             <div style={{ border: "1px solid #f3f4f6", borderRadius: 8, overflow: "hidden", marginBottom: 8 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", background: "#f9fafb", borderBottom: "1px solid #f3f4f6", fontSize: 12, fontWeight: 600, color: "#6b7280" }}>
@@ -739,21 +922,50 @@ export function CreatePurchaseOrderModal({
             <ProductPickerModal
               supplierId={supplierId}
               lines={lines}
+              singleProductMode={orderType === "platform"}
               onToggleLine={toggleLine}
               onClose={() => setPickerOpen(false)}
             />
           )}
 
-          <p style={{ fontSize: 12, fontWeight: 500, color: "#6b7280", marginBottom: 6, marginTop: 20 }}>
-            {lineEntries.length} product{lineEntries.length !== 1 ? "s" : ""} selected
-            {lineEntries.length > 0 && (
-              <span style={{ marginLeft: 8, fontWeight: 400, color: "#9ca3af" }}>
-                Total: {formatMoney(lineEntries.reduce((sum, [, l]) => sum + (parseInt(l.quantityOrdered) || 0) * (parseFloat(l.unitCost) || 0), 0))}
+          {/* Pricing & Discount Breakdown Card */}
+          <div style={{ background: "#f9fafb", border: "1px solid #e5e7eb", borderRadius: 8, padding: "12px 16px", marginTop: 14, marginBottom: 16 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+              <span style={{ fontSize: 13, color: "#4b5563" }}>
+                Subtotal ({lineEntries.length} {orderType === "platform" ? "variant" : "item"}{lineEntries.length !== 1 ? "s" : ""}):
               </span>
-            )}
-          </p>
+              <span style={{ fontSize: 13, fontWeight: 600, color: "#111827" }}>${formatMoney(subtotal)}</span>
+            </div>
 
-          <div style={{ marginTop: 20 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, gap: 12 }}>
+              <label style={{ fontSize: 13, color: "#4b5563", display: "flex", alignItems: "center", gap: 4 }}>
+                Discount Amount ($):
+              </label>
+              <input
+                type="number"
+                min={0}
+                step={0.01}
+                placeholder="0.00"
+                value={discountAmount}
+                onChange={(e) => setDiscountAmount(e.target.value)}
+                style={{ width: 110, border: "1px solid #d1d5db", borderRadius: 6, padding: "4px 8px", fontSize: 13, textAlign: "right" }}
+              />
+            </div>
+
+            {parsedDiscount > 0 && (
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, color: "#059669", fontSize: 12 }}>
+                <span>Discount Applied:</span>
+                <span>-${formatMoney(parsedDiscount)}</span>
+              </div>
+            )}
+
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: 8, borderTop: "1px solid #e5e7eb", fontWeight: 700, fontSize: 14, color: "#111827" }}>
+              <span>Total Estimated Cost:</span>
+              <span style={{ color: "#1e40af", fontSize: 15 }}>${formatMoney(netTotal)}</span>
+            </div>
+          </div>
+
+          <div style={{ marginTop: 16 }}>
             <p style={{ fontSize: 12, fontWeight: 500, color: "#6b7280", marginBottom: 6 }}>Purchase order details</p>
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               <div>

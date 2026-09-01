@@ -41,11 +41,13 @@ function groupByProduct(rows: CandidateRow[]): ProductGroup[] {
 export function ProductPickerModal({
   supplierId,
   lines,
+  singleProductMode = false,
   onToggleLine,
   onClose,
 }: {
   supplierId: string;
   lines: Record<string, LineState>;
+  singleProductMode?: boolean;
   onToggleLine: (row: CandidateRow) => void;
   onClose: () => void;
 }) {
@@ -121,6 +123,12 @@ export function ProductPickerModal({
             <p style={{ fontSize: 13, color: "#9ca3af" }}>No tracked products yet — search above, or track some from the Products page.</p>
           ) : (
             <>
+              {singleProductMode && (
+                <div style={{ background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: 8, padding: "8px 12px", marginBottom: 12, fontSize: 12, color: "#1e40af", display: "flex", alignItems: "center", gap: 6 }}>
+                  <span>🌐</span>
+                  <span><strong>Platform Order Mode:</strong> Select variants from a single product. Choosing another product will switch the order to that product.</span>
+                </div>
+              )}
               {!isSearching && (
                 <p style={{ fontSize: 12, color: "#6b7280", marginBottom: 10 }}>
                   {browsing

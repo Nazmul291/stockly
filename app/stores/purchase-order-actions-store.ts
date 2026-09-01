@@ -43,6 +43,7 @@ export type CreatePurchaseOrderFields = {
   supplierNote: string;
   terms: string;
   tags: string[];
+  discountAmount?: string;
   // Product-detail page only — makes the chosen supplier that product's
   // supplier of record server-side. Omitted by the generic multi-product
   // flows (Purchase Orders page, Products list).
@@ -150,6 +151,7 @@ export const usePurchaseOrderActionsStore = create<PurchaseOrderActionsStore>()(
       supplierNote: fields.supplierNote,
       terms: fields.terms,
       tags: JSON.stringify(fields.tags),
+      ...(fields.discountAmount ? { discountAmount: fields.discountAmount } : {}),
       ...(fields.productId ? { productId: fields.productId } : {}),
       ...Object.fromEntries(
         SHIP_TO_KEYS.filter((k) => fields[k] != null && fields[k] !== "").map((k) => [k, fields[k] as string]),

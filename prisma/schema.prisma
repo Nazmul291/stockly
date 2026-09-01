@@ -151,6 +151,8 @@ model StoreSettings {
   // confirmation link stops working. Stated in the PO email's terms so the
   // supplier knows the deadline, and used verbatim as the token's lifetime.
   supplierConfirmDays           Int       @default(7) @map("supplier_confirm_days")
+  aiCreditsBalance              Int       @default(50) @map("ai_credits_balance")
+  aiCreditsUsed                 Int       @default(0) @map("ai_credits_used")
   createdAt                     DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt                     DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 

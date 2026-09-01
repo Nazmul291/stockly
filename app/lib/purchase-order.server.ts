@@ -487,7 +487,9 @@ export async function createPurchaseOrder(
     throw new Error("None of the selected products could be found.");
   }
 
-  const totalCost = resolvedLines.reduce((sum, l) => sum + l.quantityOrdered * (l.unitCost ?? 0), 0);
+  const subtotal = resolvedLines.reduce((sum, l) => sum + l.quantityOrdered * (l.unitCost ?? 0), 0);
+  const discount = details?.discountAmount ?? 0;
+  const totalCost = Math.max(0, subtotal - discount);
   const referenceNumber = details?.referenceNumber?.trim() || null;
   const supplierNote = details?.supplierNote?.trim() || null;
   // Falls back to the supplier's own paymentTerms, same as Shopify's own
