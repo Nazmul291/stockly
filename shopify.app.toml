@@ -34,14 +34,6 @@ api_version = "2026-04"
   topics = [ "app_subscriptions/update" ]
 
   [[webhooks.subscriptions]]
-  uri = "https://stock-alert.nazmulcodes.org/webhooks/inventory"
-  topics = [ "inventory_levels/update" ]
-
-  [[webhooks.subscriptions]]
-  uri = "https://stock-alert.nazmulcodes.org/webhooks/products"
-  topics = [ "products/create", "products/delete", "products/update" ]
-
-  [[webhooks.subscriptions]]
   uri = "https://stock-alert.nazmulcodes.org/webhooks/compliance"
   compliance_topics = [ "customers/data_request", "customers/redact", "shop/redact" ]
 

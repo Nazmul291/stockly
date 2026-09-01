@@ -19,6 +19,7 @@ const NAV = [
   { to: "/admin", label: "Dashboard", end: true },
   { to: "/admin/support", label: "Support" },
   { to: "/admin/users", label: "Users" },
+  { to: "/admin/system", label: "System & Tools" },
 ];
 
 export default function AdminLayout() {

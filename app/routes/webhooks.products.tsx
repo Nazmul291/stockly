@@ -5,6 +5,7 @@ import { canAddProduct } from "../lib/plan-enforcement";
 import { canUseFeature } from "../lib/plan-limits";
 import { publishEvent } from "../lib/broadcast.server";
 import { syncInventoryItemMap, deleteInventoryItemMapForProducts } from "../lib/inventory-item-map.server";
+import { getCachedSession } from "../lib/shop-cache.server";
 
 type WebhookAdminClient = Awaited<ReturnType<typeof authenticate.webhook>>["admin"];
 
@@ -85,6 +86,22 @@ async function fetchTrueInventory(
 
 export const action = async ({ request }: ActionFunctionArgs) => {
   const { topic, shop, payload, admin } = await authenticate.webhook(request);
+
+  // ── Guard 1: Drop & unsubscribe unknown or unpaid shops ─────────────────
+  // Returning HTTP 410 Gone instructs Shopify to permanently delete the webhook
+  // subscription for this store on Shopify's side, stopping future delivery attempts.
+  const session = await getCachedSession(shop);
+  if (!session) {
+    console.warn(`[Webhook:Products] Dropping event & responding 410 Gone for non-existent shop ${shop}`);
+    return new Response(null, { status: 410 });
+  }
+
+  const isPaid = Boolean(session.plan && ["basic", "pro", "enterprise"].includes(session.plan));
+  if (!isPaid) {
+    console.log(`[Webhook:Products] Dropping event & responding 410 Gone for unpaid shop ${shop} (plan: ${session.plan || "free"})`);
+    return new Response(null, { status: 410 });
+  }
+
   const data = payload as ProductWebhookPayload;
 
   try {

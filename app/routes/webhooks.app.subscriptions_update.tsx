@@ -1,11 +1,12 @@
 import type { ActionFunctionArgs } from "react-router";
-import { authenticate } from "../shopify.server";
+import { authenticate, unauthenticated } from "../shopify.server";
 import prisma from "../db.server";
 import { planKeyForBillingName, type PlanKey } from "../lib/billing-plans";
 import { enforcePlanLimits } from "../lib/plan-enforcement";
 import { setInventoryItemMapPlan } from "../lib/inventory-item-map.server";
 import { invalidateShopCache } from "../lib/shop-cache.server";
 import { getActiveSubscriptionPlan, invalidateBillingCache } from "../services/billing.server";
+import { syncWebhooksForPlan } from "../lib/webhook-manager.server";
 
 export const action = async ({ request }: ActionFunctionArgs) => {
   const { shop, payload } = await authenticate.webhook(request);
@@ -44,6 +45,14 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     if (enforcement.restoredCount > 0) {
       console.log(`[Billing] Plan ${plan} for ${shop}: restored ${enforcement.restoredCount} products`);
     }
+
+    // Sync high-frequency webhooks for this plan
+    try {
+      const { admin } = await unauthenticated.admin(shop);
+      await syncWebhooksForPlan(admin, plan, shop);
+    } catch (err) {
+      console.error(`[Billing] Failed to sync webhooks for ${shop}:`, err);
+    }
   } else if (["DECLINED", "EXPIRED", "CANCELLED", "FROZEN"].includes(status)) {
     // This event can fire for a subscription the merchant already replaced —
     // e.g. upgrading Basic -> Pro cancels the old Basic subscription, which
@@ -59,6 +68,14 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     );
     invalidateShopCache(shop);
     invalidateBillingCache(shop);
+
+    // Sync (or revoke) high-frequency webhooks based on true remaining plan
+    try {
+      const { admin } = await unauthenticated.admin(shop);
+      await syncWebhooksForPlan(admin, currentPlan, shop);
+    } catch (err) {
+      console.error(`[Billing] Failed to sync webhooks for ${shop}:`, err);
+    }
 
     if (currentPlan) {
       console.log(`[Billing] Subscription ${status} for ${shop}, but shop still has an active ${currentPlan} subscription — plan left as ${currentPlan}`);
