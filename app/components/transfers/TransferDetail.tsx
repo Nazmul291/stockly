@@ -1,0 +1,638 @@
+import { useState } from "react";
+import { Link } from "react-router";
+import type { TransferStatus } from "@prisma/client";
+import { TransferStatusBadge } from "./TransferList";
+import { ReceiveTransferModal } from "./ReceiveTransferModal";
+
+export type TransferDetailData = {
+  id: string;
+  transferNumber: string;
+  status: TransferStatus;
+  originLocationId: string;
+  originLocationName: string;
+  destinationLocationId: string;
+  destinationLocationName: string;
+  carrier: string | null;
+  trackingNumber: string | null;
+  trackingUrl: string | null;
+  expectedArrivalAt: string | null;
+  shippedAt: string | null;
+  receivedAt: string | null;
+  note: string | null;
+  referenceNumber: string | null;
+  tags: string[];
+  createdAt: string;
+  updatedAt: string;
+  lineItems: Array<{
+    id: string;
+    productId: string;
+    variantId: string;
+    productTitle: string | null;
+    variantTitle: string | null;
+    sku: string | null;
+    imageUrl: string | null;
+    quantityTransfer: number;
+    quantityReceived: number;
+  }>;
+};
+
+function Thumbnail({ imageUrl, size = 36 }: { imageUrl?: string | null; size?: number }) {
+  if (imageUrl) {
+    return (
+      <img
+        src={imageUrl}
+        alt=""
+        style={{ width: size, height: size, objectFit: "cover", borderRadius: 6, flexShrink: 0, border: "1px solid #e5e7eb" }}
+      />
+    );
+  }
+  return (
+    <div
+      style={{
+        width: size,
+        height: size,
+        borderRadius: 6,
+        background: "#f1f5f9",
+        border: "1px solid #e2e8f0",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        fontSize: size * 0.45,
+        color: "#94a3b8",
+        flexShrink: 0,
+      }}
+    >
+      📦
+    </div>
+  );
+}
+
+export function TransferDetail({
+  transfer,
+  onRefresh,
+}: {
+  transfer: TransferDetailData;
+  onRefresh: () => void;
+}) {
+  const [receiveModalOpen, setReceiveModalOpen] = useState(false);
+  const [shipModalOpen, setShipModalOpen] = useState(false);
+  const [shipCarrier, setShipCarrier] = useState(transfer.carrier || "17TRACK");
+  const [shipTrackingNumber, setShipTrackingNumber] = useState(transfer.trackingNumber || "");
+  const [shipExpectedDate, setShipExpectedDate] = useState(transfer.expectedArrivalAt ? transfer.expectedArrivalAt.split("T")[0] : "");
+
+  const [loadingAction, setLoadingAction] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const totalTransfer = transfer.lineItems.reduce((s, i) => s + i.quantityTransfer, 0);
+  const totalReceived = transfer.lineItems.reduce((s, i) => s + i.quantityReceived, 0);
+  const progressPct = totalTransfer > 0 ? Math.min(100, Math.round((totalReceived / totalTransfer) * 100)) : 0;
+
+  const canShip = transfer.status === "draft";
+  const canReceive = transfer.status === "in_transit" || transfer.status === "partially_received";
+  const canCancel = transfer.status !== "completed" && transfer.status !== "cancelled";
+
+  async function handleShipSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setLoadingAction("ship");
+    setErrorMsg(null);
+
+    try {
+      const res = await fetch(`/api/transfers/${encodeURIComponent(transfer.id)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "ship",
+          carrier: shipCarrier.trim() || null,
+          trackingNumber: shipTrackingNumber.trim() || null,
+          expectedArrivalAt: shipExpectedDate ? new Date(shipExpectedDate).toISOString() : null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "Failed to mark as in transit");
+      setShipModalOpen(false);
+      onRefresh();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to ship transfer");
+    } finally {
+      setLoadingAction(null);
+    }
+  }
+
+  async function handleCancel() {
+    if (!confirm("Are you sure you want to cancel this transfer? Any dispatched stock will be restored to the origin warehouse.")) return;
+    setLoadingAction("cancel");
+    setErrorMsg(null);
+
+    try {
+      const res = await fetch(`/api/transfers/${encodeURIComponent(transfer.id)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "cancel" }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "Failed to cancel transfer");
+      onRefresh();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to cancel transfer");
+    } finally {
+      setLoadingAction(null);
+    }
+  }
+
+  return (
+    <div style={{ maxWidth: 1100, margin: "0 auto", padding: "20px 24px" }}>
+      {/* Back Link */}
+      <div style={{ marginBottom: 16 }}>
+        <Link
+          to="/app/transfers"
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 4,
+            fontSize: 13,
+            fontWeight: 500,
+            color: "#64748b",
+            textDecoration: "none",
+          }}
+        >
+          ← Back to Transfers
+        </Link>
+      </div>
+
+      {errorMsg && (
+        <div
+          style={{
+            backgroundColor: "#fef2f2",
+            border: "1px solid #fca5a5",
+            borderRadius: 8,
+            padding: "12px 16px",
+            marginBottom: 18,
+            color: "#991b1b",
+            fontSize: 13,
+          }}
+        >
+          {errorMsg}
+        </div>
+      )}
+
+      {/* Top Header Card */}
+      <div
+        style={{
+          background: "#fff",
+          border: "1px solid #e2e8f0",
+          borderRadius: 12,
+          padding: 24,
+          marginBottom: 20,
+          boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
+        }}
+      >
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 16 }}>
+          <div>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
+              <h1 style={{ fontSize: 22, fontWeight: 700, color: "#0f172a", margin: 0 }}>
+                {transfer.transferNumber}
+              </h1>
+              <TransferStatusBadge status={transfer.status} />
+            </div>
+            <p style={{ fontSize: 13, color: "#64748b", margin: 0 }}>
+              Created on {new Date(transfer.createdAt).toLocaleDateString()}
+              {transfer.referenceNumber ? ` • Ref: ${transfer.referenceNumber}` : ""}
+            </p>
+          </div>
+
+          {/* Action Bar Buttons */}
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            {canShip && (
+              <button
+                type="button"
+                onClick={() => setShipModalOpen(true)}
+                disabled={loadingAction === "ship"}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 6,
+                  padding: "8px 16px",
+                  borderRadius: 6,
+                  border: "none",
+                  background: "#2563eb",
+                  color: "#fff",
+                  fontSize: 13,
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+              >
+                🚚 Mark as In Transit / Ship
+              </button>
+            )}
+
+            {canReceive && (
+              <button
+                type="button"
+                onClick={() => setReceiveModalOpen(true)}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 6,
+                  padding: "8px 18px",
+                  borderRadius: 6,
+                  border: "none",
+                  background: "#059669",
+                  color: "#fff",
+                  fontSize: 13,
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+              >
+                📦 Receive Items
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => window.print()}
+              style={{
+                padding: "8px 14px",
+                borderRadius: 6,
+                border: "1px solid #cbd5e1",
+                background: "#fff",
+                color: "#334155",
+                fontSize: 13,
+                fontWeight: 500,
+                cursor: "pointer",
+              }}
+            >
+              🖨️ Print Packing Slip
+            </button>
+
+            {canCancel && (
+              <button
+                type="button"
+                onClick={handleCancel}
+                disabled={loadingAction === "cancel"}
+                style={{
+                  padding: "8px 14px",
+                  borderRadius: 6,
+                  border: "1px solid #fca5a5",
+                  background: "#fff",
+                  color: "#dc2626",
+                  fontSize: 13,
+                  fontWeight: 500,
+                  cursor: "pointer",
+                }}
+              >
+                {loadingAction === "cancel" ? "Cancelling…" : "Cancel"}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Route Details Box */}
+        <div
+          style={{
+            marginTop: 20,
+            padding: 16,
+            background: "#f8fafc",
+            border: "1px solid #e2e8f0",
+            borderRadius: 8,
+            display: "grid",
+            gridTemplateColumns: "1fr auto 1fr",
+            gap: 16,
+            alignItems: "center",
+          }}
+        >
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 600, color: "#64748b", textTransform: "uppercase" }}>Origin (From)</div>
+            <div style={{ fontSize: 15, fontWeight: 700, color: "#1e293b", marginTop: 2 }}>{transfer.originLocationName}</div>
+            {transfer.shippedAt && (
+              <div style={{ fontSize: 11, color: "#059669", marginTop: 2 }}>
+                Dispatched: {new Date(transfer.shippedAt).toLocaleDateString()}
+              </div>
+            )}
+          </div>
+
+          <div style={{ fontSize: 22, color: "#3b82f6", fontWeight: 700 }}>
+            ➔
+          </div>
+
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 600, color: "#64748b", textTransform: "uppercase" }}>Destination (To)</div>
+            <div style={{ fontSize: 15, fontWeight: 700, color: "#1e293b", marginTop: 2 }}>{transfer.destinationLocationName}</div>
+            {transfer.receivedAt ? (
+              <div style={{ fontSize: 11, color: "#059669", marginTop: 2 }}>
+                Completed: {new Date(transfer.receivedAt).toLocaleDateString()}
+              </div>
+            ) : transfer.expectedArrivalAt ? (
+              <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>
+                Est. Arrival: {new Date(transfer.expectedArrivalAt).toLocaleDateString()}
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </div>
+
+      {/* Grid: Tracking Info & Progress */}
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginBottom: 20 }}>
+        {/* Tracking Card */}
+        <div
+          style={{
+            background: "#fff",
+            border: "1px solid #e2e8f0",
+            borderRadius: 10,
+            padding: 20,
+          }}
+        >
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+            <h3 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: "#1e293b" }}>
+              🚚 Shipment & Tracking
+            </h3>
+            {transfer.carrier && (
+              <span style={{ fontSize: 11, fontWeight: 600, background: "#f1f5f9", color: "#475569", padding: "2px 8px", borderRadius: 12 }}>
+                {transfer.carrier}
+              </span>
+            )}
+          </div>
+
+          {transfer.trackingNumber ? (
+            <div>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 6 }}>
+                <span style={{ fontSize: 16, fontWeight: 700, color: "#0f172a", fontFamily: "monospace" }}>
+                  {transfer.trackingNumber}
+                </span>
+                {transfer.trackingUrl && (
+                  <a
+                    href={transfer.trackingUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 4,
+                      fontSize: 12,
+                      fontWeight: 600,
+                      color: "#2563eb",
+                      background: "#eff6ff",
+                      border: "1px solid #bfdbfe",
+                      borderRadius: 6,
+                      padding: "4px 10px",
+                      textDecoration: "none",
+                    }}
+                  >
+                    Track via 17TRACK ↗
+                  </a>
+                )}
+              </div>
+              {transfer.expectedArrivalAt && (
+                <div style={{ fontSize: 12, color: "#64748b", marginTop: 8 }}>
+                  Estimated Arrival: <strong>{new Date(transfer.expectedArrivalAt).toLocaleDateString()}</strong>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div style={{ color: "#94a3b8", fontSize: 13 }}>
+              No tracking information provided yet.
+            </div>
+          )}
+        </div>
+
+        {/* Receipt Progress Card */}
+        <div
+          style={{
+            background: "#fff",
+            border: "1px solid #e2e8f0",
+            borderRadius: 10,
+            padding: 20,
+          }}
+        >
+          <h3 style={{ margin: "0 0 12px 0", fontSize: 14, fontWeight: 700, color: "#1e293b" }}>
+            📊 Receipt Progress
+          </h3>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+            <span style={{ fontSize: 13, color: "#475569" }}>Stock received at destination</span>
+            <span style={{ fontSize: 14, fontWeight: 700, color: "#0f172a" }}>
+              {totalReceived} / {totalTransfer} items ({progressPct}%)
+            </span>
+          </div>
+          <div style={{ width: "100%", height: 8, background: "#f1f5f9", borderRadius: 4, overflow: "hidden" }}>
+            <div
+              style={{
+                width: `${progressPct}%`,
+                height: "100%",
+                background: progressPct === 100 ? "#059669" : "#2563eb",
+                borderRadius: 4,
+                transition: "width 0.3s ease",
+              }}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Line Items Table Card */}
+      <div
+        style={{
+          background: "#fff",
+          border: "1px solid #e2e8f0",
+          borderRadius: 10,
+          overflow: "hidden",
+          marginBottom: 20,
+        }}
+      >
+        <div style={{ padding: "16px 20px", borderBottom: "1px solid #e2e8f0", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: "#1e293b" }}>
+            Transferred Products ({transfer.lineItems.length})
+          </h3>
+          {canReceive && (
+            <button
+              type="button"
+              onClick={() => setReceiveModalOpen(true)}
+              style={{
+                fontSize: 12,
+                fontWeight: 600,
+                color: "#059669",
+                background: "#ecfdf5",
+                border: "1px solid #a7f3d0",
+                borderRadius: 6,
+                padding: "4px 10px",
+                cursor: "pointer",
+              }}
+            >
+              ＋ Receive Items
+            </button>
+          )}
+        </div>
+
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, textAlign: "left" }}>
+          <thead>
+            <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0", color: "#64748b", fontSize: 11, fontWeight: 600, textTransform: "uppercase" }}>
+              <th style={{ padding: "12px 16px" }}>Product</th>
+              <th style={{ padding: "12px 16px" }}>SKU</th>
+              <th style={{ padding: "12px 16px", textAlign: "right" }}>Transferred Qty</th>
+              <th style={{ padding: "12px 16px", textAlign: "right" }}>Received Qty</th>
+              <th style={{ padding: "12px 16px", textAlign: "right" }}>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {transfer.lineItems.map((li) => {
+              const isFull = li.quantityReceived >= li.quantityTransfer;
+              return (
+                <tr key={li.id} style={{ borderBottom: "1px solid #f1f5f9" }}>
+                  <td style={{ padding: "12px 16px" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                      <Thumbnail imageUrl={li.imageUrl} size={36} />
+                      <div>
+                        <div style={{ fontWeight: 600, color: "#1e293b" }}>{li.productTitle || "—"}</div>
+                        {li.variantTitle && li.variantTitle !== "Default Title" && (
+                          <div style={{ fontSize: 11, color: "#64748b" }}>{li.variantTitle}</div>
+                        )}
+                      </div>
+                    </div>
+                  </td>
+
+                  <td style={{ padding: "12px 16px", color: "#64748b", fontSize: 12 }}>
+                    {li.sku || "—"}
+                  </td>
+
+                  <td style={{ padding: "12px 16px", textAlign: "right", fontWeight: 600, color: "#1e293b" }}>
+                    {li.quantityTransfer}
+                  </td>
+
+                  <td style={{ padding: "12px 16px", textAlign: "right", color: li.quantityReceived > 0 ? "#059669" : "#94a3b8", fontWeight: 600 }}>
+                    {li.quantityReceived} / {li.quantityTransfer}
+                  </td>
+
+                  <td style={{ padding: "12px 16px", textAlign: "right" }}>
+                    {isFull ? (
+                      <span style={{ fontSize: 11, fontWeight: 600, color: "#059669", background: "#ecfdf5", padding: "2px 8px", borderRadius: 10 }}>
+                        ✓ Received
+                      </span>
+                    ) : li.quantityReceived > 0 ? (
+                      <span style={{ fontSize: 11, fontWeight: 600, color: "#d97706", background: "#fffbeb", padding: "2px 8px", borderRadius: 10 }}>
+                        ⏳ Partial
+                      </span>
+                    ) : (
+                      <span style={{ fontSize: 11, fontWeight: 500, color: "#64748b", background: "#f1f5f9", padding: "2px 8px", borderRadius: 10 }}>
+                        Pending
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Note Section */}
+      {transfer.note && (
+        <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: 10, padding: 18 }}>
+          <h4 style={{ margin: "0 0 6px 0", fontSize: 12, fontWeight: 600, color: "#64748b", textTransform: "uppercase" }}>Transfer Notes</h4>
+          <p style={{ margin: 0, fontSize: 13, color: "#334155", whiteSpace: "pre-wrap" }}>{transfer.note}</p>
+        </div>
+      )}
+
+      {/* Receive Modal */}
+      {receiveModalOpen && (
+        <ReceiveTransferModal
+          transferNumber={transfer.transferNumber}
+          destinationLocationName={transfer.destinationLocationName}
+          lineItems={transfer.lineItems}
+          onClose={() => setReceiveModalOpen(false)}
+          onSuccess={() => {
+            setReceiveModalOpen(false);
+            onRefresh();
+          }}
+        />
+      )}
+
+      {/* Ship Modal */}
+      {shipModalOpen && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            backgroundColor: "rgba(0, 0, 0, 0.5)",
+            zIndex: 9999,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 16,
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: "#fff",
+              borderRadius: 12,
+              width: "100%",
+              maxWidth: 480,
+              padding: 24,
+              boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.1)",
+            }}
+          >
+            <h3 style={{ margin: "0 0 8px 0", fontSize: 17, fontWeight: 700, color: "#1e293b" }}>
+              🚚 Mark Transfer as In Transit
+            </h3>
+            <p style={{ fontSize: 13, color: "#64748b", margin: "0 0 16px 0" }}>
+              This will deduct the transferred stock from <strong>{transfer.originLocationName}</strong> in Shopify.
+            </p>
+
+            <form onSubmit={handleShipSubmit}>
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ display: "block", fontSize: 12, fontWeight: 500, color: "#475569", marginBottom: 4 }}>
+                  Carrier / Shipping Provider
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. 17TRACK, YunExpress, DHL, 4PX"
+                  value={shipCarrier}
+                  onChange={(e) => setShipCarrier(e.target.value)}
+                  style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "7px 10px", fontSize: 13, boxSizing: "border-box" }}
+                />
+              </div>
+
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ display: "block", fontSize: 12, fontWeight: 500, color: "#475569", marginBottom: 4 }}>
+                  Tracking Number
+                </label>
+                <input
+                  type="text"
+                  placeholder="Enter tracking number"
+                  value={shipTrackingNumber}
+                  onChange={(e) => setShipTrackingNumber(e.target.value)}
+                  style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "7px 10px", fontSize: 13, boxSizing: "border-box" }}
+                />
+              </div>
+
+              <div style={{ marginBottom: 20 }}>
+                <label style={{ display: "block", fontSize: 12, fontWeight: 500, color: "#475569", marginBottom: 4 }}>
+                  Estimated Arrival Date
+                </label>
+                <input
+                  type="date"
+                  value={shipExpectedDate}
+                  onChange={(e) => setShipExpectedDate(e.target.value)}
+                  style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "7px 10px", fontSize: 13, boxSizing: "border-box" }}
+                />
+              </div>
+
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+                <button
+                  type="button"
+                  onClick={() => setShipModalOpen(false)}
+                  style={{ padding: "8px 16px", borderRadius: 6, border: "1px solid #cbd5e1", background: "#fff", color: "#475569", fontSize: 13, cursor: "pointer" }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={loadingAction === "ship"}
+                  style={{ padding: "8px 20px", borderRadius: 6, border: "none", background: "#2563eb", color: "#fff", fontSize: 13, fontWeight: 600, cursor: "pointer" }}
+                >
+                  {loadingAction === "ship" ? "Dispatching…" : "Dispatch Transfer"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
