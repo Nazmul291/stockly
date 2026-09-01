@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { useLoaderData, useSearchParams } from "react-router";
+import { useEffect, useMemo, useState } from "react";
+import { useFetcher, useLoaderData, useSearchParams } from "react-router";
 import type { LoaderFunctionArgs, ActionFunctionArgs, HeadersFunction } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
@@ -9,6 +9,7 @@ import { useSSECacheStore } from "../hooks/use-sse-cache-store";
 import { canUseFeature } from "../lib/plan-limits";
 import { PRODUCT_INVENTORY_QUERY, INVENTORY_ITEM_UPDATE_MUTATION, METAFIELDS_SET_MUTATION, METAFIELDS_DELETE_MUTATION } from "../lib/graphql";
 import { syncInventoryItemMap, deleteInventoryItemMapForProducts } from "../lib/inventory-item-map.server";
+import { syncSingleProduct } from "../lib/velocity.server";
 import type { ProductDetailData } from "../lib/product-detail.server";
 import { useProductDetailStore, type ProductDetailStore } from "../stores/product-detail-store";
 import { useLiveEventsStore } from "../stores/live-events-store";
@@ -69,6 +70,24 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
 
   const form = await request.formData();
   const intent = form.get("intent") as string;
+
+  if (intent === "sync_product") {
+    try {
+      const syncResult = await syncSingleProduct(shop, admin, productId);
+      await invalidateShopCache(shop);
+      return Response.json({
+        success: true,
+        message: `Synced ${syncResult.productTitle} with Shopify (${syncResult.variantsSynced} variant${syncResult.variantsSynced === 1 ? "" : "s"})`,
+        data: syncResult,
+      });
+    } catch (err: any) {
+      console.error("Failed to sync single product:", err);
+      return Response.json(
+        { success: false, error: err.message || "Failed to sync product with Shopify" },
+        { status: 500 },
+      );
+    }
+  }
 
   if (intent === "configure_product") {
     const tracked = form.get("tracked") === "true";
@@ -396,6 +415,26 @@ function ProductDetailContent({ plan }: { plan: string }) {
   const addPurchaseOrder = useProductDetailStore((s) => s.addPurchaseOrder);
   const bumpLiveEvents = useLiveEventsStore((s) => s.bump);
 
+  const syncFetcher = useFetcher<{ success: boolean; message?: string; error?: string }>();
+  const isSyncing = syncFetcher.state !== "idle";
+
+  useEffect(() => {
+    if (syncFetcher.data?.success) {
+      bumpLiveEvents(["inventory", "products"]);
+      if (typeof window !== "undefined" && (window as any).shopify?.toast) {
+        (window as any).shopify.toast.show(syncFetcher.data.message || "Product synced with Shopify!");
+      }
+    } else if (syncFetcher.data?.error) {
+      if (typeof window !== "undefined" && (window as any).shopify?.toast) {
+        (window as any).shopify.toast.show(syncFetcher.data.error, { isError: true });
+      }
+    }
+  }, [syncFetcher.data, bumpLiveEvents]);
+
+  const handleSyncProduct = () => {
+    syncFetcher.submit({ intent: "sync_product" }, { method: "POST" });
+  };
+
   // Depends on `data` directly (a stable store reference), not the
   // `product` local above — that falls back to a fresh `PLACEHOLDER_PRODUCT`
   // on every render while `data` is null, which would otherwise recompute
@@ -457,6 +496,8 @@ function ProductDetailContent({ plan }: { plan: string }) {
             product={product}
             loading={loading}
             onOpenAiSupplierModal={canManageSupplier ? () => setShowAiSupplierModal(true) : undefined}
+            onSyncProduct={handleSyncProduct}
+            isSyncing={isSyncing}
           />
         </s-section>
 

@@ -8,10 +8,14 @@ export function ProductDetailHeader({
   product,
   loading = false,
   onOpenAiSupplierModal,
+  onSyncProduct,
+  isSyncing = false,
 }: {
   product: ProductRow;
   loading?: boolean;
   onOpenAiSupplierModal?: () => void;
+  onSyncProduct?: () => void;
+  isSyncing?: boolean;
 }) {
   const s = STATUS_STYLE[product.inventoryStatus ?? "not_tracked"] ?? STATUS_STYLE.not_tracked;
   const variants = product.variants ?? [];
@@ -26,7 +30,7 @@ export function ProductDetailHeader({
             style={{ borderRadius: 8, objectFit: "cover", border: "1px solid #e5e7eb", flexShrink: 0 }} />
         ) : (
           <div style={{ width: 64, height: 64, borderRadius: 8, background: "#f3f4f6", border: "1px solid #e5e7eb", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#9ca3af", fontSize: 26 }}>
-            ▢
+            📦
           </div>
         )}
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -51,6 +55,36 @@ export function ProductDetailHeader({
               🏢 <strong>{product.supplierName}</strong>
             </span>
           )}
+
+          {onSyncProduct && (
+            <button
+              type="button"
+              onClick={onSyncProduct}
+              disabled={loading || isSyncing}
+              style={{
+                background: isSyncing ? "#f8fafc" : "#fff",
+                color: isSyncing ? "#64748b" : "#0f172a",
+                border: "1px solid #cbd5e1",
+                borderRadius: 6,
+                padding: "4px 10px",
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: loading || isSyncing ? "not-allowed" : "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 5,
+                boxShadow: "0 1px 2px rgba(0,0,0,0.05)",
+                transition: "all 0.15s ease",
+              }}
+              title="Re-sync inventory quantities, tracking status, and 30-day sales velocity directly with Shopify"
+            >
+              <span style={{ display: "inline-block", transform: isSyncing ? "rotate(180deg)" : "none", transition: "transform 0.5s ease" }}>
+                🔄
+              </span>
+              <span>{isSyncing ? "Syncing…" : "Sync with Shopify"}</span>
+            </button>
+          )}
+
           {onOpenAiSupplierModal && (
             <button
               type="button"
@@ -76,6 +110,7 @@ export function ProductDetailHeader({
               <span>AI Detect Supplier</span>
             </button>
           )}
+
           <StatusPill
             className={loading ? "skeleton-text" : undefined}
             label={s.label}
