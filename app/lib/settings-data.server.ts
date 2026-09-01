@@ -1,4 +1,17 @@
 import { getCachedSettings, getCachedSession, getCachedShopName, getCachedShopEmail } from "./shop-cache.server";
+import { getShopLocations, type ShopLocation } from "./purchase-order.server";
+import { unauthenticated } from "../shopify.server";
+import type { AdminApiContext } from "@shopify/shopify-app-react-router/server";
+
+export type LocationOption = {
+  id: string;
+  name: string;
+  address?: {
+    city?: string | null;
+    province?: string | null;
+    country?: string | null;
+  } | null;
+};
 
 type SettingsValues = {
   autoHideEnabled: boolean;
@@ -23,6 +36,8 @@ type SettingsValues = {
   monitoringFilter: string;
   monitoringCollectionId: string;
   monitoringTags: string;
+  locationMonitoringMode: string;
+  monitoredLocationIds: string[];
   limitedEditionTag: string;
   deadStockThresholdDays: number;
   alertDeliveryMode: string;
@@ -42,15 +57,36 @@ export type SettingsData = {
   // email in Shopify admin.
   storeName: string | null;
   storeEmail: string | null;
+  locations: LocationOption[];
   settings: SettingsValues;
 };
 
-export async function loadSettingsData(shop: string): Promise<SettingsData> {
-  const [settings, storeSession, storeName, storeEmail] = await Promise.all([
+export async function loadSettingsData(shop: string, admin?: AdminApiContext): Promise<SettingsData> {
+  const [settings, storeSession, storeName, storeEmail, locationsResult] = await Promise.all([
     getCachedSettings(shop),
     getCachedSession(shop),
     getCachedShopName(shop),
     getCachedShopEmail(shop),
+    (async (): Promise<LocationOption[]> => {
+      try {
+        const adminClient = admin ?? (await unauthenticated.admin(shop)).admin;
+        const shopLocs: ShopLocation[] = await getShopLocations(adminClient);
+        return shopLocs.map((loc) => ({
+          id: loc.id,
+          name: loc.name,
+          address: loc.address
+            ? {
+                city: loc.address.city,
+                province: loc.address.province,
+                country: loc.address.country,
+              }
+            : null,
+        }));
+      } catch (err) {
+        console.warn(`[SettingsData] Failed to fetch shop locations for ${shop}:`, err instanceof Error ? err.message : err);
+        return [];
+      }
+    })(),
   ]);
 
   return {
@@ -58,6 +94,7 @@ export async function loadSettingsData(shop: string): Promise<SettingsData> {
     plan: storeSession?.plan ?? "basic",
     storeName,
     storeEmail,
+    locations: locationsResult,
     settings: settings
       ? {
           autoHideEnabled: settings.autoHideEnabled,
@@ -79,6 +116,8 @@ export async function loadSettingsData(shop: string): Promise<SettingsData> {
           monitoringFilter: settings.monitoringFilter ?? "all",
           monitoringCollectionId: settings.monitoringCollectionId ?? "",
           monitoringTags: settings.monitoringTags ?? "",
+          locationMonitoringMode: settings.locationMonitoringMode ?? "all",
+          monitoredLocationIds: settings.monitoredLocationIds ?? [],
           limitedEditionTag: settings.limitedEditionTag ?? "limited-edition",
           deadStockThresholdDays: settings.deadStockThresholdDays ?? 60,
           alertDeliveryMode: settings.alertDeliveryMode ?? "daily",
@@ -107,6 +146,8 @@ export async function loadSettingsData(shop: string): Promise<SettingsData> {
           monitoringFilter: "all",
           monitoringCollectionId: "",
           monitoringTags: "",
+          locationMonitoringMode: "all",
+          monitoredLocationIds: [],
           limitedEditionTag: "limited-edition",
           deadStockThresholdDays: 60,
           alertDeliveryMode: "daily",

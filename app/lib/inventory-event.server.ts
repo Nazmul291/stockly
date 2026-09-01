@@ -34,6 +34,14 @@ type GraphQLUserError = { field?: string[] | null; message: string };
 type InventoryItemQueryResponse = {
   data?: {
     inventoryItem: {
+      inventoryLevels?: {
+        edges: Array<{
+          node: {
+            location: { id: string };
+            quantities: Array<{ name?: string; quantity: number }>;
+          };
+        }>;
+      } | null;
       variant: {
         legacyResourceId: string;
         title: string;
@@ -62,12 +70,19 @@ type ProductStatusUpdateResponse = {
   data?: { productUpdate: { userErrors: GraphQLUserError[] } | null };
 };
 
-// inventoryQuantity on a variant is already the cross-location total, so a
-// specific variant's own quantity is all that's needed — no need to walk
-// every sibling variant like the old product-level-summing query did.
+// inventoryQuantity on a variant is already the cross-location total, and
+// inventoryLevels allows filtering to only merchant-selected monitored locations.
 const INVENTORY_ITEM_QUERY = `
   query ($id: ID!) {
     inventoryItem(id: $id) {
+      inventoryLevels(first: 50) {
+        edges {
+          node {
+            location { id }
+            quantities(names: ["available"]) { name quantity }
+          }
+        }
+      }
       variant {
         legacyResourceId
         title
@@ -122,7 +137,6 @@ export async function processInventoryEvent(data: InventoryEventJobData): Promis
   const productId: string | undefined = product?.legacyResourceId;
   const productHandle: string | null = product?.handle ?? null;
   const productImageUrl: string | null = product?.featuredMedia?.preview?.image?.url ?? null;
-  const newQty: number = variant?.inventoryQuantity ?? 0;
 
   if (!variantId || !productId) {
     console.warn(
@@ -130,7 +144,6 @@ export async function processInventoryEvent(data: InventoryEventJobData): Promis
     );
     return;
   }
-  console.log(`[InventoryEvent] ${shop} variant ${variantId} (product ${productId}): qty across all locations = ${newQty}`);
 
   // ── 2. DB lookups ─────────────────────────────────────────────────────────
   const [existingTracking, settings, storeSession] = await Promise.all([
@@ -158,6 +171,45 @@ export async function processInventoryEvent(data: InventoryEventJobData): Promis
       `[InventoryEvent] Monitoring disabled for variant ${variantId} (${existingTracking.productTitle}) on ${shop} — skipping`,
     );
     return;
+  }
+
+  // ── 2b. Location Monitoring Guard ─────────────────────────────────────────
+  if (settings.locationMonitoringMode === "selected" && settings.monitoredLocationIds.length > 0) {
+    if (data.locationId) {
+      const isMonitored = settings.monitoredLocationIds.some((id) => {
+        const num = id.split("/").pop();
+        const eventNum = data.locationId!.split("/").pop();
+        return id === data.locationId || num === eventNum || id.endsWith(`/${data.locationId}`);
+      });
+      if (!isMonitored) {
+        console.log(
+          `[InventoryEvent] Event from unmonitored location ${data.locationId} for ${shop} — skipping alert/processing`,
+        );
+        return;
+      }
+    }
+  }
+
+  // Compute effective quantity across monitored locations (or global total if mode is "all")
+  let newQty: number = variant?.inventoryQuantity ?? 0;
+  if (settings.locationMonitoringMode === "selected" && settings.monitoredLocationIds.length > 0) {
+    const levels = invJson.data?.inventoryItem?.inventoryLevels?.edges ?? [];
+    newQty = levels.reduce((sum, edge) => {
+      const locId = edge.node.location.id;
+      const locNum = locId.split("/").pop();
+      const isMatch = settings.monitoredLocationIds.some((id) => {
+        const idNum = id.split("/").pop();
+        return id === locId || idNum === locNum || id.endsWith(`/${locNum}`);
+      });
+      if (isMatch) {
+        const avail = edge.node.quantities?.[0]?.quantity ?? 0;
+        return sum + avail;
+      }
+      return sum;
+    }, 0);
+    console.log(`[InventoryEvent] ${shop} variant ${variantId} (product ${productId}): filtered qty for monitored locations = ${newQty}`);
+  } else {
+    console.log(`[InventoryEvent] ${shop} variant ${variantId} (product ${productId}): qty across all locations = ${newQty}`);
   }
 
   // ── 3. Per-product metafield overrides (5-min cached) ────────────────────

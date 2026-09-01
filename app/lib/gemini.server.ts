@@ -227,3 +227,42 @@ function extractText(json: unknown): string | null {
   if (cached) console.log(`[Gemini] reply served with ${cached} cached tokens`);
   return text;
 }
+
+export async function generateJSONResponse<T>(prompt: string, systemInstruction?: string): Promise<T | null> {
+  const key = apiKey();
+  if (!key) return null;
+
+  const body: Record<string, unknown> = {
+    contents: [{ role: "user", parts: [{ text: prompt }] }],
+    generationConfig: {
+      temperature: 0.1,
+      responseMimeType: "application/json",
+      maxOutputTokens: 1500,
+    },
+  };
+
+  if (systemInstruction) {
+    body.systemInstruction = { parts: [{ text: systemInstruction }] };
+  }
+
+  const res = await fetch(`${API_BASE}/models/${MODEL}:generateContent?key=${encodeURIComponent(key)}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+  if (!res.ok) {
+    console.error(`[Gemini] generateJSONResponse failed (${res.status}): ${await res.text().catch(() => "")}`);
+    return null;
+  }
+
+  const text = extractText(await res.json());
+  if (!text) return null;
+  try {
+    return JSON.parse(text) as T;
+  } catch (err) {
+    console.error("[Gemini] Failed to parse JSON response:", text);
+    return null;
+  }
+}
+

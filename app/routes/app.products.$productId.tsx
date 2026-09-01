@@ -19,6 +19,7 @@ import { ProductPurchaseOrdersList } from "../components/products/ProductPurchas
 import { ProductHistoryTimeline } from "../components/products/ProductHistoryTimeline";
 import { SuppliersUpsellCard } from "../components/suppliers/SuppliersUpsellCard";
 import { CreatePurchaseOrderModal, type CandidateRow } from "../components/purchase-orders/CreatePurchaseOrderModal";
+import { AiSupplierExtractorModal } from "../components/suppliers/AiSupplierExtractorModal";
 import { DemandForecastSection } from "../components/products/DemandForecastSection";
 import type { ProductRow } from "../components/products/ProductEditModal";
 
@@ -387,6 +388,7 @@ function ProductDetailContent({ plan }: { plan: string }) {
   // merchant then has to find the button on again.
   const [searchParams] = useSearchParams();
   const [showCreatePoModal, setShowCreatePoModal] = useState(() => searchParams.get("openPO") === "1");
+  const [showAiSupplierModal, setShowAiSupplierModal] = useState(false);
   const addPurchaseOrder = useProductDetailStore((s) => s.addPurchaseOrder);
   const bumpLiveEvents = useLiveEventsStore((s) => s.bump);
 
@@ -426,7 +428,11 @@ function ProductDetailContent({ plan }: { plan: string }) {
     <>
       {/* Main (left) column — overview, purchase orders, and activity history. */}
       <s-section heading="Overview">
-        <ProductDetailHeader product={product} loading={loading} />
+        <ProductDetailHeader
+          product={product}
+          loading={loading}
+          onOpenAiSupplierModal={canManageSupplier ? () => setShowAiSupplierModal(true) : undefined}
+        />
       </s-section>
 
       {/* demandForecast is only ever non-null on plans that also have
@@ -486,6 +492,17 @@ function ProductDetailContent({ plan }: { plan: string }) {
                   bumpLiveEvents(["product-detail"]);
                 }}
                 onClose={() => setShowCreatePoModal(false)}
+              />
+            )}
+            {showAiSupplierModal && data && (
+              <AiSupplierExtractorModal
+                productId={product.productId}
+                productTitle={product.productTitle}
+                currentSupplierName={product.supplierName}
+                onSuccess={() => {
+                  bumpLiveEvents(["product-detail", "products", "purchase-orders"]);
+                }}
+                onClose={() => setShowAiSupplierModal(false)}
               />
             )}
           </div>
