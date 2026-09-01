@@ -4,7 +4,15 @@ import { SalesVelocityBadge } from "./SalesVelocityBadge";
 import { StockOutBadge } from "./StockOutBadge";
 import { StatusPill } from "../StatusPill";
 
-export function ProductDetailHeader({ product, loading = false }: { product: ProductRow; loading?: boolean }) {
+export function ProductDetailHeader({
+  product,
+  loading = false,
+  onOpenAiSupplierModal,
+}: {
+  product: ProductRow;
+  loading?: boolean;
+  onOpenAiSupplierModal?: () => void;
+}) {
   const s = STATUS_STYLE[product.inventoryStatus ?? "not_tracked"] ?? STATUS_STYLE.not_tracked;
   const variants = product.variants ?? [];
 
@@ -25,13 +33,57 @@ export function ProductDetailHeader({ product, loading = false }: { product: Pro
           <p className={loading ? "skeleton-text" : undefined} style={{ margin: 0, fontWeight: 700, fontSize: 18, color: "#111827" }}>{product.productTitle}</p>
           {product.sku && <p className={loading ? "skeleton-text" : undefined} style={{ margin: "2px 0 0", fontSize: 13, color: "#9ca3af" }}>SKU: {product.sku}</p>}
         </div>
-        <StatusPill
-          className={loading ? "skeleton-text" : undefined}
-          label={s.label}
-          bg={loading ? "#f3f4f6" : s.bg}
-          color={loading ? "#6b7280" : s.color}
-          size="md"
-        />
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
+          {product.supplierName && (
+            <span
+              style={{
+                fontSize: 12,
+                background: "#f3f4f6",
+                border: "1px solid #e5e7eb",
+                borderRadius: 6,
+                padding: "3px 8px",
+                color: "#374151",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 4,
+              }}
+            >
+              🏢 <strong>{product.supplierName}</strong>
+            </span>
+          )}
+          {onOpenAiSupplierModal && (
+            <button
+              type="button"
+              onClick={onOpenAiSupplierModal}
+              disabled={loading}
+              style={{
+                background: "linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)",
+                color: "#fff",
+                border: "none",
+                borderRadius: 6,
+                padding: "4px 10px",
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: loading ? "not-allowed" : "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 5,
+                boxShadow: "0 1px 2px rgba(0,0,0,0.05)",
+              }}
+              title="Detect supplier details from Shopify product metafields using Gemini AI"
+            >
+              <span>🤖</span>
+              <span>AI Detect Supplier</span>
+            </button>
+          )}
+          <StatusPill
+            className={loading ? "skeleton-text" : undefined}
+            label={s.label}
+            bg={loading ? "#f3f4f6" : s.bg}
+            color={loading ? "#6b7280" : s.color}
+            size="md"
+          />
+        </div>
       </div>
 
       {variants.length > 1 ? (

@@ -42,7 +42,18 @@ type CollectionsResponse = GraphQLResponse<{
 type SyncProductVariantEdge = {
   node: {
     id: string; title: string; sku: string | null; inventoryQuantity: number | null;
-    inventoryItem: { id: string; tracked: boolean } | null;
+    inventoryItem: {
+      id: string;
+      tracked: boolean;
+      inventoryLevels?: {
+        edges: Array<{
+          node: {
+            location: { id: string };
+            quantities: Array<{ name?: string; quantity: number }>;
+          };
+        }>;
+      } | null;
+    } | null;
   };
 };
 type SyncProductEdge = {
@@ -81,7 +92,18 @@ const SYNC_PRODUCTS_GRAPHQL = `
                 id title sku inventoryQuantity
                 # inventoryItem.id feeds inventory_item_map, which is what lets
                 # the inventory webhook resolve an event without an Admin call.
-                inventoryItem { id tracked }
+                inventoryItem {
+                  id
+                  tracked
+                  inventoryLevels(first: 50) {
+                    edges {
+                      node {
+                        location { id }
+                        quantities(names: ["available"]) { name quantity }
+                      }
+                    }
+                  }
+                }
               }
             }
           }
@@ -182,9 +204,10 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 };
 
 
-async function runProductSync({ admin, shop, plan, maxProducts, threshold, monitoringFilter, monitoringCollectionId, monitoringTags }: {
+async function runProductSync({ admin, shop, plan, maxProducts, threshold, monitoringFilter, monitoringCollectionId, monitoringTags, locationMonitoringMode, monitoredLocationIds }: {
   admin: AdminClient; shop: string; plan: string; maxProducts: number; threshold: number;
   monitoringFilter?: string; monitoringCollectionId?: string | null; monitoringTags?: string | null;
+  locationMonitoringMode?: string; monitoredLocationIds?: string[];
 }) {
   const allVariants: SyncVariantRow[] = [];
   const seenProductIds = new Set<string>();
@@ -241,7 +264,24 @@ async function runProductSync({ admin, shop, plan, maxProducts, threshold, monit
           // untracked variants.
           if (v.inventoryItem?.tracked === false) continue;
 
-          const qty = v.inventoryQuantity ?? 0;
+          let qty = v.inventoryQuantity ?? 0;
+          if (locationMonitoringMode === "selected" && monitoredLocationIds && monitoredLocationIds.length > 0) {
+            const levels = v.inventoryItem?.inventoryLevels?.edges ?? [];
+            qty = levels.reduce((sum, e) => {
+              const locId = e.node.location.id;
+              const locNum = locId.split("/").pop();
+              const isMatch = monitoredLocationIds.some((id) => {
+                const idNum = id.split("/").pop();
+                return id === locId || idNum === locNum || id.endsWith(`/${locNum}`);
+              });
+              if (isMatch) {
+                const avail = e.node.quantities?.[0]?.quantity ?? 0;
+                return sum + avail;
+              }
+              return sum;
+            }, 0);
+          }
+
           const status: "in_stock" | "low_stock" | "out_of_stock" =
             qty <= 0 ? "out_of_stock" : qty <= productThreshold ? "low_stock" : "in_stock";
 
@@ -452,6 +492,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       monitoringFilter: settings?.monitoringFilter ?? "all",
       monitoringCollectionId: settings?.monitoringCollectionId ?? null,
       monitoringTags: settings?.monitoringTags ?? null,
+      locationMonitoringMode: settings?.locationMonitoringMode ?? "all",
+      monitoredLocationIds: settings?.monitoredLocationIds ?? [],
     }).catch(() => {});
 
     return { status: "started" };

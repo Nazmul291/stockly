@@ -126,6 +126,8 @@ model StoreSettings {
   monitoringFilter              String    @default("all") @map("monitoring_filter")
   monitoringCollectionId        String?   @map("monitoring_collection_id") @db.VarChar(50)
   monitoringTags                String?   @map("monitoring_tags") @db.VarChar(500)
+  locationMonitoringMode        String    @default("all") @map("location_monitoring_mode") @db.VarChar(20)
+  monitoredLocationIds          String[]  @default([]) @map("monitored_location_ids")
   whatsappNotifications         Boolean   @default(false) @map("whatsapp_notifications")
   whatsappPhone                 String?   @map("whatsapp_phone") @db.VarChar(30)
   whatsappPhoneVerified         Boolean   @default(false) @map("whatsapp_phone_verified")

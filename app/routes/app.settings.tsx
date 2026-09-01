@@ -16,6 +16,7 @@ import { StoreInformationSection } from "../components/settings/StoreInformation
 import { InventorySettingsSection } from "../components/settings/InventorySettingsSection";
 import { EmailBrandingSection } from "../components/settings/EmailBrandingSection";
 import { ForecastModeSection } from "../components/settings/ForecastModeSection";
+import { LocationMonitoringSection } from "../components/settings/LocationMonitoringSection";
 import { MonitoringScopeSection } from "../components/settings/MonitoringScopeSection";
 import { EnterpriseReportingSection } from "../components/settings/EnterpriseReportingSection";
 import { ThemeAppEmbedSection } from "../components/settings/ThemeAppEmbedSection";
@@ -95,6 +96,16 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         : "all",
     monitoringCollectionId: ((form.get("monitoringCollectionId") as string) ?? "").trim() || null,
     monitoringTags: ((form.get("monitoringTags") as string) ?? "").trim() || null,
+    locationMonitoringMode: form.get("locationMonitoringMode") === "selected" ? "selected" : "all",
+    monitoredLocationIds: (() => {
+      if (form.get("locationMonitoringMode") !== "selected") return [];
+      const raw = form.get("monitoredLocationIds") as string;
+      try {
+        return raw ? (JSON.parse(raw) as string[]) : [];
+      } catch {
+        return raw ? raw.split(",").map((s) => s.trim()).filter(Boolean) : [];
+      }
+    })(),
     // Whitelist rather than trusting the posted value, same as
     // monitoringFilter above. "custom" is additionally gated on the plan —
     // a downgraded shop silently falls back to "smart" rather than sitting
@@ -207,6 +218,8 @@ const DEFAULT_SETTINGS: SettingsData["settings"] = {
   monitoringFilter: "all",
   monitoringCollectionId: "",
   monitoringTags: "",
+  locationMonitoringMode: "all",
+  monitoredLocationIds: [],
   limitedEditionTag: "limited-edition",
   deadStockThresholdDays: 60,
   alertDeliveryMode: "daily",
@@ -225,6 +238,7 @@ const DEFAULT_SETTINGS: SettingsData["settings"] = {
 function SettingsContent() {
   const loading = useSettingsStore((s) => s.data === null);
   const plan = useSettingsStore((s) => s.data?.plan) ?? "basic";
+  const locations = useSettingsStore((s) => s.data?.locations) ?? [];
   const settings = useSettingsStore((s) => s.data?.settings) ?? DEFAULT_SETTINGS;
   const saveFetcher = useFetcher<typeof action>();
   const saving = saveFetcher.state !== "idle";
@@ -236,6 +250,8 @@ function SettingsContent() {
   const [monitoringFilter, setMonitoringFilter] = useState(settings.monitoringFilter);
   const [monitoringCollectionId, setMonitoringCollectionId] = useState(settings.monitoringCollectionId);
   const [monitoringTags, setMonitoringTags] = useState(settings.monitoringTags);
+  const [locationMonitoringMode, setLocationMonitoringMode] = useState(settings.locationMonitoringMode);
+  const [monitoredLocationIds, setMonitoredLocationIds] = useState<string[]>(settings.monitoredLocationIds);
   const [limitedEditionTag, setLimitedEditionTag] = useState(settings.limitedEditionTag);
   const [deadStockThresholdDays, setDeadStockThresholdDays] = useState(settings.deadStockThresholdDays);
   const [forecastMode, setForecastMode] = useState(settings.forecastMode);
@@ -259,6 +275,8 @@ function SettingsContent() {
     setMonitoringFilter(settings.monitoringFilter);
     setMonitoringCollectionId(settings.monitoringCollectionId);
     setMonitoringTags(settings.monitoringTags);
+    setLocationMonitoringMode(settings.locationMonitoringMode);
+    setMonitoredLocationIds(settings.monitoredLocationIds);
     setLimitedEditionTag(settings.limitedEditionTag);
     setDeadStockThresholdDays(settings.deadStockThresholdDays);
     setForecastMode(settings.forecastMode);
@@ -279,6 +297,8 @@ function SettingsContent() {
     setMonitoringFilter(settings.monitoringFilter);
     setMonitoringCollectionId(settings.monitoringCollectionId);
     setMonitoringTags(settings.monitoringTags);
+    setLocationMonitoringMode(settings.locationMonitoringMode);
+    setMonitoredLocationIds(settings.monitoredLocationIds);
     setLimitedEditionTag(settings.limitedEditionTag);
     setDeadStockThresholdDays(settings.deadStockThresholdDays);
     setForecastMode(settings.forecastMode);
@@ -317,6 +337,8 @@ function SettingsContent() {
     fd.set("monitoringFilter", monitoringFilter);
     fd.set("monitoringCollectionId", monitoringCollectionId);
     fd.set("monitoringTags", monitoringTags);
+    fd.set("locationMonitoringMode", locationMonitoringMode);
+    fd.set("monitoredLocationIds", JSON.stringify(monitoredLocationIds));
     fd.set("brandLogoUrl", brandLogoUrl);
     fd.set("brandColor", brandColor || "#4f46e5");
     fd.set("brandSenderName", brandSenderName);
@@ -414,6 +436,14 @@ function SettingsContent() {
           onMonitoringFilterChange={(v) => { setMonitoringFilter(v); markDirty(); }}
           onMonitoringCollectionIdChange={(v) => { setMonitoringCollectionId(v); markDirty(); }}
           onMonitoringTagsChange={(v) => { setMonitoringTags(v); markDirty(); }}
+        />
+
+        <LocationMonitoringSection
+          locationMonitoringMode={locationMonitoringMode}
+          monitoredLocationIds={monitoredLocationIds}
+          locations={locations}
+          onLocationMonitoringModeChange={(v) => { setLocationMonitoringMode(v); markDirty(); }}
+          onMonitoredLocationIdsChange={(v) => { setMonitoredLocationIds(v); markDirty(); }}
         />
 
         <EnterpriseReportingSection

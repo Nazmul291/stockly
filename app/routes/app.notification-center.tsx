@@ -141,6 +141,8 @@ const DEFAULT_SETTINGS: SettingsData["settings"] = {
   monitoringFilter: "all",
   monitoringCollectionId: "",
   monitoringTags: "",
+  locationMonitoringMode: "all",
+  monitoredLocationIds: [],
   limitedEditionTag: "limited-edition",
   deadStockThresholdDays: 60,
   alertDeliveryMode: "daily",
