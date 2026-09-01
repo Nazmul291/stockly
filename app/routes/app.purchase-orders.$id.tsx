@@ -260,11 +260,14 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
         return { success: false as const, error: "Add at least one product with a quantity greater than zero." };
       }
       const platformOrderId = ((form.get("platformOrderId") as string) ?? "").trim() || undefined;
+      const isPlatform = po.orderType === "platform";
+      const now = new Date();
       await prisma.purchaseOrder.updateMany({
         where: { id, shop },
         data: {
-          status: "ordered",
-          orderedAt: new Date(),
+          status: isPlatform ? "confirmed" : "ordered",
+          orderedAt: now,
+          ...(isPlatform ? { confirmedAt: now } : {}),
           ...(platformOrderId ? { platformOrderId } : {}),
         },
       });

@@ -307,8 +307,15 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
             {po.currency}
           </span>
         )}
-        {po.sentToSupplierAt && <span style={{ fontSize: 13, color: "#6b7280" }}>Sent to supplier {new Date(po.sentToSupplierAt).toLocaleDateString()}</span>}
-        {po.orderedAt && !po.sentToSupplierAt && <span style={{ fontSize: 13, color: "#6b7280" }}>Ordered {new Date(po.orderedAt).toLocaleDateString()}</span>}
+        {!isPlatform && po.sentToSupplierAt && (
+          <span style={{ fontSize: 13, color: "#6b7280" }}>Sent to supplier {new Date(po.sentToSupplierAt).toLocaleDateString()}</span>
+        )}
+        {!isPlatform && po.orderedAt && !po.sentToSupplierAt && (
+          <span style={{ fontSize: 13, color: "#6b7280" }}>Ordered {new Date(po.orderedAt).toLocaleDateString()}</span>
+        )}
+        {isPlatform && po.orderedAt && (
+          <span style={{ fontSize: 13, color: "#6b7280" }}>Ordered on {po.platformName ?? "Platform"} {new Date(po.orderedAt).toLocaleDateString()}</span>
+        )}
         {po.receivedAt && <span style={{ fontSize: 13, color: "#6b7280" }}>Received {new Date(po.receivedAt).toLocaleDateString()}</span>}
       </div>
 
@@ -319,6 +326,8 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
       <div style={{ margin: "14px 0 18px", padding: "12px 14px", background: "#fff", border: "1px solid #e5e7eb", borderRadius: 10 }}>
         <PurchaseOrderTimeline
           status={po.status}
+          isPlatform={isPlatform}
+          orderType={po.orderType}
           createdAt={po.createdAt}
           orderedAt={po.orderedAt}
           sentToSupplierAt={po.sentToSupplierAt}

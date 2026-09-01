@@ -44,7 +44,7 @@ export function ManagePurchaseOrderModal({
   const isPlatform = po.orderType === "platform";
   const isDraft = po.status === "draft";
   const canResend = !isPlatform && po.status === "ordered";
-  const canReceive = po.status === "ordered" || po.status === "partially_received";
+  const canReceive = po.status === "ordered" || po.status === "confirmed" || po.status === "partially_received";
 
   const [lineEdits, setLineEdits] = useState<Record<string, { quantityOrdered: string; unitCost: string }>>(() =>
     Object.fromEntries(po.lineItems.map((li) => [li.id, { quantityOrdered: String(li.quantityOrdered), unitCost: li.unitCost != null ? String(li.unitCost) : "" }])),
@@ -100,8 +100,10 @@ export function ManagePurchaseOrderModal({
 
   useEffect(() => {
     if (actionFetcher.state !== "idle" || !actionFetcher.data?.success) return;
-    if (actionFetcher.data.intent === "order_now" || actionFetcher.data.intent === "mark_ordered") {
+    if (actionFetcher.data.intent === "order_now") {
       updatePurchaseOrder(po.id, { ...draftPatch(), status: "ordered" });
+    } else if (actionFetcher.data.intent === "mark_ordered") {
+      updatePurchaseOrder(po.id, { ...draftPatch(), status: isPlatform ? "confirmed" : "ordered" });
     }
     onChanged();
     if (actionFetcher.data.intent === "receive_items") onClose();
