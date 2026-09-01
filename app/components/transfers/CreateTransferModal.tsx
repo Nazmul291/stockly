@@ -11,6 +11,8 @@ export type ProductCandidate = {
   imageUrl: string | null;
   imageAlt?: string | null;
   currentQuantity: number;
+  originAvailable?: number;
+  hasStockAtOrigin?: boolean;
   locations?: Array<{ locationId: string; locationName: string; available: number }>;
 };
 
@@ -208,7 +210,7 @@ export function CreateTransferModal({
     if (!pickerOpen) return;
 
     setSearching(true);
-    const url = `/api/purchase-order-picker-stream?intent=search_products&search=${encodeURIComponent(debouncedPickerSearch)}`;
+    const url = `/api/transfers/products?originLocationId=${encodeURIComponent(originLocationId)}&search=${encodeURIComponent(debouncedPickerSearch)}`;
     fetch(url)
       .then((r) => r.json())
       .then((data) => {
@@ -220,7 +222,7 @@ export function CreateTransferModal({
       .finally(() => { if (active) setSearching(false); });
 
     return () => { active = false; };
-  }, [pickerOpen, debouncedPickerSearch]);
+  }, [pickerOpen, debouncedPickerSearch, originLocationId]);
 
   // Fetch unfulfilled orders for order picker
   useEffect(() => {
@@ -1477,38 +1479,57 @@ export function CreateTransferModal({
                     {pickerSearch.trim() ? `No products found matching "${pickerSearch}"` : "No products found in your Shopify catalog."}
                   </div>
                 ) : (
-                  groupByProduct(searchResults).map((group) => (
-                    <div
-                      key={group.productId}
-                      style={{
-                        marginBottom: 10,
-                        border: "1px solid #e2e8f0",
-                        borderRadius: 8,
-                        background: "#fff",
-                        overflow: "hidden",
-                      }}
-                    >
-                      {/* Product Header */}
+                  groupByProduct(searchResults).map((group) => {
+                    const groupTotalStock = group.variants.reduce((sum, v) => {
+                      const match = v.locations?.find((l) => normalizeLocId(l.locationId) === normalizeLocId(originLocationId));
+                      return sum + (match ? match.available : (v.originAvailable ?? 0));
+                    }, 0);
+
+                    return (
                       <div
+                        key={group.productId}
                         style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 12,
-                          padding: "10px 14px",
-                          background: "#f8fafc",
-                          borderBottom: "1px solid #f1f5f9",
+                          marginBottom: 10,
+                          border: groupTotalStock > 0 ? "1px solid #bbf7d0" : "1px solid #e2e8f0",
+                          borderRadius: 8,
+                          background: "#fff",
+                          overflow: "hidden",
                         }}
                       >
-                        <Thumbnail imageUrl={group.imageUrl} size={36} />
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontSize: 13, fontWeight: 700, color: "#1e293b", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                            {group.productTitle || "Untitled Product"}
+                        {/* Product Header */}
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: 12,
+                            padding: "10px 14px",
+                            background: groupTotalStock > 0 ? "#f0fdf4" : "#f8fafc",
+                            borderBottom: "1px solid #f1f5f9",
+                          }}
+                        >
+                          <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                            <Thumbnail imageUrl={group.imageUrl} size={36} />
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontSize: 13, fontWeight: 700, color: "#1e293b", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                                {group.productTitle || "Untitled Product"}
+                              </div>
+                              <div style={{ fontSize: 11, color: "#64748b" }}>
+                                {group.variants.length} {group.variants.length === 1 ? "variant" : "variants"}
+                              </div>
+                            </div>
                           </div>
-                          <div style={{ fontSize: 11, color: "#64748b" }}>
-                            {group.variants.length} {group.variants.length === 1 ? "variant" : "variants"}
-                          </div>
+
+                          {groupTotalStock > 0 ? (
+                            <span style={{ fontSize: 11, fontWeight: 700, color: "#047857", background: "#ecfdf5", border: "1px solid #a7f3d0", padding: "2px 8px", borderRadius: 10, flexShrink: 0 }}>
+                              ✓ {groupTotalStock} in stock at {originLocName}
+                            </span>
+                          ) : (
+                            <span style={{ fontSize: 11, fontWeight: 500, color: "#94a3b8", background: "#f1f5f9", padding: "2px 8px", borderRadius: 10, flexShrink: 0 }}>
+                              0 in {originLocName}
+                            </span>
+                          )}
                         </div>
-                      </div>
 
                       {/* Variant Rows */}
                       <div style={{ display: "flex", flexDirection: "column" }}>
@@ -1567,8 +1588,9 @@ export function CreateTransferModal({
                         })}
                       </div>
                     </div>
-                  ))
-                )}
+                  );
+                }))
+              }
               </div>
               <div style={{ padding: "12px 18px", borderTop: "1px solid #e2e8f0", display: "flex", justifyContent: "flex-end" }}>
                 <button
