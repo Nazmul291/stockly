@@ -8,25 +8,63 @@ function clampQuantity(value: number): number {
   return Math.max(0, Math.floor(value));
 }
 
+type AssignModalState = {
+  variantIds: string[];
+  title: string;
+  initialSupplierType?: "existing" | "platform";
+  initialSupplierId?: string | null;
+  initialPlatformName?: string | null;
+  initialPlatformUrl?: string | null;
+};
+
 function AssignSupplierModal({
   variantIds,
   productTitle,
+  initialSupplierType,
+  initialSupplierId,
+  initialPlatformName,
+  initialPlatformUrl,
   suppliers,
   onClose,
   onSuccess,
 }: {
   variantIds: string[];
   productTitle: string;
+  initialSupplierType?: "existing" | "platform";
+  initialSupplierId?: string | null;
+  initialPlatformName?: string | null;
+  initialPlatformUrl?: string | null;
   suppliers: { id: string; name: string; paymentTerms: string | null }[];
   onClose: () => void;
   onSuccess: () => void;
 }) {
-  const [supplierType, setSupplierType] = useState<"existing" | "platform">("existing");
-  const [selectedSupplierId, setSelectedSupplierId] = useState<string>(suppliers[0]?.id || "");
-  const [platformUrl, setPlatformUrl] = useState<string>("");
-  const [platformName, setPlatformName] = useState<string>("1688");
+  const [supplierType, setSupplierType] = useState<"existing" | "platform">(() => {
+    if (initialSupplierType) return initialSupplierType;
+    if (initialPlatformUrl || initialPlatformName) return "platform";
+    if (initialSupplierId) return "existing";
+    return "existing";
+  });
+  const [selectedSupplierId, setSelectedSupplierId] = useState<string>(() => {
+    if (initialSupplierId && suppliers.some((s) => s.id === initialSupplierId)) {
+      return initialSupplierId;
+    }
+    return suppliers[0]?.id || "";
+  });
+  const [platformUrl, setPlatformUrl] = useState<string>(initialPlatformUrl || "");
+  const [platformName, setPlatformName] = useState<string>(initialPlatformName || "1688");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const handleUrlChange = (val: string) => {
+    setPlatformUrl(val);
+    const lower = val.toLowerCase();
+    if (lower.includes("1688.com")) setPlatformName("1688");
+    else if (lower.includes("aliexpress.com")) setPlatformName("AliExpress");
+    else if (lower.includes("taobao.com")) setPlatformName("Taobao");
+    else if (lower.includes("alibaba.com")) setPlatformName("Alibaba");
+    else if (lower.includes("amazon.")) setPlatformName("Amazon");
+    else if (lower.includes("temu.com")) setPlatformName("Temu");
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -206,7 +244,7 @@ function AssignSupplierModal({
                   type="url"
                   placeholder="https://detail.1688.com/offer/..."
                   value={platformUrl}
-                  onChange={(e) => setPlatformUrl(e.target.value)}
+                  onChange={(e) => handleUrlChange(e.target.value)}
                   style={{ width: "100%", padding: "9px 12px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: 13, boxSizing: "border-box" }}
                 />
               </div>
@@ -264,7 +302,7 @@ export function SupervisedReorderGroup({
   onAssignmentSuccess?: () => void;
 }) {
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [assignModalData, setAssignModalData] = useState<{ variantIds: string[]; title: string } | null>(null);
+  const [assignModalData, setAssignModalData] = useState<AssignModalState | null>(null);
 
   const checkedLines = group.lines.filter((l) => checked.has(l.variantId));
   const subtotalUnits = checkedLines.reduce((sum, l) => sum + (qtyByVariant[l.variantId] ?? 0), 0);
@@ -522,12 +560,21 @@ export function SupervisedReorderGroup({
                   <td style={{ padding: "10px 12px" }}>
                     <button
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
+                        const isRowPlatform = line.lastOrderType === "platform" || (!group.supplierId && (!!line.supplierUrl || group.isPlatform)) || !!line.supplierUrl;
+                        const rowSupplierId = group.isUnassigned || isRowPlatform ? null : (group.supplierId || null);
+                        const rowPlatformName = line.lastPlatformName || group.platformName || (line.supplierUrl ? (line.supplierUrl.includes("aliexpress") ? "AliExpress" : line.supplierUrl.includes("taobao") ? "Taobao" : "1688") : "1688");
+                        const rowPlatformUrl = line.supplierUrl || group.platformUrl || "";
+
                         setAssignModalData({
                           variantIds: [line.variantId],
                           title: line.productTitle || "Product",
-                        })
-                      }
+                          initialSupplierType: isRowPlatform ? "platform" : rowSupplierId ? "existing" : "existing",
+                          initialSupplierId: rowSupplierId,
+                          initialPlatformName: rowPlatformName,
+                          initialPlatformUrl: rowPlatformUrl,
+                        });
+                      }}
                       style={{
                         padding: "4px 10px",
                         borderRadius: 6,
@@ -591,6 +638,10 @@ export function SupervisedReorderGroup({
                 setAssignModalData({
                   variantIds: checkedLines.map((l) => l.variantId),
                   title: `${checkedLines.length} Selected Variants`,
+                  initialSupplierType: group.isPlatform ? "platform" : "existing",
+                  initialSupplierId: group.isUnassigned || group.isPlatform ? null : group.supplierId,
+                  initialPlatformName: group.platformName || "1688",
+                  initialPlatformUrl: group.platformUrl || "",
                 })
               }
               style={{
@@ -658,6 +709,10 @@ export function SupervisedReorderGroup({
         <AssignSupplierModal
           variantIds={assignModalData.variantIds}
           productTitle={assignModalData.title}
+          initialSupplierType={assignModalData.initialSupplierType}
+          initialSupplierId={assignModalData.initialSupplierId}
+          initialPlatformName={assignModalData.initialPlatformName}
+          initialPlatformUrl={assignModalData.initialPlatformUrl}
           suppliers={suppliers}
           onClose={() => setAssignModalData(null)}
           onSuccess={handleAssignmentSuccess}
