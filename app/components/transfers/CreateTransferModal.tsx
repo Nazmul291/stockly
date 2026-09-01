@@ -1,7 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
 import type { ShopLocation } from "../../lib/purchase-order.server";
-import type { UnfulfilledOrderCandidate } from "../../routes/api.transfers.unfulfilled-orders";
 
 export type ProductCandidate = {
   productId: string;
@@ -13,6 +12,28 @@ export type ProductCandidate = {
   imageAlt: string | null;
   currentQuantity: number;
   locations?: Array<{ locationId: string; locationName: string; available: number }>;
+};
+
+export type UnfulfilledOrderCandidate = {
+  id: string;
+  name: string;
+  createdAt: string;
+  customerName: string | null;
+  displayFulfillmentStatus: string;
+  transferStatus?: string | null;
+  activeTransferNumber?: string | null;
+  activeTransferId?: string | null;
+  lineItems: Array<{
+    lineItemId: string;
+    productId: string;
+    variantId: string;
+    productTitle: string;
+    variantTitle: string | null;
+    sku: string | null;
+    imageUrl: string | null;
+    quantity: number;
+    locations?: Array<{ locationId: string; locationName: string; available: number }>;
+  }>;
 };
 
 type TransferLineState = {
@@ -244,6 +265,10 @@ export function CreateTransferModal({
   }
 
   function toggleOrderSelection(order: UnfulfilledOrderCandidate) {
+    if (order.transferStatus && order.transferStatus !== "cancelled") {
+      return; // Already part of another active or completed transfer!
+    }
+
     const nextSelected = new Set(selectedOrderIds);
     const isCurrentlySelected = nextSelected.has(order.id);
 
@@ -1536,6 +1561,7 @@ export function CreateTransferModal({
                   </div>
                 ) : (
                   unfulfilledOrders.map((order) => {
+                    const isAlreadyTransferred = Boolean(order.transferStatus && order.transferStatus !== "cancelled");
                     const isSelected = selectedOrderIds.has(order.id);
                     const totalUnits = order.lineItems.reduce((s, i) => s + i.quantity, 0);
 
@@ -1549,23 +1575,40 @@ export function CreateTransferModal({
                     return (
                       <div
                         key={order.id}
-                        onClick={() => toggleOrderSelection(order)}
+                        onClick={() => {
+                          if (!isAlreadyTransferred) toggleOrderSelection(order);
+                        }}
                         style={{
                           padding: "12px 14px",
                           borderRadius: 8,
-                          background: isSelected ? (hasShortage ? "#fffbeb" : "#eff6ff") : "#fff",
-                          border: isSelected
+                          background: isAlreadyTransferred
+                            ? "#f8fafc"
+                            : isSelected
+                            ? (hasShortage ? "#fffbeb" : "#eff6ff")
+                            : "#fff",
+                          border: isAlreadyTransferred
+                            ? "1px solid #e2e8f0"
+                            : isSelected
                             ? (hasShortage ? "1px solid #fed7aa" : "1px solid #bfdbfe")
                             : "1px solid #f1f5f9",
-                          cursor: "pointer",
+                          opacity: isAlreadyTransferred ? 0.65 : 1,
+                          cursor: isAlreadyTransferred ? "not-allowed" : "pointer",
                           marginBottom: 8,
                         }}
                       >
                         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
                           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                            <input type="checkbox" checked={isSelected} readOnly style={{ width: 16, height: 16 }} />
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              disabled={isAlreadyTransferred}
+                              readOnly
+                              style={{ width: 16, height: 16, cursor: isAlreadyTransferred ? "not-allowed" : "pointer" }}
+                            />
                             <div>
-                              <span style={{ fontSize: 14, fontWeight: 700, color: "#1e293b" }}>{order.name}</span>
+                              <span style={{ fontSize: 14, fontWeight: 700, color: isAlreadyTransferred ? "#64748b" : "#1e293b" }}>
+                                {order.name}
+                              </span>
                               {order.customerName && (
                                 <span style={{ fontSize: 12, color: "#64748b", marginLeft: 8 }}>
                                   ({order.customerName})
@@ -1574,7 +1617,27 @@ export function CreateTransferModal({
                             </div>
                           </div>
                           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                            {hasShortage ? (
+                            {isAlreadyTransferred ? (
+                              <span
+                                style={{
+                                  fontSize: 11,
+                                  fontWeight: 700,
+                                  background: order.transferStatus === "completed" ? "#ecfdf5" : "#e0f2fe",
+                                  color: order.transferStatus === "completed" ? "#065f46" : "#0369a1",
+                                  border: order.transferStatus === "completed" ? "1px solid #a7f3d0" : "1px solid #bae6fd",
+                                  padding: "2px 8px",
+                                  borderRadius: 10,
+                                }}
+                              >
+                                {order.transferStatus === "completed"
+                                  ? `✓ Transferred (${order.activeTransferNumber})`
+                                  : order.transferStatus === "in_transit"
+                                  ? `🚚 In Transit (${order.activeTransferNumber})`
+                                  : order.transferStatus === "partially_received"
+                                  ? `📦 Partial (${order.activeTransferNumber})`
+                                  : `📝 In Draft (${order.activeTransferNumber})`}
+                              </span>
+                            ) : hasShortage ? (
                               <span style={{ fontSize: 11, fontWeight: 700, background: "#ffedd5", color: "#c2410c", padding: "2px 8px", borderRadius: 10 }}>
                                 ⚠️ Needs PO in {originLocName}
                               </span>
@@ -1583,7 +1646,7 @@ export function CreateTransferModal({
                                 ✓ In Stock
                               </span>
                             )}
-                            <span style={{ fontSize: 12, fontWeight: 600, color: "#0f172a" }}>
+                            <span style={{ fontSize: 12, fontWeight: 600, color: isAlreadyTransferred ? "#64748b" : "#0f172a" }}>
                               {totalUnits} {totalUnits === 1 ? "unit" : "units"}
                             </span>
                             <span style={{ fontSize: 11, color: "#94a3b8" }}>
@@ -1593,24 +1656,30 @@ export function CreateTransferModal({
                         </div>
 
                         {/* Mini preview of order items */}
-                        <div style={{ paddingLeft: 26, display: "flex", gap: 6, flexWrap: "wrap" }}>
+                        <div style={{ paddingLeft: 26, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                          {isAlreadyTransferred && (
+                            <span style={{ fontSize: 11, fontWeight: 600, color: "#64748b", fontStyle: "italic", marginRight: 4 }}>
+                              Already included in transfer {order.activeTransferNumber} •
+                            </span>
+                          )}
                           {order.lineItems.map((li) => {
-                            const avail = li.locations?.find((l) => l.locationId === originLocationId)?.available ?? 0;
+                            const match = li.locations?.find((l) => normalizeLocId(l.locationId) === normalizeLocId(originLocationId));
+                            const avail = match ? match.available : 0;
                             const itemShort = li.quantity > avail;
                             return (
                               <span
                                 key={li.lineItemId}
                                 style={{
                                   fontSize: 11,
-                                  background: itemShort ? "#fee2e2" : "#f1f5f9",
-                                  color: itemShort ? "#991b1b" : "#475569",
+                                  background: isAlreadyTransferred ? "#e2e8f0" : itemShort ? "#fee2e2" : "#f1f5f9",
+                                  color: isAlreadyTransferred ? "#475569" : itemShort ? "#991b1b" : "#475569",
                                   padding: "2px 6px",
                                   borderRadius: 4,
-                                  border: itemShort ? "1px solid #fca5a5" : "none",
+                                  border: isAlreadyTransferred ? "none" : itemShort ? "1px solid #fca5a5" : "none",
                                 }}
                               >
                                 {li.productTitle} {li.variantTitle ? `(${li.variantTitle})` : ""} × {li.quantity}
-                                {itemShort && ` (only ${avail} at origin)`}
+                                {!isAlreadyTransferred && itemShort && ` (only ${avail} at origin)`}
                               </span>
                             );
                           })}

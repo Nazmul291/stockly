@@ -1,5 +1,6 @@
 import type { LoaderFunctionArgs } from "react-router";
 import { authenticate } from "../shopify.server";
+import prisma from "../db.server";
 
 const UNFULFILLED_ORDERS_QUERY = `
   query GetUnfulfilledOrders($query: String!, $first: Int!) {
@@ -69,6 +70,9 @@ export type UnfulfilledOrderCandidate = {
   createdAt: string;
   customerName: string | null;
   displayFulfillmentStatus: string;
+  transferStatus?: string | null;
+  activeTransferNumber?: string | null;
+  activeTransferId?: string | null;
   lineItems: Array<{
     lineItemId: string;
     productId: string;
@@ -83,7 +87,8 @@ export type UnfulfilledOrderCandidate = {
 };
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  const { admin } = await authenticate.admin(request);
+  const { admin, session } = await authenticate.admin(request);
+  const shop = session.shop;
   const url = new URL(request.url);
   const search = (url.searchParams.get("search") ?? "").trim();
   const first = Math.min(25, Math.max(1, parseInt(url.searchParams.get("first") || "25", 10)));
@@ -94,13 +99,60 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   }
 
   try {
-    const res = await admin.graphql(UNFULFILLED_ORDERS_QUERY, {
-      variables: { query: graphqlQuery, first },
-    });
+    const [res, activeTransferItems] = await Promise.all([
+      admin.graphql(UNFULFILLED_ORDERS_QUERY, {
+        variables: { query: graphqlQuery, first },
+      }),
+      prisma.inventoryTransferLineItem.findMany({
+        where: {
+          orderId: { not: null },
+          transfer: {
+            shop,
+            status: { in: ["draft", "in_transit", "partially_received", "completed"] },
+          },
+        },
+        select: {
+          orderId: true,
+          orderName: true,
+          transfer: {
+            select: {
+              id: true,
+              transferNumber: true,
+              status: true,
+            },
+          },
+        },
+      }),
+    ]);
+
+    const activeOrderTransfersMap = new Map<string, { transferId: string; transferNumber: string; status: string }>();
+    for (const item of activeTransferItems) {
+      if (item.orderId) {
+        const cleanId = item.orderId.replace(/^gid:\/\/shopify\/Order\//, "").trim();
+        activeOrderTransfersMap.set(cleanId, {
+          transferId: item.transfer.id,
+          transferNumber: item.transfer.transferNumber,
+          status: item.transfer.status,
+        });
+      }
+      if (item.orderName) {
+        const cleanName = item.orderName.replace(/^#/, "").trim().toLowerCase();
+        activeOrderTransfersMap.set(cleanName, {
+          transferId: item.transfer.id,
+          transferNumber: item.transfer.transferNumber,
+          status: item.transfer.status,
+        });
+      }
+    }
+
     const json = await res.json();
     const edges = json.data?.orders?.edges ?? [];
 
     const orders: UnfulfilledOrderCandidate[] = edges.map(({ node }: any) => {
+      const rawOrderId = String(node.id).replace(/^gid:\/\/shopify\/Order\//, "").trim();
+      const rawOrderName = String(node.name || "").replace(/^#/, "").trim().toLowerCase();
+      const existingTransfer = activeOrderTransfersMap.get(rawOrderId) || activeOrderTransfersMap.get(rawOrderName) || null;
+
       const lineItems = (node.lineItems?.edges ?? [])
         .map(({ node: li }: any) => {
           const qty = li.unfulfilledQuantity > 0 ? li.unfulfilledQuantity : li.currentQuantity > 0 ? li.currentQuantity : li.quantity;
@@ -140,6 +192,9 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
         createdAt: node.createdAt,
         customerName: null,
         displayFulfillmentStatus: node.displayFulfillmentStatus,
+        transferStatus: existingTransfer?.status ?? null,
+        activeTransferNumber: existingTransfer?.transferNumber ?? null,
+        activeTransferId: existingTransfer?.transferId ?? null,
         lineItems,
       };
     }).filter((o: UnfulfilledOrderCandidate) => o.lineItems.length > 0);

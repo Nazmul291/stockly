@@ -71,6 +71,43 @@ export function buildTrackingUrl(carrier: string | null | undefined, trackingNum
   return `https://t.17track.net/en#nums=${encodeURIComponent(num)}`;
 }
 
+export async function syncOrderTransferMetafields(
+  admin: AdminApiContext,
+  orderIds: string[],
+  status: "in_transit" | "completed" | "draft" | "cancelled",
+  transferNumber?: string,
+) {
+  if (!orderIds || orderIds.length === 0) return;
+  const uniqueOrderIds = Array.from(new Set(orderIds.filter(Boolean)));
+  const metafields = uniqueOrderIds.map((id) => {
+    const ownerId = id.startsWith("gid://shopify/Order/") ? id : `gid://shopify/Order/${id}`;
+    return {
+      ownerId,
+      namespace: "stock_alert",
+      key: "transfer_status",
+      value: status,
+      type: "single_line_text_field",
+    };
+  });
+
+  const mutation = `
+    mutation setOrderTransferMetafields($metafields: [MetafieldsSetInput!]!) {
+      metafieldsSet(metafields: $metafields) {
+        userErrors {
+          field
+          message
+        }
+      }
+    }
+  `;
+
+  try {
+    await admin.graphql(mutation, { variables: { metafields } });
+  } catch (err) {
+    console.warn("Failed to set Shopify order transfer metafields:", err);
+  }
+}
+
 export async function nextTransferNumber(
   tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
   shop: string,
@@ -187,6 +224,14 @@ export async function createInventoryTransfer(
     });
   }
 
+  // Sync Shopify order metafields for order-based items
+  if (admin) {
+    const orderIds = resolvedLines.map((l) => l.orderId).filter(Boolean) as string[];
+    if (orderIds.length > 0) {
+      await syncOrderTransferMetafields(admin, orderIds, autoShip ? "in_transit" : "draft", transfer.transferNumber);
+    }
+  }
+
   return transfer;
 }
 
@@ -286,6 +331,10 @@ export async function shipInventoryTransfer(
 
   if (admin) {
     await deductOriginInventory(admin, transfer.originLocationId, transfer.lineItems);
+    const orderIds = transfer.lineItems.map((l) => l.orderId).filter(Boolean) as string[];
+    if (orderIds.length > 0) {
+      await syncOrderTransferMetafields(admin, orderIds, "in_transit", transfer.transferNumber);
+    }
   }
 
   return prisma.inventoryTransfer.update({
@@ -364,6 +413,13 @@ export async function receiveInventoryTransferItems(
         ? "partially_received"
         : transfer.status;
 
+    if (nextStatus === "completed" && admin) {
+      const orderIds = transfer.lineItems.map((l) => l.orderId).filter(Boolean) as string[];
+      if (orderIds.length > 0) {
+        await syncOrderTransferMetafields(admin, orderIds, "completed", transfer.transferNumber);
+      }
+    }
+
     return tx.inventoryTransfer.update({
       where: { id: transfer.id },
       data: {
@@ -406,6 +462,13 @@ export async function cancelInventoryTransfer(
         unreceivedLines,
         "movement_canceled",
       ).catch((err) => console.warn("Failed to restore cancelled transfer stock to origin:", err));
+    }
+  }
+
+  if (admin) {
+    const orderIds = transfer.lineItems.map((l) => l.orderId).filter(Boolean) as string[];
+    if (orderIds.length > 0) {
+      await syncOrderTransferMetafields(admin, orderIds, "cancelled", transfer.transferNumber);
     }
   }
 
