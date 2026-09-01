@@ -98,10 +98,12 @@ export function buildTrackedProductRow(
   const first = rows[0];
   const statuses = rows.map((r) => r.inventoryStatus as string);
   const stockOutDaysValues = rows.map((r) => r.stockOutDays).filter((d): d is number => d != null);
-  // Effective per-variant rate (manual override takes precedence, same as
-  // webhooks.inventory.tsx's stockOutDays recompute), summed across variants
-  // so the product row shows total units/day across all of a product's SKUs.
-  const salesVelocityValues = rows.map((r) => r.manualDailySales ?? r.avgDailySales).filter((v): v is number => v != null);
+  // avgDailySales/manualDailySales are already product-level: Shopify order
+  // line items only carry a product id (not a variant id), so velocity.server.ts
+  // can only compute one rate per product and writes that same value onto every
+  // variant's row (same for manualDailySales, set identically across variants by
+  // app.products.$productId.tsx). So any row's value already represents the
+  // whole product — summing across rows would multiply it by variant count.
 
   const variants: VariantStatusRow[] = rows.map((r) => ({
     id: r.id,
@@ -110,6 +112,8 @@ export function buildTrackedProductRow(
     sku: r.sku,
     currentQuantity: r.currentQuantity,
     inventoryStatus: r.inventoryStatus as string,
+    stockOutDays: r.stockOutDays,
+    expectedRestockDate: r.expectedRestockDate?.toISOString().slice(0, 10) ?? null,
   }));
 
   return {
@@ -127,7 +131,7 @@ export function buildTrackedProductRow(
     shopifyStatus: overrides?.shopifyStatus ?? "ACTIVE",
     inventoryItemId: null,
     stockOutDays: stockOutDaysValues.length > 0 ? Math.min(...stockOutDaysValues) : null,
-    avgDailySales: salesVelocityValues.length > 0 ? salesVelocityValues.reduce((sum, v) => sum + v, 0) : null,
+    avgDailySales: first.manualDailySales ?? first.avgDailySales ?? null,
     manualDailySales: first.manualDailySales ?? null,
     expectedRestockDate: first.expectedRestockDate?.toISOString().slice(0, 10) ?? null,
     supplierId: first.supplierId,

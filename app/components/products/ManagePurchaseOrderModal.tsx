@@ -5,8 +5,6 @@ import { STATUS_STYLE } from "../purchase-orders/PurchaseOrderList";
 import type { ProductPurchaseOrderRow } from "../../lib/product-detail.server";
 import { useProductDetailStore } from "../../stores/product-detail-store";
 import { StatusPill } from "../StatusPill";
-import { buildReceiptDrafts, isReceiveLocationMissing, isLineFullyReceived, remainingToReceive } from "../../lib/purchase-order-receive";
-import { canReceive as canReceiveStatus } from "../../lib/purchase-order-status";
 
 type ActionResult = { success: boolean; error?: string; intent?: string };
 
@@ -47,12 +45,16 @@ export function ManagePurchaseOrderModal({
 
   const isDraft = po.status === "draft";
   const canResend = po.status === "ordered";
-  const canReceive = canReceiveStatus(po.status);
+  const canReceive = po.status === "ordered" || po.status === "partially_received";
 
   const [lineEdits, setLineEdits] = useState<Record<string, { quantityOrdered: string; unitCost: string }>>(() =>
     Object.fromEntries(po.lineItems.map((li) => [li.id, { quantityOrdered: String(li.quantityOrdered), unitCost: li.unitCost != null ? String(li.unitCost) : "" }])),
   );
   const [supplierId, setSupplierId] = useState(po.supplierId);
+  const [referenceNumber, setReferenceNumber] = useState(po.referenceNumber ?? "");
+  const [supplierNote, setSupplierNote] = useState(po.supplierNote ?? "");
+  const [terms, setTerms] = useState(po.terms ?? "");
+  const [tagsInput, setTagsInput] = useState(po.tags.join(", "));
 
   const [quantities, setQuantities] = useState<Record<string, string>>(() =>
     Object.fromEntries(po.lineItems.map((li) => [li.id, String(Math.max(0, li.quantityOrdered - li.quantityReceived))])),
@@ -65,6 +67,10 @@ export function ManagePurchaseOrderModal({
   // submit to the server, and applies it straight to the store so the row
   // beneath (and this still-open modal, via its `po` prop) reflect it
   // immediately instead of waiting on onChanged()'s background refetch.
+  function currentTags() {
+    return tagsInput.split(",").map((t: string) => t.trim()).filter(Boolean);
+  }
+
   function draftPatch() {
     const supplierName = suppliers.find((s) => s.id === supplierId)?.name ?? po.supplierName;
     const lineItems = po.lineItems.map((li) => ({
@@ -77,6 +83,10 @@ export function ManagePurchaseOrderModal({
       supplierName,
       lineItems,
       quantityOrdered: lineItems.reduce((sum, li) => sum + li.quantityOrdered, 0),
+      referenceNumber: referenceNumber.trim() || null,
+      supplierNote: supplierNote.trim() || null,
+      terms: terms.trim() || null,
+      tags: currentTags(),
     };
   }
 
@@ -102,7 +112,15 @@ export function ManagePurchaseOrderModal({
   function saveChanges() {
     const patch = draftPatch();
     editFetcher.submit(
-      { intent: "update_line_items", lineItems: JSON.stringify(patch.lineItems.map((li) => ({ id: li.id, quantityOrdered: li.quantityOrdered, unitCost: li.unitCost }))), supplierId },
+      {
+        intent: "update_line_items",
+        lineItems: JSON.stringify(patch.lineItems.map((li) => ({ id: li.id, quantityOrdered: li.quantityOrdered, unitCost: li.unitCost }))),
+        supplierId,
+        referenceNumber,
+        supplierNote,
+        terms,
+        tags: JSON.stringify(patch.tags),
+      },
       { method: "post", action: `/app/purchase-orders/${po.id}` },
     );
   }
@@ -110,7 +128,15 @@ export function ManagePurchaseOrderModal({
   function orderNow() {
     const patch = draftPatch();
     actionFetcher.submit(
-      { intent: "order_now", lineItems: JSON.stringify(patch.lineItems.map((li) => ({ id: li.id, quantityOrdered: li.quantityOrdered, unitCost: li.unitCost }))), supplierId },
+      {
+        intent: "order_now",
+        lineItems: JSON.stringify(patch.lineItems.map((li) => ({ id: li.id, quantityOrdered: li.quantityOrdered, unitCost: li.unitCost }))),
+        supplierId,
+        referenceNumber,
+        supplierNote,
+        terms,
+        tags: JSON.stringify(patch.tags),
+      },
       { method: "post", action: `/app/purchase-orders/${po.id}` },
     );
   }
@@ -119,10 +145,19 @@ export function ManagePurchaseOrderModal({
     actionFetcher.submit({ intent }, { method: "post", action: `/app/purchase-orders/${po.id}` });
   }
 
-  const locationMissing = isReceiveLocationMissing(po.lineItems, quantities, locationEdits);
+  const locationMissing = po.lineItems.some((li) => {
+    const qty = Math.max(0, parseInt(quantities[li.id] ?? "0") || 0);
+    return qty > 0 && !li.locationId && li.locations.length > 1 && !locationEdits[li.id];
+  });
 
   function handleReceive() {
-    const receipts = buildReceiptDrafts(po.lineItems, quantities, locationEdits);
+    const receipts = po.lineItems
+      .map((li) => ({
+        lineItemId: li.id,
+        quantityReceived: Math.max(0, parseInt(quantities[li.id] ?? "0") || 0),
+        locationId: locationEdits[li.id] || undefined,
+      }))
+      .filter((r) => r.quantityReceived > 0);
     if (receipts.length === 0) return;
     actionFetcher.submit(
       { intent: "receive_items", receipts: JSON.stringify(receipts) },
@@ -175,6 +210,39 @@ export function ManagePurchaseOrderModal({
                 ))}
               </select>
 
+              <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 14 }}>
+                <div>
+                  <label style={{ display: "block", fontSize: 12, color: "#6b7280", marginBottom: 4 }}>Reference number</label>
+                  <input
+                    type="text" maxLength={255} value={referenceNumber} onChange={(e) => setReferenceNumber(e.target.value)}
+                    style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box" }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: "block", fontSize: 12, color: "#6b7280", marginBottom: 4 }}>Note to supplier</label>
+                  <textarea
+                    rows={2} maxLength={5000} value={supplierNote} onChange={(e) => setSupplierNote(e.target.value)}
+                    style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box", resize: "vertical" }}
+                  />
+                </div>
+                <div style={{ display: "flex", gap: 10 }}>
+                  <div style={{ flex: 1 }}>
+                    <label style={{ display: "block", fontSize: 12, color: "#6b7280", marginBottom: 4 }}>Terms</label>
+                    <input
+                      type="text" value={terms} onChange={(e) => setTerms(e.target.value)}
+                      style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box" }}
+                    />
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    <label style={{ display: "block", fontSize: 12, color: "#6b7280", marginBottom: 4 }}>Tags</label>
+                    <input
+                      type="text" placeholder="Comma separated" value={tagsInput} onChange={(e) => setTagsInput(e.target.value)}
+                      style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box" }}
+                    />
+                  </div>
+                </div>
+              </div>
+
               <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 20 }}>
                 {po.lineItems.map((li) => (
                   <div key={li.id} style={{ border: "1px solid #f3f4f6", borderRadius: 8, padding: "10px 12px" }}>
@@ -214,8 +282,7 @@ export function ManagePurchaseOrderModal({
               <p style={{ margin: "0 0 10px", fontWeight: 600, fontSize: 13, color: "#374151" }}>Receive items</p>
               <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
                 {po.lineItems.map((li) => {
-                  const remaining = remainingToReceive(li);
-                  const fullyReceived = isLineFullyReceived(li);
+                  const remaining = Math.max(0, li.quantityOrdered - li.quantityReceived);
                   return (
                     <div key={li.id} style={{ border: "1px solid #f3f4f6", borderRadius: 8, padding: "10px 12px" }}>
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 8 }}>
@@ -225,14 +292,6 @@ export function ManagePurchaseOrderModal({
                         </span>
                         <span style={{ fontSize: 12, color: "#6b7280", whiteSpace: "nowrap" }}>{li.quantityReceived} / {li.quantityOrdered} received</span>
                       </div>
-                      {fullyReceived ? (
-                        // Fully delivered — no input, because the server
-                        // clamps to the remainder and anything typed here
-                        // would be silently discarded.
-                        <span style={{ display: "inline-block", background: "#d1fae5", color: "#065f46", fontSize: 11.5, fontWeight: 700, borderRadius: 20, padding: "3px 10px" }}>
-                          Received in full
-                        </span>
-                      ) : (
                       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                         <label style={{ fontSize: 12, color: "#6b7280" }}>
                           Qty received
@@ -268,7 +327,6 @@ export function ManagePurchaseOrderModal({
                           </>
                         )}
                       </div>
-                      )}
                     </div>
                   );
                 })}

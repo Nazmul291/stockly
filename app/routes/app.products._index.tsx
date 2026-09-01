@@ -20,6 +20,7 @@ import { ProductsTable } from "../components/products/ProductsTable";
 import { ProductsBulkActionBar } from "../components/products/ProductsBulkActionBar";
 import { ProductsPagination } from "../components/products/ProductsPagination";
 import { CreatePurchaseOrderModal } from "../components/purchase-orders/CreatePurchaseOrderModal";
+import { getShopLocations } from "../lib/purchase-order.server";
 import type { ProductsData } from "../lib/products-data.server";
 import { useProductsStore, type ProductsStore } from "../stores/products-store";
 import type { InventoryStatus } from "@prisma/client";
@@ -79,14 +80,14 @@ type SyncVariantRow = {
 };
 
 const SYNC_PRODUCTS_GRAPHQL = `
-  query getProducts($first: Int!, $after: String, $query: String) {
+  query getProducts($first: Int!, $variantsFirst: Int!, $inventoryLevelsFirst: Int!, $after: String, $query: String) {
     products(first: $first, after: $after, query: $query) {
       edges {
         node {
           id title status tags vendor
           featuredMedia { preview { image { url altText } } }
           customThreshold: metafield(namespace: "stock_alert", key: "custom_threshold") { value }
-          variants(first: 100) {
+          variants(first: $variantsFirst) {
             edges {
               node {
                 id title sku inventoryQuantity
@@ -95,7 +96,7 @@ const SYNC_PRODUCTS_GRAPHQL = `
                 inventoryItem {
                   id
                   tracked
-                  inventoryLevels(first: 50) {
+                  inventoryLevels(first: $inventoryLevelsFirst) {
                     edges {
                       node {
                         location { id }
@@ -215,9 +216,26 @@ async function runProductSync({ admin, shop, plan, maxProducts, threshold, monit
   let hasNextPage = true;
   let pageCount = 0;
 
+  // 1. Detect how many active locations the store actually has
+  const shopLocations = await getShopLocations(admin).catch(() => []);
+  const locationsCount = Math.max(1, Math.min(shopLocations.length || 1, 50));
+
+  // 2. Maximum variant limit (Shopify supports up to 250 variants per product)
+  const variantsFirst = 250;
+
+  // 3. Dynamically compute optimal batchSize targeting ~800-850 cost (under 1000 limit)
+  // Shopify GraphQL query cost formula:
+  // Base cost = 2
+  // Per product cost = 5 (product fields & metafield) + variantsFirst * (0.20 + locationsCount * 0.01)
+  const costPerProduct = 5 + variantsFirst * (0.20 + locationsCount * 0.01);
+  const targetCost = 850;
+  const optimalBatchSize = Math.max(5, Math.min(25, Math.floor((targetCost - 2) / costPerProduct)));
+
+  console.log(`[Sync] Store has ${locationsCount} location(s). Batch size set to ${optimalBatchSize} products (variants limit: ${variantsFirst}, target cost: ~${Math.round(2 + optimalBatchSize * costPerProduct)}/1000)`);
+
   try {
     while (hasNextPage && seenProductIds.size < maxProducts) {
-      const batchSize = Math.min(250, maxProducts - seenProductIds.size);
+      const batchSize = Math.min(optimalBatchSize, maxProducts - seenProductIds.size);
       const filterQuery =
         monitoringFilter === "collection" && monitoringCollectionId
           ? `collection_id:${monitoringCollectionId}`
@@ -226,7 +244,13 @@ async function runProductSync({ admin, shop, plan, maxProducts, threshold, monit
           : null;
       const syncQuery = filterQuery ? `status:active AND (${filterQuery})` : "status:active";
       const gqlResponse = await admin.graphql(SYNC_PRODUCTS_GRAPHQL, {
-        variables: { first: batchSize, after: cursor, query: syncQuery },
+        variables: {
+          first: batchSize,
+          variantsFirst,
+          inventoryLevelsFirst: locationsCount,
+          after: cursor,
+          query: syncQuery,
+        },
       });
       const gqlJson: SyncProductsResponse = await gqlResponse.json();
 
