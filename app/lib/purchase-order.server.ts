@@ -247,6 +247,7 @@ export type ProductPickerRow = {
   stockOutDays: number | null;
   avgDailySales: number | null;
   unitCost: number | null;
+  lastUnitCost?: number | null;
   price: string | null;
   compareAtPrice: string | null;
   supplierId: string | null;
@@ -308,6 +309,7 @@ export async function searchTrackedProducts(shop: string, opts: { search?: strin
     stockOutDays: row.stockOutDays,
     avgDailySales: row.avgDailySales,
     unitCost: row.unitCost,
+    lastUnitCost: row.unitCost ?? null,
     price: null,
     compareAtPrice: null,
     supplierId: row.supplierId,
@@ -873,7 +875,7 @@ export async function getVariantPricing(admin: AdminApiContext, variantIds: bigi
 // both the product-detail page and the general Purchase Orders picker, so
 // their SKU, Unit Cost, and Price columns default to whatever Shopify
 // actually has right now instead of a possibly-stale synced copy.
-export async function withLiveUnitCost<T extends { variantId: string; sku: string | null; unitCost: number | null; price: string | null; compareAtPrice: string | null }>(
+export async function withLiveUnitCost<T extends { variantId: string; sku: string | null; unitCost: number | null; lastUnitCost?: number | null; price: string | null; compareAtPrice: string | null }>(
   admin: AdminApiContext,
   rows: T[],
 ): Promise<T[]> {
@@ -886,6 +888,7 @@ export async function withLiveUnitCost<T extends { variantId: string; sku: strin
       ...r,
       sku: live?.sku ?? r.sku,
       unitCost: isNaN(liveCost) ? r.unitCost : liveCost,
+      lastUnitCost: r.lastUnitCost ?? r.unitCost ?? null,
       price: live?.price ?? r.price,
       compareAtPrice: live?.compareAtPrice ?? r.compareAtPrice,
     };

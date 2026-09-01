@@ -36,6 +36,7 @@ export type CandidateRow = {
   currentQuantity: number;
   suggestedQuantity: number;
   unitCost: number | null;
+  lastUnitCost?: number | null;
   price: string | null;
   compareAtPrice: string | null;
   supplierUrl?: string | null;
@@ -52,7 +53,50 @@ function formatMoney(n: number, curr = "USD"): string {
   return `${sym}${n.toFixed(2)}`;
 }
 
-function rowToLine(row: CandidateRow): LineState {
+function computeInitialUnitCost(
+  row: CandidateRow,
+  selectedCurrency = "USD",
+  shopCurrency = "USD",
+  rates: Record<string, number> = {},
+): string {
+  // 1. If we have a past recorded unit cost in this exact currency, preserve it
+  if (
+    row.lastCurrency &&
+    row.lastCurrency.toUpperCase() === selectedCurrency.toUpperCase() &&
+    row.lastUnitCost != null &&
+    row.lastUnitCost > 0
+  ) {
+    return String(row.lastUnitCost);
+  }
+
+  // 2. If row has no shop base cost, return empty
+  if (row.unitCost == null || row.unitCost <= 0) {
+    return "";
+  }
+
+  // 3. If selected currency matches shop base currency, return base cost
+  if (selectedCurrency.toUpperCase() === shopCurrency.toUpperCase()) {
+    return String(row.unitCost);
+  }
+
+  // 4. Convert shop base unit cost (e.g. USD) to selected currency (e.g. CNY)
+  const fromRate = rates[selectedCurrency.toUpperCase()] || 1;
+  const toRate = rates[shopCurrency.toUpperCase()] || 1;
+  const fxRate = fromRate > 0 ? toRate / fromRate : 1;
+  if (fxRate > 0) {
+    const convertedCost = row.unitCost / fxRate;
+    return (Math.round(convertedCost * 100) / 100).toFixed(2);
+  }
+
+  return String(row.unitCost);
+}
+
+function rowToLine(
+  row: CandidateRow,
+  selectedCurrency = "USD",
+  shopCurrency = "USD",
+  rates: Record<string, number> = {},
+): LineState {
   return {
     productId: row.productId,
     productTitle: row.productTitle,
@@ -68,7 +112,7 @@ function rowToLine(row: CandidateRow): LineState {
     // merchant's input instead of silently ordering 1 of something they
     // only meant to review.
     quantityOrdered: row.suggestedQuantity > 0 ? String(row.suggestedQuantity) : "",
-    unitCost: row.unitCost != null ? String(row.unitCost) : "",
+    unitCost: computeInitialUnitCost(row, selectedCurrency, shopCurrency, rates),
     supplierUrl: row.supplierUrl ?? null,
   };
 }
@@ -150,12 +194,73 @@ export function CreatePurchaseOrderModal({
       .then((r) => r.json())
       .then((data) => {
         if (active && data.success) {
-          setExchangeData({ shopCurrency: data.shopCurrency || "USD", rates: data.rates || {} });
+          const shopCurr = data.shopCurrency || "USD";
+          const rates = data.rates || {};
+          setExchangeData({ shopCurrency: shopCurr, rates });
+
+          // If initial currency is foreign and lines were initialized before rates were loaded,
+          // dynamically convert any lines carrying raw shop base cost to the selected currency
+          if (initialCurrency.toUpperCase() !== shopCurr.toUpperCase() && preselect?.rows?.length) {
+            setLines((prev) => {
+              const next: Record<string, LineState> = {};
+              for (const [vId, line] of Object.entries(prev)) {
+                const candidateRow = preselect.rows.find((r) => r.variantId === vId);
+                if (candidateRow) {
+                  const recalculated = computeInitialUnitCost(candidateRow, initialCurrency, shopCurr, rates);
+                  next[vId] = { ...line, unitCost: recalculated };
+                } else {
+                  next[vId] = line;
+                }
+              }
+              return next;
+            });
+          }
         }
       })
       .catch((err) => console.warn("Failed to fetch exchange rates:", err));
     return () => { active = false; };
   }, []);
+
+  function handleCurrencyChange(newCurrency: string) {
+    const prevCurrency = currency;
+    setCurrency(newCurrency);
+    if (!exchangeData || prevCurrency.toUpperCase() === newCurrency.toUpperCase()) return;
+
+    const { shopCurrency, rates } = exchangeData;
+    const fromPrevRate = rates[prevCurrency.toUpperCase()] || 1;
+    const toPrevRate = rates[shopCurrency.toUpperCase()] || 1;
+    const prevFxRate = fromPrevRate > 0 ? toPrevRate / fromPrevRate : 1;
+
+    const fromNewRate = rates[newCurrency.toUpperCase()] || 1;
+    const toNewRate = rates[shopCurrency.toUpperCase()] || 1;
+    const newFxRate = fromNewRate > 0 ? toNewRate / fromNewRate : 1;
+
+    setLines((prev) => {
+      const next: Record<string, LineState> = {};
+      for (const [vId, line] of Object.entries(prev)) {
+        if (line.unitCost.trim() === "" || isNaN(parseFloat(line.unitCost))) {
+          next[vId] = line;
+          continue;
+        }
+        const currentCost = parseFloat(line.unitCost);
+        // Cost in shop base currency
+        const costInShopCurrency = prevCurrency.toUpperCase() === shopCurrency.toUpperCase()
+          ? currentCost
+          : currentCost * prevFxRate;
+        
+        // Cost in new currency
+        const convertedCost = newCurrency.toUpperCase() === shopCurrency.toUpperCase()
+          ? costInShopCurrency
+          : costInShopCurrency / newFxRate;
+        
+        next[vId] = {
+          ...line,
+          unitCost: (Math.round(convertedCost * 100) / 100).toFixed(2),
+        };
+      }
+      return next;
+    });
+  }
 
   // Suppliers created inline this session, merged on top of the `suppliers`
   // prop rather than a useState(suppliers) snapshot — a prop that arrives
@@ -310,7 +415,7 @@ export function CreatePurchaseOrderModal({
       if (picked?.paymentTerms) setTerms(paymentTermsLabel(picked.paymentTerms) ?? picked.paymentTerms);
     }
     if (picked?.currency && !preselect?.defaultCurrency) {
-      setCurrency(picked.currency);
+      handleCurrencyChange(picked.currency);
     }
   }
 
@@ -355,11 +460,13 @@ export function CreatePurchaseOrderModal({
     setSupplierIdOverride(result.supplier.id);
     setShowNewSupplierForm(false);
     if (!terms.trim() && paymentTerms) setTerms(paymentTermsLabel(paymentTerms) ?? paymentTerms);
-    if (newSupplierCurrency && !preselect?.defaultCurrency) setCurrency(newSupplierCurrency);
+    if (newSupplierCurrency && !preselect?.defaultCurrency) handleCurrencyChange(newSupplierCurrency);
     resetNewSupplierForm();
   }
 
   function toggleLine(row: CandidateRow) {
+    const shopCurr = exchangeData?.shopCurrency || "USD";
+    const rates = exchangeData?.rates || {};
     setLines((prev) => {
       if (orderType === "platform") {
         if (prev[row.variantId]) {
@@ -374,17 +481,17 @@ export function CreatePurchaseOrderModal({
             handlePlatformUrlChange(row.supplierUrl);
           }
           if (row.lastCurrency && !preselect?.defaultCurrency) {
-            setCurrency(row.lastCurrency);
+            handleCurrencyChange(row.lastCurrency);
           }
-          return { [row.variantId]: rowToLine(row) };
+          return { [row.variantId]: rowToLine(row, row.lastCurrency || currency, shopCurr, rates) };
         }
         if (row.supplierUrl && !platformUrl) {
           handlePlatformUrlChange(row.supplierUrl);
         }
         if (row.lastCurrency && !preselect?.defaultCurrency) {
-          setCurrency(row.lastCurrency);
+          handleCurrencyChange(row.lastCurrency);
         }
-        return { ...prev, [row.variantId]: rowToLine(row) };
+        return { ...prev, [row.variantId]: rowToLine(row, row.lastCurrency || currency, shopCurr, rates) };
       }
 
       if (prev[row.variantId]) {
@@ -392,7 +499,7 @@ export function CreatePurchaseOrderModal({
         delete next[row.variantId];
         return next;
       }
-      return { ...prev, [row.variantId]: rowToLine(row) };
+      return { ...prev, [row.variantId]: rowToLine(row, currency, shopCurr, rates) };
     });
   }
 
@@ -602,7 +709,7 @@ export function CreatePurchaseOrderModal({
                   <label style={{ display: "block", fontSize: 12, fontWeight: 500, color: "#6b7280", marginBottom: 4 }}>Currency</label>
                   <select
                     value={currency}
-                    onChange={(e) => setCurrency(e.target.value)}
+                    onChange={(e) => handleCurrencyChange(e.target.value)}
                     style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "7px 10px", fontSize: 13, boxSizing: "border-box" }}
                   >
                     {CURRENCY_OPTIONS.map((c) => (
@@ -766,7 +873,7 @@ export function CreatePurchaseOrderModal({
                   <label style={{ display: "block", fontSize: 12, fontWeight: 500, color: "#6b7280", marginBottom: 4 }}>Currency</label>
                   <select
                     value={currency}
-                    onChange={(e) => setCurrency(e.target.value)}
+                    onChange={(e) => handleCurrencyChange(e.target.value)}
                     style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "7px 10px", fontSize: 13, boxSizing: "border-box" }}
                   >
                     {CURRENCY_OPTIONS.map((c) => (

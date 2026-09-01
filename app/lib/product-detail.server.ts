@@ -19,6 +19,8 @@ export type ProductDetailVariantForPo = {
   currentQuantity: number;
   suggestedQuantity: number;
   unitCost: number | null;
+  lastUnitCost?: number | null;
+  lastCurrency?: string | null;
   // Live from Shopify (see getVariantPricing) — null only if that lookup
   // failed, in which case the Create Purchase Order card's Price column is
   // just left blank for that variant.
@@ -360,6 +362,8 @@ export async function getProductDetail(shop: string, productId: string, plan: st
         effectiveThreshold,
       }).suggestedQuantity,
       unitCost: !isNaN(liveUnitCost) ? liveUnitCost : r.unitCost,
+      lastUnitCost: r.unitCost ?? null,
+      lastCurrency: r.lastCurrency ?? null,
       price: pricingByVariant.get(r.variantId.toString())?.price ?? null,
       compareAtPrice: pricingByVariant.get(r.variantId.toString())?.compareAtPrice ?? null,
       locations: (locationsByVariant.get(r.variantId.toString()) ?? []).map((l) => ({
