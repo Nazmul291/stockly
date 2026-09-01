@@ -18,6 +18,7 @@ export function AiSupplierExtractorModal({
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<MetafieldExtractionResult | null>(null);
+  const [remainingCredits, setRemainingCredits] = useState<number | null>(null);
   const [supplierForm, setSupplierForm] = useState<ExtractedSupplierData>({
     name: "",
     email: "",
@@ -42,6 +43,9 @@ export function AiSupplierExtractorModal({
         });
         const data = (await res.json()) as MetafieldExtractionResult;
         if (cancelled) return;
+        if (typeof data.remainingCredits === "number") {
+          setRemainingCredits(data.remainingCredits);
+        }
         if (!res.ok || data.error) {
           setError(data.explanation || data.error || "Failed to extract supplier from metafields.");
         } else {
@@ -155,20 +159,27 @@ export function AiSupplierExtractorModal({
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            style={{
-              background: "none",
-              border: "none",
-              fontSize: 20,
-              cursor: "pointer",
-              color: "#9ca3af",
-              lineHeight: 1,
-            }}
-          >
-            ✕
-          </button>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            {remainingCredits !== null && (
+              <span style={{ fontSize: 11, color: "#4f46e5", fontWeight: 600, background: "#e0e7ff", padding: "2px 8px", borderRadius: 12 }}>
+                ⚡ {remainingCredits} credits left
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              style={{
+                background: "none",
+                border: "none",
+                fontSize: 20,
+                cursor: "pointer",
+                color: "#9ca3af",
+                lineHeight: 1,
+              }}
+            >
+              ✕
+            </button>
+          </div>
         </div>
 
         {/* Content Body */}

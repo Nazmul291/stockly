@@ -77,7 +77,11 @@ export type ProductPurchaseOrderRow = {
   id: string;
   poNumber: number;
   status: PurchaseOrderStatus;
-  supplierId: string;
+  orderType?: string;
+  platformName?: string | null;
+  platformUrl?: string | null;
+  platformOrderId?: string | null;
+  supplierId: string | null;
   supplierName: string;
   quantityOrdered: number;
   quantityReceived: number;
@@ -410,11 +414,12 @@ export async function getProductDetail(shop: string, productId: string, plan: st
     const quantityOrdered = items.reduce((sum, i) => sum + i.quantityOrdered, 0);
     const quantityReceived = items.reduce((sum, i) => sum + i.quantityReceived, 0);
     const variantTitle = items.map((i) => realVariantTitle(i.variantTitle)).filter(Boolean).join(", ") || null;
+    const supplierName = po.supplier?.name ?? po.platformName ?? "Platform Order";
     const base = {
       poId,
       poNumber: po.poNumber,
       status: po.status,
-      supplierName: po.supplier.name,
+      supplierName,
       quantityOrdered,
       quantityReceived,
       variantTitle,
@@ -428,8 +433,12 @@ export async function getProductDetail(shop: string, productId: string, plan: st
       id: poId,
       poNumber: po.poNumber,
       status: po.status,
+      orderType: po.orderType ?? "direct",
+      platformName: po.platformName,
+      platformUrl: po.platformUrl,
+      platformOrderId: po.platformOrderId,
       supplierId: po.supplierId,
-      supplierName: po.supplier.name,
+      supplierName,
       quantityOrdered,
       quantityReceived,
       createdAt: po.createdAt.toISOString(),

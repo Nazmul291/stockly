@@ -9,6 +9,8 @@ import { PO_TIMELINE, PO_STATUS_LABELS, timelineIndex, type PurchaseOrderStatusV
 
 export type TimelineProps = {
   status: PurchaseOrderStatusValue;
+  orderType?: string;
+  isPlatform?: boolean;
   createdAt: string;
   orderedAt: string | null;
   sentToSupplierAt: string | null;
@@ -28,6 +30,7 @@ export function PurchaseOrderTimeline(po: TimelineProps) {
     );
   }
 
+  const isPlatformOrder = po.isPlatform || po.orderType === "platform";
   const current = timelineIndex(po.status);
   const detail: Record<string, string | null> = {
     draft: when(po.createdAt),
@@ -64,7 +67,7 @@ export function PurchaseOrderTimeline(po: TimelineProps) {
               {stamp && reached && (
                 <div style={{ fontSize: 10.5, color: "#9ca3af", marginTop: 2 }}>{stamp}</div>
               )}
-              {step === "ordered" && reached && (
+              {step === "ordered" && reached && !isPlatformOrder && (
                 <div style={{ fontSize: 10.5, color: po.sentToSupplierAt ? "#059669" : "#c2410c", marginTop: 2 }}>
                   {po.sentToSupplierAt ? "sent to supplier" : "not sent yet"}
                 </div>

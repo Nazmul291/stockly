@@ -58,8 +58,19 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   }
 
   if (intent === "create_po") {
-    const supplierId = form.get("supplierId") as string;
-    if (!supplierId) return Response.json({ success: false, error: "Select a supplier first." });
+    const orderType = ((form.get("orderType") as string) ?? "direct").trim() as "direct" | "platform";
+    const supplierId = ((form.get("supplierId") as string) ?? "").trim() || null;
+    const platformName = ((form.get("platformName") as string) ?? "").trim() || null;
+    const platformUrl = ((form.get("platformUrl") as string) ?? "").trim() || null;
+    const platformOrderId = ((form.get("platformOrderId") as string) ?? "").trim() || null;
+
+    if (orderType === "direct" && !supplierId) {
+      return Response.json({ success: false, error: "Select a supplier first." });
+    }
+    if (orderType === "platform" && !platformUrl && !platformName) {
+      return Response.json({ success: false, error: "Please enter a product/platform URL or platform name." });
+    }
+
     const locationId = ((form.get("locationId") as string) ?? "").trim() || null;
     const locationName = ((form.get("locationName") as string) ?? "").trim() || null;
     // Only sent by the product-detail page's Create Purchase Order flow —
@@ -104,6 +115,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         shipTo = { locationId, name: locationName };
       }
 
+      const rawCurrency = ((form.get("currency") as string) ?? "").trim();
       const rawExpected = ((form.get("expectedDeliveryAt") as string) ?? "").trim();
       const num = (key: string) => {
         const v = parseFloat(((form.get(key) as string) ?? "").trim());
@@ -111,6 +123,11 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       };
 
       const po = await createPurchaseOrder(shop, supplierId, lines, admin, {
+        orderType,
+        currency: rawCurrency || undefined,
+        platformName,
+        platformUrl,
+        platformOrderId,
         referenceNumber: (form.get("referenceNumber") as string) ?? "",
         supplierNote: (form.get("supplierNote") as string) ?? "",
         terms: (form.get("terms") as string) ?? "",
@@ -128,15 +145,134 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       // duplicate. Same reasoning as createPurchaseOrder's own
       // costSyncWarning.
       let supplierOfRecordWarning: string | null = null;
-      if (productId) {
-        try {
-          await prisma.inventoryTracking.updateMany({
-            where: { shop, productId: BigInt(productId) },
-            data: { supplierId },
+      try {
+        const distinctProductIds = new Set<string>();
+        if (productId) distinctProductIds.add(productId.toString());
+        for (const item of po.lineItems) {
+          // line item variantId -> find productId from DB if needed
+          const tracking = await prisma.inventoryTracking.findUnique({
+            where: { shop_variantId: { shop, variantId: BigInt(item.variantId) } },
+            select: { productId: true },
           });
-        } catch (err) {
-          supplierOfRecordWarning = `Purchase order created, but this product's supplier wasn't updated: ${err instanceof Error ? err.message : String(err)}`;
+          if (tracking?.productId) {
+            distinctProductIds.add(tracking.productId.toString());
+          }
         }
+
+        const updatePayload: {
+          lastOrderType: string;
+          lastCurrency: string;
+          supplierId?: string | null;
+          supplierUrl?: string | null;
+          lastPlatformName?: string | null;
+        } = {
+          lastOrderType: orderType,
+          lastCurrency: po.currency || "USD",
+        };
+
+        if (orderType === "platform") {
+          updatePayload.supplierUrl = po.platformUrl || null;
+          updatePayload.lastPlatformName = po.platformName || null;
+        } else if (orderType === "direct" && supplierId) {
+          updatePayload.supplierId = supplierId;
+        }
+
+        for (const pId of distinctProductIds) {
+          await prisma.inventoryTracking.updateMany({
+            where: { shop, productId: BigInt(pId) },
+            data: updatePayload,
+          });
+
+          // Sync to Shopify Product Metafields if admin context is active
+          if (admin) {
+            try {
+              const productGid = `gid://shopify/Product/${pId}`;
+              const metafieldsToSet: Array<{ ownerId: string; namespace: string; key: string; value: string; type: string }> = [
+                {
+                  ownerId: productGid,
+                  namespace: "stock_alert",
+                  key: "last_order_type",
+                  value: orderType,
+                  type: "single_line_text_field",
+                },
+                {
+                  ownerId: productGid,
+                  namespace: "stock_alert",
+                  key: "last_currency",
+                  value: po.currency || "USD",
+                  type: "single_line_text_field",
+                },
+              ];
+
+              if (orderType === "platform" && po.platformUrl) {
+                metafieldsToSet.push(
+                  {
+                    ownerId: productGid,
+                    namespace: "stock_alert",
+                    key: "platform_url",
+                    value: po.platformUrl,
+                    type: "single_line_text_field",
+                  },
+                  {
+                    ownerId: productGid,
+                    namespace: "stock_alert",
+                    key: "supplier_url",
+                    value: po.platformUrl,
+                    type: "single_line_text_field",
+                  },
+                  {
+                    ownerId: productGid,
+                    namespace: "custom",
+                    key: "supplier_url",
+                    value: po.platformUrl,
+                    type: "single_line_text_field",
+                  },
+                );
+                if (po.platformName) {
+                  metafieldsToSet.push({
+                    ownerId: productGid,
+                    namespace: "stock_alert",
+                    key: "platform_name",
+                    value: po.platformName,
+                    type: "single_line_text_field",
+                  });
+                }
+              } else if (orderType === "direct" && supplierId) {
+                metafieldsToSet.push(
+                  {
+                    ownerId: productGid,
+                    namespace: "stock_alert",
+                    key: "supplier_id",
+                    value: supplierId,
+                    type: "single_line_text_field",
+                  },
+                  {
+                    ownerId: productGid,
+                    namespace: "stock_alert",
+                    key: "supplier_name",
+                    value: po.supplierName || "",
+                    type: "single_line_text_field",
+                  },
+                );
+              }
+
+              await admin.graphql(`
+                mutation metafieldsSet($metafields: [MetafieldsSetInput!]!) {
+                  metafieldsSet(metafields: $metafields) {
+                    metafields { id namespace key value }
+                    userErrors { field message }
+                  }
+                }
+              `, {
+                variables: { metafields: metafieldsToSet },
+              });
+            } catch (metaErr) {
+              console.warn(`[POCreate] Failed writing Shopify metafields for product ${pId}:`, metaErr);
+            }
+          }
+        }
+      } catch (err) {
+        supplierOfRecordWarning = `Purchase order created, but product sourcing data wasn't updated: ${err instanceof Error ? err.message : String(err)}`;
       }
 
       invalidateShopCache(shop);

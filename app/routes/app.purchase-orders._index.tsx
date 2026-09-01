@@ -47,9 +47,14 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const rows: PurchaseOrderRow[] = orders.map((po) => ({
     id: po.id,
     poNumber: po.poNumber,
-    supplierName: po.supplier.name,
+    orderType: po.orderType ?? "direct",
+    currency: po.currency || "USD",
+    platformName: po.platformName,
+    platformUrl: po.platformUrl,
+    supplierName: po.supplier?.name ?? po.platformName ?? "Platform Order",
     status: po.status,
     lineItemCount: po._count.lineItems,
+    trackingNumber: po.trackingNumber,
     totalCost: po.totalCost,
     createdAt: po.createdAt.toISOString(),
   }));

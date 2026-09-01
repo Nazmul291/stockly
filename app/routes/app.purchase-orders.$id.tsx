@@ -10,6 +10,7 @@ import { receivePurchaseOrderItems, getVariantLocationsForPicker, type VariantLo
 import { PurchaseOrderDetail, type PurchaseOrderDetailData } from "../components/purchase-orders/PurchaseOrderDetail";
 import { canReceive as canReceiveStatus, canSendToSupplier } from "../lib/purchase-order-status";
 import { confirmationState, setConfirmedByMerchant } from "../lib/po-confirm.server";
+import { getShopBaseCurrency, getExchangeRates } from "../lib/currency-exchange.server";
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
@@ -37,16 +38,30 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
 
   // Who the goods are being bought by — cached for 24h, so this is a Shopify
   // call at most once a day rather than once per purchase order view.
-  const [buyerName, buyerEmail, buyerAddress] = await Promise.all([
+  const poCurrency = po.currency || po.supplier?.currency || "USD";
+  const [buyerName, buyerEmail, buyerAddress, shopCurrency, rates] = await Promise.all([
     getCachedShopName(shop).catch(() => null),
     getCachedShopEmail(shop).catch(() => null),
     getCachedShopAddress(shop).catch(() => null),
+    getShopBaseCurrency(admin, shop).catch(() => "USD"),
+    getExchangeRates(poCurrency).catch(() => ({} as Record<string, number>)),
   ]);
+  const fxRate = rates[shopCurrency] || 1;
 
   const data: PurchaseOrderDetailData = {
     id: po.id,
     poNumber: po.poNumber,
     status: po.status,
+    orderType: po.orderType ?? "direct",
+    currency: poCurrency,
+    shopCurrency,
+    fxRate,
+    platformName: po.platformName,
+    platformUrl: po.platformUrl,
+    platformOrderId: po.platformOrderId,
+    trackingNumber: po.trackingNumber,
+    trackingUrl: po.trackingUrl,
+    carrier: po.carrier,
     totalCost: po.totalCost,
     referenceNumber: po.referenceNumber,
     supplierNote: po.supplierNote,
@@ -72,7 +87,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
     },
     receivedAt: po.receivedAt?.toISOString() ?? null,
     createdAt: po.createdAt.toISOString(),
-    supplier: {
+    supplier: po.supplier ? {
       id: po.supplier.id,
       name: po.supplier.name,
       email: po.supplier.email,
@@ -87,7 +102,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
       country: po.supplier.country,
       paymentTerms: po.supplier.paymentTerms,
       currency: po.supplier.currency,
-    },
+    } : null,
     lineItems: po.lineItems.map((li) => ({
       id: li.id,
       variantId: li.variantId.toString(),
@@ -243,18 +258,47 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     return { success: true as const, intent };
   }
 
-  // Kept alongside order_now above — the general Purchase Orders page still
-  // uses this as its own separate manual step (PurchaseOrderDetail.tsx).
+  if (intent === "update_tracking") {
+    const trackingNumber = ((form.get("trackingNumber") as string) ?? "").trim() || null;
+    const trackingUrl = ((form.get("trackingUrl") as string) ?? "").trim() || null;
+    const carrier = ((form.get("carrier") as string) ?? "").trim() || null;
+    await prisma.purchaseOrder.updateMany({
+      where: { id, shop },
+      data: { trackingNumber, trackingUrl, carrier },
+    });
+    invalidateShopCache(shop);
+    return { success: true as const, intent };
+  }
+
+  // Kept alongside order_now above — the general Purchase Orders page and
+  // platform order flows use this to transition draft -> ordered without emails.
   if (intent === "mark_ordered") {
     if (po.status !== "draft") {
       return { success: false as const, error: "Only a draft purchase order can be marked as ordered." };
     }
-    if (po.lineItems.length === 0) {
-      return { success: false as const, error: "Add at least one line item first." };
+    try {
+      const refreshed = await applyDraftEdits();
+      if (refreshed.length === 0 || refreshed.every((li) => li.quantityOrdered <= 0)) {
+        return { success: false as const, error: "Add at least one product with a quantity greater than zero." };
+      }
+      const platformOrderId = ((form.get("platformOrderId") as string) ?? "").trim() || undefined;
+      const isPlatform = po.orderType === "platform";
+      const now = new Date();
+      await prisma.purchaseOrder.updateMany({
+        where: { id, shop },
+        data: {
+          status: isPlatform ? "confirmed" : "ordered",
+          orderedAt: now,
+          ...(isPlatform ? { confirmedAt: now } : {}),
+          ...(platformOrderId ? { platformOrderId } : {}),
+        },
+      });
+      invalidateShopCache(shop);
+      return { success: true as const, intent };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to mark purchase order as ordered.";
+      return { success: false as const, error: message };
     }
-    await prisma.purchaseOrder.updateMany({ where: { id, shop }, data: { status: "ordered", orderedAt: new Date() } });
-    invalidateShopCache(shop);
-    return { success: true as const, intent };
   }
 
   if (intent === "send_to_supplier") {
@@ -308,7 +352,7 @@ export default function PurchaseOrderDetailPage() {
   const { po, buyer } = useLoaderData<typeof loader>();
 
   return (
-    <s-page heading={`Purchase Order #${po.poNumber}`} sub-heading={po.supplier.name}>
+    <s-page heading={`Purchase Order #${po.poNumber}`} sub-heading={po.supplier?.name ?? po.platformName ?? "Platform Order"}>
       <PurchaseOrderDetail po={po} buyer={buyer} />
     </s-page>
   );

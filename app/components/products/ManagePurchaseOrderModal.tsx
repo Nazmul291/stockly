@@ -5,6 +5,7 @@ import { STATUS_STYLE } from "../purchase-orders/PurchaseOrderList";
 import type { ProductPurchaseOrderRow } from "../../lib/product-detail.server";
 import { useProductDetailStore } from "../../stores/product-detail-store";
 import { StatusPill } from "../StatusPill";
+import { PLATFORM_THEME } from "../../lib/platform-orders";
 
 type ActionResult = { success: boolean; error?: string; intent?: string };
 
@@ -19,11 +20,8 @@ type ActionResult = { success: boolean; error?: string; intent?: string };
 // ("just order it"), sending the supplier email automatically instead of
 // requiring a second manual step.
 //
-// Stays open across Save Changes/Order Now/Send to Supplier — patches the
-// store directly (see the effects below) so `po` flows back in via props and
-// the modal re-renders for the next step — and only closes after a
-// successful receive or an explicit Close, since receiving is the natural
-// end of the one-by-one flow.
+// For platform orders (AliExpress, Alibaba...), "Mark as Ordered" is provided
+// along with a direct "Open on Platform ↗" button without firing supplier emails.
 export function ManagePurchaseOrderModal({
   po,
   suppliers,
@@ -43,14 +41,15 @@ export function ManagePurchaseOrderModal({
   const busy = editFetcher.state !== "idle" || actionFetcher.state !== "idle";
   const lastActionIntent = actionFetcher.data?.intent;
 
+  const isPlatform = po.orderType === "platform";
   const isDraft = po.status === "draft";
-  const canResend = po.status === "ordered";
-  const canReceive = po.status === "ordered" || po.status === "partially_received";
+  const canResend = !isPlatform && po.status === "ordered";
+  const canReceive = po.status === "ordered" || po.status === "confirmed" || po.status === "partially_received";
 
   const [lineEdits, setLineEdits] = useState<Record<string, { quantityOrdered: string; unitCost: string }>>(() =>
     Object.fromEntries(po.lineItems.map((li) => [li.id, { quantityOrdered: String(li.quantityOrdered), unitCost: li.unitCost != null ? String(li.unitCost) : "" }])),
   );
-  const [supplierId, setSupplierId] = useState(po.supplierId);
+  const [supplierId, setSupplierId] = useState(po.supplierId ?? "");
   const [referenceNumber, setReferenceNumber] = useState(po.referenceNumber ?? "");
   const [supplierNote, setSupplierNote] = useState(po.supplierNote ?? "");
   const [terms, setTerms] = useState(po.terms ?? "");
@@ -72,14 +71,16 @@ export function ManagePurchaseOrderModal({
   }
 
   function draftPatch() {
-    const supplierName = suppliers.find((s) => s.id === supplierId)?.name ?? po.supplierName;
+    const supplierName = isPlatform
+      ? (po.platformName ?? "Platform Order")
+      : (suppliers.find((s) => s.id === supplierId)?.name ?? po.supplierName);
     const lineItems = po.lineItems.map((li) => ({
       ...li,
       quantityOrdered: Math.max(0, parseInt(lineEdits[li.id]?.quantityOrdered ?? "0") || 0),
       unitCost: lineEdits[li.id]?.unitCost.trim() ? parseFloat(lineEdits[li.id].unitCost) : null,
     }));
     return {
-      supplierId,
+      supplierId: isPlatform ? null : supplierId,
       supplierName,
       lineItems,
       quantityOrdered: lineItems.reduce((sum, li) => sum + li.quantityOrdered, 0),
@@ -101,6 +102,8 @@ export function ManagePurchaseOrderModal({
     if (actionFetcher.state !== "idle" || !actionFetcher.data?.success) return;
     if (actionFetcher.data.intent === "order_now") {
       updatePurchaseOrder(po.id, { ...draftPatch(), status: "ordered" });
+    } else if (actionFetcher.data.intent === "mark_ordered") {
+      updatePurchaseOrder(po.id, { ...draftPatch(), status: isPlatform ? "confirmed" : "ordered" });
     }
     onChanged();
     if (actionFetcher.data.intent === "receive_items") onClose();
@@ -115,7 +118,7 @@ export function ManagePurchaseOrderModal({
       {
         intent: "update_line_items",
         lineItems: JSON.stringify(patch.lineItems.map((li) => ({ id: li.id, quantityOrdered: li.quantityOrdered, unitCost: li.unitCost }))),
-        supplierId,
+        supplierId: isPlatform ? "" : supplierId,
         referenceNumber,
         supplierNote,
         terms,
@@ -131,10 +134,24 @@ export function ManagePurchaseOrderModal({
       {
         intent: "order_now",
         lineItems: JSON.stringify(patch.lineItems.map((li) => ({ id: li.id, quantityOrdered: li.quantityOrdered, unitCost: li.unitCost }))),
-        supplierId,
+        supplierId: isPlatform ? "" : supplierId,
         referenceNumber,
         supplierNote,
         terms,
+        tags: JSON.stringify(patch.tags),
+      },
+      { method: "post", action: `/app/purchase-orders/${po.id}` },
+    );
+  }
+
+  function markPlatformOrdered() {
+    const patch = draftPatch();
+    actionFetcher.submit(
+      {
+        intent: "mark_ordered",
+        lineItems: JSON.stringify(patch.lineItems.map((li) => ({ id: li.id, quantityOrdered: li.quantityOrdered, unitCost: li.unitCost }))),
+        referenceNumber,
+        supplierNote,
         tags: JSON.stringify(patch.tags),
       },
       { method: "post", action: `/app/purchase-orders/${po.id}` },
@@ -180,8 +197,23 @@ export function ManagePurchaseOrderModal({
     >
       <div style={{ background: "#fff", borderRadius: 12, width: "100%", maxWidth: 560, maxHeight: "88vh", display: "flex", flexDirection: "column", boxShadow: "0 20px 60px rgba(0,0,0,0.2)", overflow: "hidden" }}>
         <div style={{ padding: "20px 24px 16px", borderBottom: "1px solid #f3f4f6", display: "flex", alignItems: "center", justifyContent: "space-between", flexShrink: 0 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <p style={{ margin: 0, fontWeight: 700, fontSize: 16, color: "#111827" }}>PO #{po.poNumber}</p>
+            {isPlatform && (
+              <span
+                style={{
+                  fontSize: 11,
+                  fontWeight: 600,
+                  padding: "2px 8px",
+                  borderRadius: 12,
+                  background: PLATFORM_THEME[po.platformName ?? ""]?.bg ?? "#f3f4f6",
+                  color: PLATFORM_THEME[po.platformName ?? ""]?.color ?? "#4b5563",
+                  border: `1px solid ${PLATFORM_THEME[po.platformName ?? ""]?.border ?? "#e5e7eb"}`,
+                }}
+              >
+                🌐 {po.platformName ?? "Platform"}
+              </span>
+            )}
             <StatusPill label={s.label} bg={s.bg} color={s.color} />
           </div>
           <button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer", color: "#9ca3af", fontSize: 20, lineHeight: 1, padding: 4 }}>
@@ -198,17 +230,44 @@ export function ManagePurchaseOrderModal({
 
           {isDraft && (
             <>
-              <label htmlFor="manage-po-supplier" style={{ display: "block", fontSize: 12, fontWeight: 500, color: "#6b7280", marginBottom: 4 }}>Supplier</label>
-              <select
-                id="manage-po-supplier"
-                value={supplierId}
-                onChange={(e) => setSupplierId(e.target.value)}
-                style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "7px 10px", fontSize: 13, marginBottom: 14 }}
-              >
-                {suppliers.map((sOpt) => (
-                  <option key={sOpt.id} value={sOpt.id}>{sOpt.name}</option>
-                ))}
-              </select>
+              {isPlatform ? (
+                <div style={{ background: "#f9fafb", border: "1px solid #e5e7eb", borderRadius: 8, padding: "10px 12px", marginBottom: 14 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+                    <span style={{ fontSize: 12, fontWeight: 600, color: "#374151" }}>
+                      Platform: {po.platformName ?? "Marketplace"}
+                    </span>
+                    {po.platformUrl && (
+                      <a
+                        href={po.platformUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ fontSize: 12, color: "#2563eb", fontWeight: 600, textDecoration: "none" }}
+                      >
+                        Open on {po.platformName ?? "Platform"} ↗
+                      </a>
+                    )}
+                  </div>
+                  {po.platformUrl && (
+                    <div style={{ fontSize: 11, color: "#6b7280", wordBreak: "break-all" }}>
+                      {po.platformUrl}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <label htmlFor="manage-po-supplier" style={{ display: "block", fontSize: 12, fontWeight: 500, color: "#6b7280", marginBottom: 4 }}>Supplier</label>
+                  <select
+                    id="manage-po-supplier"
+                    value={supplierId}
+                    onChange={(e) => setSupplierId(e.target.value)}
+                    style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "7px 10px", fontSize: 13, marginBottom: 14 }}
+                  >
+                    {suppliers.map((sOpt) => (
+                      <option key={sOpt.id} value={sOpt.id}>{sOpt.name}</option>
+                    ))}
+                  </select>
+                </>
+              )}
 
               <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 14 }}>
                 <div>
@@ -357,13 +416,35 @@ export function ManagePurchaseOrderModal({
             </button>
           )}
           {isDraft && (
-            <button
-              type="button" onClick={orderNow} disabled={busy || !hasValidLine}
-              title={!hasValidLine ? "Set a quantity greater than zero on at least one item." : undefined}
-              style={{ padding: "9px 20px", borderRadius: 8, border: "none", background: busy || !hasValidLine ? "#9ca3af" : "#111827", color: "#fff", cursor: busy || !hasValidLine ? "not-allowed" : "pointer", fontSize: 14, fontWeight: 600 }}
-            >
-              {busy && lastActionIntent === "order_now" ? "Ordering…" : "Order Now"}
-            </button>
+            isPlatform ? (
+              <>
+                {po.platformUrl && (
+                  <a
+                    href={po.platformUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ padding: "9px 16px", borderRadius: 8, border: "1px solid #bfdbfe", background: "#eff6ff", color: "#1d4ed8", textDecoration: "none", fontSize: 14, fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 4 }}
+                  >
+                    Open on {po.platformName ?? "Platform"} ↗
+                  </a>
+                )}
+                <button
+                  type="button" onClick={markPlatformOrdered} disabled={busy || !hasValidLine}
+                  title={!hasValidLine ? "Set a quantity greater than zero on at least one item." : undefined}
+                  style={{ padding: "9px 20px", borderRadius: 8, border: "none", background: busy || !hasValidLine ? "#9ca3af" : "#2563eb", color: "#fff", cursor: busy || !hasValidLine ? "not-allowed" : "pointer", fontSize: 14, fontWeight: 600 }}
+                >
+                  {busy && actionFetcher.data?.intent === "mark_ordered" ? "Updating…" : "Mark as Ordered"}
+                </button>
+              </>
+            ) : (
+              <button
+                type="button" onClick={orderNow} disabled={busy || !hasValidLine}
+                title={!hasValidLine ? "Set a quantity greater than zero on at least one item." : undefined}
+                style={{ padding: "9px 20px", borderRadius: 8, border: "none", background: busy || !hasValidLine ? "#9ca3af" : "#111827", color: "#fff", cursor: busy || !hasValidLine ? "not-allowed" : "pointer", fontSize: 14, fontWeight: 600 }}
+              >
+                {busy && lastActionIntent === "order_now" ? "Ordering…" : "Order Now"}
+              </button>
+            )
           )}
           {canReceive && (
             <button

@@ -8,6 +8,8 @@ export type ExtractedSupplierData = {
   leadTimeDays?: number | null;
   contactName?: string | null;
   website?: string | null;
+  platformUrl?: string | null;
+  platformName?: string | null;
   paymentTerms?: string | null;
   notes?: string | null;
 };
@@ -19,6 +21,7 @@ export type MetafieldExtractionResult = {
   matchedMetafields: Array<{ namespace: string; key: string; value: string }>;
   supplier: ExtractedSupplierData | null;
   explanation: string;
+  remainingCredits?: number;
   error?: string;
 };
 
@@ -28,6 +31,7 @@ type ProductMetafieldsQueryResponse = {
       id: string;
       title: string;
       vendor: string | null;
+      descriptionHtml?: string | null;
       metafields: {
         edges: Array<{
           node: {
@@ -51,6 +55,7 @@ const PRODUCT_ALL_METAFIELDS_QUERY = `
       id
       title
       vendor
+      descriptionHtml
       metafields(first: 60) {
         edges {
           node {
@@ -69,12 +74,14 @@ const PRODUCT_ALL_METAFIELDS_QUERY = `
 
 const EXTRACTION_SYSTEM_INSTRUCTION = `
 You are an expert e-commerce inventory and supply chain assistant.
-Your task is to analyze Shopify product metadata and metafields to accurately identify and extract Supplier / Vendor / Manufacturer information.
+Your task is to analyze Shopify product metadata and metafields to accurately identify and extract Supplier / Vendor / Manufacturer / Sourcing Platform information.
 
 Rules:
-1. Examine all provided metafields (namespace, key, value, description) as well as the product's title and default vendor.
-2. Look for explicit or implicit supplier data:
+1. Examine all provided metafields (namespace, key, value, description) as well as the product's title, default vendor, and description.
+2. Look for explicit or implicit supplier & sourcing data:
    - Supplier Company Name (e.g. from keys like 'supplier_name', 'vendor_details', 'manufacturer', 'source_factory', or JSON values)
+   - Sourcing Platform Product URL (e.g. AliExpress, Alibaba, 1688, Amazon, Taobao, Temu, or direct supplier URLs from 'supplier_url', 'source_url', 'product_url', 'vendor_link', etc.)
+   - Sourcing Platform Name (e.g. 'AliExpress', 'Alibaba', '1688', 'Amazon', 'Taobao', etc.)
    - Contact Person Name
    - Email address for orders/inquiries
    - Phone number
@@ -95,6 +102,8 @@ Rules:
     "leadTimeDays": number | null,
     "contactName": string | null,
     "website": string | null,
+    "platformUrl": string | null,
+    "platformName": string | null,
     "paymentTerms": string | null,
     "notes": string | null
   } | null,

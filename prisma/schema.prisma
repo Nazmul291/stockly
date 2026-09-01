@@ -151,6 +151,8 @@ model StoreSettings {
   // confirmation link stops working. Stated in the PO email's terms so the
   // supplier knows the deadline, and used verbatim as the token's lifetime.
   supplierConfirmDays           Int       @default(7) @map("supplier_confirm_days")
+  aiCreditsBalance              Int       @default(50) @map("ai_credits_balance")
+  aiCreditsUsed                 Int       @default(0) @map("ai_credits_used")
   createdAt                     DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt                     DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -208,6 +210,10 @@ model InventoryTracking {
   manualDailySales    Float?          @map("manual_daily_sales")
   expectedRestockDate DateTime?       @map("expected_restock_date") @db.Timestamptz
   supplierId          String?         @map("supplier_id") @db.Uuid
+  supplierUrl         String?         @map("supplier_url") @db.VarChar(2000)
+  lastOrderType       String?         @map("last_order_type") @db.VarChar(20)
+  lastPlatformName    String?         @map("last_platform_name") @db.VarChar(100)
+  lastCurrency        String?         @map("last_currency") @db.VarChar(10)
   unitCost            Float?          @map("unit_cost")
   tags                String?         @db.VarChar(1000)
   // Shopify's product.vendor, mirrored locally so a vendor-scoped
@@ -449,7 +455,12 @@ model Supplier {
 model PurchaseOrder {
   id                    String              @id @default(uuid()) @db.Uuid
   shop                  String
-  supplierId            String              @map("supplier_id") @db.Uuid
+  supplierId            String?             @map("supplier_id") @db.Uuid
+  orderType             String              @default("direct") @map("order_type") @db.VarChar(20)
+  platformName          String?             @map("platform_name") @db.VarChar(100)
+  platformUrl           String?             @map("platform_url") @db.VarChar(2000)
+  platformOrderId       String?             @map("platform_order_id") @db.VarChar(100)
+  currency              String?             @default("USD") @db.VarChar(10)
   poNumber              Int                 @map("po_number")
   status                PurchaseOrderStatus @default(draft)
   totalCost             Float?              @map("total_cost")
@@ -489,6 +500,10 @@ model PurchaseOrder {
 
   expectedDeliveryAt DateTime? @map("expected_delivery_at") @db.Timestamptz
 
+  trackingNumber     String?   @map("tracking_number") @db.VarChar(100)
+  trackingUrl        String?   @map("tracking_url") @db.VarChar(2000)
+  carrier            String?   @db.VarChar(100)
+
   // Stamped when the order is sent, from the store's supplierConfirmDays.
   // Frozen per-order on purpose: changing the store setting must not silently
   // move a deadline the supplier was already told in writing.
@@ -514,7 +529,7 @@ model PurchaseOrder {
   updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
   session   Session                 @relation(fields: [shop], references: [shop], onDelete: Cascade)
-  supplier  Supplier                @relation(fields: [supplierId], references: [id])
+  supplier  Supplier?               @relation(fields: [supplierId], references: [id], onDelete: SetNull)
   lineItems PurchaseOrderLineItem[]
 
   @@unique([shop, poNumber])

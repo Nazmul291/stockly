@@ -7,11 +7,145 @@ import { paymentTermsLabel } from "../../lib/supplier-options";
 import type { PurchaseOrderStatusValue } from "../../lib/purchase-order-status";
 import { canReceive as canReceiveStatus, canSendToSupplier } from "../../lib/purchase-order-status";
 import { PurchaseOrderTimeline } from "./PurchaseOrderTimeline";
+import { PLATFORM_THEME } from "../../lib/platform-orders";
+
+function formatMoney(n: number, curr = "USD"): string {
+  const sym = curr === "EUR" ? "€" : curr === "GBP" ? "£" : curr === "JPY" || curr === "CNY" ? "¥" : curr === "BDT" ? "৳" : curr === "INR" ? "₹" : "$";
+  return `${sym}${n.toFixed(2)}`;
+}
+
+export type TrackingProviderKey =
+  | "17track"
+  | "parcelsapp"
+  | "ship24"
+  | "aftership"
+  | "postal_ninja"
+  | "cainiao"
+  | "yunexpress"
+  | "dhl"
+  | "fedex"
+  | "ups"
+  | "usps"
+  | "royal_mail"
+  | "custom";
+
+export const TRACKING_PROVIDERS: {
+  id: TrackingProviderKey;
+  name: string;
+  badge: string;
+  getUrl: (trackingNumber: string, customUrl?: string) => string;
+}[] = [
+  {
+    id: "17track",
+    name: "17TRACK (Universal / Global — 2,400+ Carriers)",
+    badge: "17TRACK",
+    getUrl: (n) => `https://t.17track.net/en#nums=${encodeURIComponent(n)}`,
+  },
+  {
+    id: "parcelsapp",
+    name: "ParcelsApp (Global & Postal Specialist)",
+    badge: "ParcelsApp",
+    getUrl: (n) => `https://parcelsapp.com/en/tracking/${encodeURIComponent(n)}`,
+  },
+  {
+    id: "ship24",
+    name: "Ship24 (Universal eCommerce)",
+    badge: "Ship24",
+    getUrl: (n) => `https://www.ship24.com/tracking?p=${encodeURIComponent(n)}`,
+  },
+  {
+    id: "aftership",
+    name: "AfterShip (Global)",
+    badge: "AfterShip",
+    getUrl: (n) => `https://www.aftership.com/track/${encodeURIComponent(n)}`,
+  },
+  {
+    id: "postal_ninja",
+    name: "Postal Ninja (Universal Postal)",
+    badge: "Postal Ninja",
+    getUrl: (n) => `https://postal.ninja/en/track/${encodeURIComponent(n)}`,
+  },
+  {
+    id: "cainiao",
+    name: "Cainiao / AliExpress Logistics",
+    badge: "Cainiao / AliExpress",
+    getUrl: (n) => `https://global.cainiao.com/newDetail.html?mailNoList=${encodeURIComponent(n)}`,
+  },
+  {
+    id: "yunexpress",
+    name: "YunExpress",
+    badge: "YunExpress",
+    getUrl: (n) => `https://www.yuntrack.com/parcelTracking?pNumbers=${encodeURIComponent(n)}`,
+  },
+  {
+    id: "dhl",
+    name: "DHL Express",
+    badge: "DHL Express",
+    getUrl: (n) => `https://www.dhl.com/global-en/home/tracking/tracking-express.html?submit=1&tracking-id=${encodeURIComponent(n)}`,
+  },
+  {
+    id: "fedex",
+    name: "FedEx",
+    badge: "FedEx",
+    getUrl: (n) => `https://www.fedex.com/fedextrack/?trknbr=${encodeURIComponent(n)}`,
+  },
+  {
+    id: "ups",
+    name: "UPS",
+    badge: "UPS",
+    getUrl: (n) => `https://www.ups.com/track?tracknum=${encodeURIComponent(n)}`,
+  },
+  {
+    id: "usps",
+    name: "USPS (United States Postal)",
+    badge: "USPS",
+    getUrl: (n) => `https://tools.usps.com/go/TrackConfirmAction?tLabels=${encodeURIComponent(n)}`,
+  },
+  {
+    id: "royal_mail",
+    name: "Royal Mail (United Kingdom)",
+    badge: "Royal Mail",
+    getUrl: (n) => `https://www.royalmail.com/track-your-item#/tracking-results/${encodeURIComponent(n)}`,
+  },
+  {
+    id: "custom",
+    name: "Custom Carrier URL (Direct Link)",
+    badge: "Custom Link",
+    getUrl: (n, customUrl) => (customUrl && customUrl.trim() ? customUrl.trim() : `https://t.17track.net/en#nums=${encodeURIComponent(n)}`),
+  },
+];
+
+function detectProviderFromUrl(url?: string | null): TrackingProviderKey {
+  if (!url) return "17track";
+  if (url.includes("17track.net")) return "17track";
+  if (url.includes("parcelsapp.com")) return "parcelsapp";
+  if (url.includes("ship24.com")) return "ship24";
+  if (url.includes("aftership.com")) return "aftership";
+  if (url.includes("postal.ninja")) return "postal_ninja";
+  if (url.includes("cainiao.com")) return "cainiao";
+  if (url.includes("yuntrack.com") || url.includes("yunexpress.com")) return "yunexpress";
+  if (url.includes("dhl.com")) return "dhl";
+  if (url.includes("fedex.com")) return "fedex";
+  if (url.includes("ups.com")) return "ups";
+  if (url.includes("usps.com")) return "usps";
+  if (url.includes("royalmail.com")) return "royal_mail";
+  return "custom";
+}
 
 export type PurchaseOrderDetailData = {
   id: string;
   poNumber: number;
   status: PurchaseOrderStatusValue;
+  orderType?: string;
+  currency?: string | null;
+  shopCurrency?: string;
+  fxRate?: number;
+  platformName?: string | null;
+  platformUrl?: string | null;
+  platformOrderId?: string | null;
+  trackingNumber?: string | null;
+  trackingUrl?: string | null;
+  carrier?: string | null;
   totalCost: number | null;
   referenceNumber: string | null;
   supplierNote: string | null;
@@ -52,7 +186,7 @@ export type PurchaseOrderDetailData = {
     country: string | null;
     paymentTerms: string | null;
     currency: string | null;
-  };
+  } | null;
   lineItems: {
     id: string;
     variantId: string;
@@ -166,6 +300,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
   const actionFetcher = useFetcher<ActionResult>();
   const navigate = useNavigate();
 
+  const isPlatform = po.orderType === "platform";
   const isDraft = po.status === "draft";
   const canReceive = canReceiveStatus(po.status);
   // Draft sending now goes through "Order Now" below (save + order + email
@@ -175,13 +310,13 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
   // a portal or catalogue page, and for those the old UI offered a "Send to
   // Supplier" button that could only ever fail with "Supplier has no email on
   // file" — a dead end with no way forward.
-  const supplierEmail = po.supplier.email?.trim() || null;
-  const supplierWebsite = po.supplier.website?.trim() || null;
-  const sendable = canSendToSupplier(po.status) && po.status !== "draft";
+  const supplierEmail = po.supplier?.email?.trim() || null;
+  const supplierWebsite = po.supplier?.website?.trim() || null;
+  const sendable = !isPlatform && canSendToSupplier(po.status) && po.status !== "draft";
   const canSend = sendable && !!supplierEmail;
   const canOrderOnSite = sendable && !supplierEmail && !!supplierWebsite;
   const noSupplierChannel = sendable && !supplierEmail && !supplierWebsite;
-  const canConfirm = po.status === "ordered" && po.confirmationState !== "confirmed";
+  const canConfirm = !isPlatform && po.status === "ordered" && po.confirmationState !== "confirmed";
 
   // Older purchase orders predate the ship-to columns, but their line items
   // still record the location the stock was ordered for — which is where it
@@ -206,6 +341,19 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
   const [supplierNote, setSupplierNote] = useState(po.supplierNote ?? "");
   const [terms, setTerms] = useState(po.terms ?? "");
   const [tagsInput, setTagsInput] = useState(po.tags.join(", "));
+
+  const [isEditingTracking, setIsEditingTracking] = useState(false);
+  const [trackingNum, setTrackingNum] = useState(po.trackingNumber ?? "");
+  const [carrier, setCarrier] = useState(po.carrier ?? "");
+  const [trackingUrl, setTrackingUrl] = useState(po.trackingUrl ?? "");
+  const [provider, setProvider] = useState<TrackingProviderKey>(() => detectProviderFromUrl(po.trackingUrl));
+
+  useEffect(() => {
+    setTrackingNum(po.trackingNumber ?? "");
+    setCarrier(po.carrier ?? "");
+    setTrackingUrl(po.trackingUrl ?? "");
+    setProvider(detectProviderFromUrl(po.trackingUrl));
+  }, [po.trackingNumber, po.carrier, po.trackingUrl]);
 
   useEffect(() => {
     if (actionFetcher.state === "idle" && actionFetcher.data?.success) {
@@ -243,25 +391,92 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
       { method: "post" },
     );
   }
+  function markPlatformOrdered() {
+    actionFetcher.submit(
+      {
+        intent: "mark_ordered",
+        lineItems: JSON.stringify(currentLineItems()),
+        referenceNumber,
+        supplierNote,
+        tags: JSON.stringify(currentTags()),
+      },
+      { method: "post" },
+    );
+  }
   // Blocks submission client-side when a multi-location variant has a
   // pending receive quantity but no location chosen yet — the server
   // enforces this too (receivePurchaseOrderItems), this just avoids a
   // round trip for the common case of forgetting to pick one.
   const receiveLocationMissing = isReceiveLocationMissing(po.lineItems, receiveEdits, receiveLocationEdits);
+  const isForeignCurrency = !!(po.currency && po.shopCurrency && po.currency.toUpperCase() !== po.shopCurrency.toUpperCase());
 
   return (
     <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: 10, padding: 18 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16, flexWrap: "wrap" }}>
         <StatusPill label={s.label} bg={s.bg} color={s.color} size="md" />
-        {po.sentToSupplierAt && <span style={{ fontSize: 13, color: "#6b7280" }}>Sent to supplier {new Date(po.sentToSupplierAt).toLocaleDateString()}</span>}
+        {isPlatform && (
+          <span
+            style={{
+              fontSize: 12,
+              fontWeight: 600,
+              padding: "3px 10px",
+              borderRadius: 14,
+              background: PLATFORM_THEME[po.platformName ?? ""]?.bg ?? "#f3f4f6",
+              color: PLATFORM_THEME[po.platformName ?? ""]?.color ?? "#4b5563",
+              border: `1px solid ${PLATFORM_THEME[po.platformName ?? ""]?.border ?? "#e5e7eb"}`,
+            }}
+          >
+            🌐 {po.platformName ?? "Platform Order"}
+          </span>
+        )}
+        {po.currency && (
+          <span
+            style={{
+              fontSize: 12,
+              fontWeight: 600,
+              padding: "3px 10px",
+              borderRadius: 14,
+              background: "#ecfdf5",
+              color: "#059669",
+              border: "1px solid #a7f3d0",
+            }}
+          >
+            {po.currency}
+          </span>
+        )}
+        {!isPlatform && po.sentToSupplierAt && (
+          <span style={{ fontSize: 13, color: "#6b7280" }}>Sent to supplier {new Date(po.sentToSupplierAt).toLocaleDateString()}</span>
+        )}
+        {!isPlatform && po.orderedAt && !po.sentToSupplierAt && (
+          <span style={{ fontSize: 13, color: "#6b7280" }}>Ordered {new Date(po.orderedAt).toLocaleDateString()}</span>
+        )}
+        {isPlatform && po.orderedAt && (
+          <span style={{ fontSize: 13, color: "#6b7280" }}>Ordered on {po.platformName ?? "Platform"} {new Date(po.orderedAt).toLocaleDateString()}</span>
+        )}
         {po.receivedAt && <span style={{ fontSize: 13, color: "#6b7280" }}>Received {new Date(po.receivedAt).toLocaleDateString()}</span>}
       </div>
 
-      <ConfirmationBanner po={po} busy={busy} onUndo={() => actionFetcher.submit({ intent: "unconfirm" }, { method: "post" })} />
+      {isForeignCurrency && (
+        <div style={{ padding: "8px 12px", background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 8, marginBottom: 12, display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 6, fontSize: 12 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, color: "#166534" }}>
+            <span style={{ fontSize: 14 }}>💱</span>
+            <span><strong>Currency Conversion Active:</strong> Order in <strong>{po.currency}</strong> · Store base in <strong>{po.shopCurrency}</strong></span>
+          </div>
+          <div style={{ color: "#15803d", fontWeight: 700, background: "#dcfce7", padding: "2px 8px", borderRadius: 12, border: "1px solid #86efac" }}>
+            1 {po.currency} ⇄ {(po.fxRate || 1) >= 1 ? (po.fxRate || 1).toFixed(2) : (po.fxRate || 1).toFixed(4)} {po.shopCurrency}
+          </div>
+        </div>
+      )}
+
+      {!isPlatform && (
+        <ConfirmationBanner po={po} busy={busy} onUndo={() => actionFetcher.submit({ intent: "unconfirm" }, { method: "post" })} />
+      )}
 
       <div style={{ margin: "14px 0 18px", padding: "12px 14px", background: "#fff", border: "1px solid #e5e7eb", borderRadius: 10 }}>
         <PurchaseOrderTimeline
           status={po.status}
+          isPlatform={isPlatform}
+          orderType={po.orderType}
           createdAt={po.createdAt}
           orderedAt={po.orderedAt}
           sentToSupplierAt={po.sentToSupplierAt}
@@ -276,39 +491,67 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
         </div>
       ) : null}
 
-      {/* Supplier carries the most detail, so it gets the full width with its
-          address and contact side by side. Buyer and Ship To pair underneath:
-          together they answer "who ordered this, and where does it go". */}
+      {/* Supplier / Platform party card */}
       <div style={{ marginBottom: 12 }}>
-        <PartyCard title="Supplier" icon="🏢">
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
-            <div>
-              <strong style={{ color: "#0f172a", fontSize: 14 }}>{po.supplier.name}</strong>
-              {addressLine(po.supplier) && <div style={{ marginTop: 4 }}>{addressLine(po.supplier)}</div>}
+        {isPlatform ? (
+          <PartyCard title={`Sourcing Platform (${po.platformName ?? "Marketplace"})`} icon="🌐">
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
+              <div>
+                <strong style={{ color: "#0f172a", fontSize: 14 }}>{po.platformName ?? "Platform Order"}</strong>
+                {po.platformOrderId && (
+                  <div style={{ marginTop: 4, fontSize: 13, color: "#374151" }}>
+                    Platform Order ID: <strong>{po.platformOrderId}</strong>
+                  </div>
+                )}
+              </div>
+              <div>
+                {po.platformUrl && (
+                  <ContactLine label="Product Link">
+                    <a
+                      href={po.platformUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ color: "#2563eb", fontWeight: 600, textDecoration: "none", wordBreak: "break-all" }}
+                    >
+                      Open on {po.platformName ?? "Platform"} ↗
+                    </a>
+                  </ContactLine>
+                )}
+                {po.terms && <ContactLine label="Terms">{po.terms}</ContactLine>}
+              </div>
             </div>
-            <div>
-              {po.supplier.contactName && <ContactLine label="Contact">{po.supplier.contactName}</ContactLine>}
-              <ContactLine label="Email">
-                {po.supplier.email
-                  ? <a href={`mailto:${po.supplier.email}`}>{po.supplier.email}</a>
-                  : <span style={{ color: "#9ca3af" }}>none on file</span>}
-              </ContactLine>
-              {po.supplier.phone && <ContactLine label="Phone">{po.supplier.phone}</ContactLine>}
-              {po.supplier.website && (
-                <ContactLine label="Website">
-                  <a href={po.supplier.website} target="_blank" rel="noreferrer">{po.supplier.website}</a>
+          </PartyCard>
+        ) : po.supplier ? (
+          <PartyCard title="Supplier" icon="🏢">
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
+              <div>
+                <strong style={{ color: "#0f172a", fontSize: 14 }}>{po.supplier.name}</strong>
+                {addressLine(po.supplier) && <div style={{ marginTop: 4 }}>{addressLine(po.supplier)}</div>}
+              </div>
+              <div>
+                {po.supplier.contactName && <ContactLine label="Contact">{po.supplier.contactName}</ContactLine>}
+                <ContactLine label="Email">
+                  {po.supplier.email
+                    ? <a href={`mailto:${po.supplier.email}`}>{po.supplier.email}</a>
+                    : <span style={{ color: "#9ca3af" }}>none on file</span>}
                 </ContactLine>
-              )}
-              {(po.supplier.paymentTerms || po.supplier.currency) && (
-                <ContactLine label="Terms">
-                  {po.supplier.paymentTerms && paymentTermsLabel(po.supplier.paymentTerms)}
-                  {po.supplier.paymentTerms && po.supplier.currency ? " · " : ""}
-                  {po.supplier.currency}
-                </ContactLine>
-              )}
+                {po.supplier.phone && <ContactLine label="Phone">{po.supplier.phone}</ContactLine>}
+                {po.supplier.website && (
+                  <ContactLine label="Website">
+                    <a href={po.supplier.website} target="_blank" rel="noreferrer">{po.supplier.website}</a>
+                  </ContactLine>
+                )}
+                {(po.supplier.paymentTerms || po.supplier.currency) && (
+                  <ContactLine label="Terms">
+                    {po.supplier.paymentTerms && paymentTermsLabel(po.supplier.paymentTerms)}
+                    {po.supplier.paymentTerms && po.supplier.currency ? " · " : ""}
+                    {po.supplier.currency}
+                  </ContactLine>
+                )}
+              </div>
             </div>
-          </div>
-        </PartyCard>
+          </PartyCard>
+        ) : null}
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12, marginBottom: 16 }}>
@@ -338,6 +581,233 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
             <span style={{ color: "#9ca3af" }}>No delivery destination recorded on this purchase order.</span>
           )}
         </PartyCard>
+      </div>
+
+      {/* Shipment Tracking Section */}
+      <div style={{ marginBottom: 16, padding: "12px 16px", background: "#f8fafc", borderRadius: 8, border: "1px solid #e2e8f0" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: isEditingTracking || po.trackingNumber ? 10 : 0 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <span style={{ fontSize: 16 }}>📦</span>
+            <span style={{ fontSize: 13, fontWeight: 700, color: "#1e293b" }}>Shipment Tracking</span>
+            {po.trackingNumber && (
+              <span style={{ fontSize: 11, fontWeight: 600, color: "#059669", background: "#ecfdf5", border: "1px solid #a7f3d0", padding: "1px 8px", borderRadius: 12 }}>
+                Active
+              </span>
+            )}
+          </div>
+          {!isEditingTracking && (
+            <button
+              type="button"
+              onClick={() => setIsEditingTracking(true)}
+              style={{ background: "#fff", border: "1px solid #cbd5e1", borderRadius: 6, padding: "3px 10px", fontSize: 12, fontWeight: 600, color: "#475569", cursor: "pointer" }}
+            >
+              {po.trackingNumber ? "Edit Tracking" : "+ Add Tracking Number"}
+            </button>
+          )}
+        </div>
+
+        {isEditingTracking ? (
+          <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: 8, padding: 12, marginTop: 8 }}>
+            <div style={{ marginBottom: 10 }}>
+              <label style={{ display: "block", fontSize: 11, fontWeight: 600, color: "#64748b", marginBottom: 4 }}>
+                Tracking Service / Universal Tracker
+              </label>
+              <select
+                value={provider}
+                onChange={(e) => {
+                  const p = e.target.value as TrackingProviderKey;
+                  setProvider(p);
+                  if (p !== "custom") {
+                    setTrackingUrl("");
+                  }
+                }}
+                style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box", background: "#fff" }}
+              >
+                {TRACKING_PROVIDERS.map((tp) => (
+                  <option key={tp.id} value={tp.id}>
+                    {tp.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10, marginBottom: 10 }}>
+              <div>
+                <label style={{ display: "block", fontSize: 11, fontWeight: 600, color: "#64748b", marginBottom: 3 }}>
+                  Tracking Number *
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. LP005123456789, 1Z999999..."
+                  value={trackingNum}
+                  onChange={(e) => setTrackingNum(e.target.value)}
+                  style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box" }}
+                />
+              </div>
+              <div>
+                <label style={{ display: "block", fontSize: 11, fontWeight: 600, color: "#64748b", marginBottom: 3 }}>
+                  Carrier / Courier Name
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. AliExpress Standard, DHL, FedEx, YunExpress"
+                  value={carrier}
+                  onChange={(e) => setCarrier(e.target.value)}
+                  style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box" }}
+                />
+              </div>
+            </div>
+
+            {/* Quick Carrier Selection Chips */}
+            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
+              <span style={{ fontSize: 11, color: "#94a3b8" }}>Quick pick:</span>
+              {[
+                { name: "AliExpress", prov: "cainiao" as TrackingProviderKey },
+                { name: "DHL", prov: "dhl" as TrackingProviderKey },
+                { name: "FedEx", prov: "fedex" as TrackingProviderKey },
+                { name: "UPS", prov: "ups" as TrackingProviderKey },
+                { name: "USPS", prov: "usps" as TrackingProviderKey },
+                { name: "YunExpress", prov: "yunexpress" as TrackingProviderKey },
+                { name: "4PX", prov: "17track" as TrackingProviderKey },
+                { name: "Yanwen", prov: "17track" as TrackingProviderKey },
+                { name: "Royal Mail", prov: "royal_mail" as TrackingProviderKey },
+                { name: "17TRACK", prov: "17track" as TrackingProviderKey },
+                { name: "ParcelsApp", prov: "parcelsapp" as TrackingProviderKey },
+              ].map((c) => (
+                <button
+                  key={c.name}
+                  type="button"
+                  onClick={() => {
+                    setCarrier(c.name);
+                    setProvider(c.prov);
+                  }}
+                  style={{
+                    background: carrier.toLowerCase().includes(c.name.toLowerCase()) ? "#dbeafe" : "#f1f5f9",
+                    color: carrier.toLowerCase().includes(c.name.toLowerCase()) ? "#1e40af" : "#475569",
+                    border: `1px solid ${carrier.toLowerCase().includes(c.name.toLowerCase()) ? "#bfdbfe" : "#e2e8f0"}`,
+                    borderRadius: 12,
+                    padding: "2px 8px",
+                    fontSize: 11,
+                    cursor: "pointer",
+                    fontWeight: 500,
+                  }}
+                >
+                  {c.name}
+                </button>
+              ))}
+            </div>
+
+            {provider === "custom" && (
+              <div style={{ marginBottom: 12 }}>
+                <label style={{ display: "block", fontSize: 11, fontWeight: 600, color: "#64748b", marginBottom: 3 }}>
+                  Custom Tracking Link *
+                </label>
+                <input
+                  type="url"
+                  placeholder="https://..."
+                  value={trackingUrl}
+                  onChange={(e) => setTrackingUrl(e.target.value)}
+                  style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box" }}
+                />
+              </div>
+            )}
+
+            {trackingNum.trim() && (
+              <div style={{ fontSize: 11, color: "#0284c7", background: "#f0f9ff", border: "1px solid #bae6fd", borderRadius: 6, padding: "5px 10px", marginBottom: 10, wordBreak: "break-all" }}>
+                <strong>Live Link:</strong>{" "}
+                {TRACKING_PROVIDERS.find((p) => p.id === provider)?.getUrl(trackingNum.trim(), trackingUrl) || "—"}
+              </div>
+            )}
+
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setTrackingNum(po.trackingNumber || "");
+                  setCarrier(po.carrier || "");
+                  setTrackingUrl(po.trackingUrl || "");
+                  setProvider(detectProviderFromUrl(po.trackingUrl));
+                  setIsEditingTracking(false);
+                }}
+                style={{ background: "#f1f5f9", border: "1px solid #cbd5e1", borderRadius: 6, padding: "5px 12px", fontSize: 12, fontWeight: 600, color: "#475569", cursor: "pointer" }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  const resolvedUrl =
+                    provider === "custom"
+                      ? trackingUrl.trim()
+                      : TRACKING_PROVIDERS.find((p) => p.id === provider)?.getUrl(trackingNum.trim()) || "";
+                  actionFetcher.submit(
+                    {
+                      intent: "update_tracking",
+                      trackingNumber: trackingNum.trim(),
+                      carrier: carrier.trim(),
+                      trackingUrl: resolvedUrl,
+                    },
+                    { method: "post" }
+                  );
+                  setIsEditingTracking(false);
+                }}
+                style={{ background: "#059669", border: "none", borderRadius: 6, padding: "5px 14px", fontSize: 12, fontWeight: 600, color: "#fff", cursor: "pointer" }}
+              >
+                Save Tracking
+              </button>
+            </div>
+          </div>
+        ) : po.trackingNumber ? (
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, background: "#fff", border: "1px solid #e2e8f0", borderRadius: 8, padding: "10px 14px" }}>
+            <div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <span style={{ fontSize: 14, fontWeight: 700, color: "#0f172a", fontFamily: "monospace", letterSpacing: "0.5px" }}>
+                  {po.trackingNumber}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (po.trackingNumber) {
+                      navigator.clipboard.writeText(po.trackingNumber);
+                      alert("Tracking number copied to clipboard!");
+                    }
+                  }}
+                  title="Copy tracking number"
+                  style={{ background: "#f1f5f9", border: "1px solid #cbd5e1", borderRadius: 4, padding: "2px 6px", fontSize: 11, cursor: "pointer", color: "#475569" }}
+                >
+                  📋 Copy
+                </button>
+                <span style={{ fontSize: 11, fontWeight: 600, color: "#4338ca", background: "#eef2ff", border: "1px solid #c7d2fe", padding: "1px 8px", borderRadius: 10 }}>
+                  {TRACKING_PROVIDERS.find((p) => p.id === detectProviderFromUrl(po.trackingUrl))?.badge || "Tracker"}
+                </span>
+              </div>
+              {po.carrier && (
+                <div style={{ fontSize: 12, color: "#64748b", marginTop: 3 }}>
+                  Carrier: <strong>{po.carrier}</strong>
+                </div>
+              )}
+            </div>
+            <div>
+              <a
+                href={
+                  po.trackingUrl && po.trackingUrl.trim()
+                    ? po.trackingUrl.trim()
+                    : `https://t.17track.net/en#nums=${encodeURIComponent(po.trackingNumber.trim())}`
+                }
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "#0284c7", color: "#fff", textDecoration: "none", padding: "6px 12px", borderRadius: 6, fontSize: 12, fontWeight: 600 }}
+              >
+                Track on {TRACKING_PROVIDERS.find((p) => p.id === detectProviderFromUrl(po.trackingUrl))?.badge || "Carrier"} ↗
+              </a>
+            </div>
+          </div>
+        ) : (
+          <div style={{ fontSize: 12, color: "#94a3b8" }}>
+            No tracking number added yet. Click &ldquo;+ Add Tracking Number&rdquo; once your supplier or platform confirms dispatch.
+          </div>
+        )}
       </div>
 
       <div style={{ marginBottom: 16, padding: "12px 16px", background: "#f9fafb", borderRadius: 8, border: "1px solid #e5e7eb" }}>
@@ -392,7 +862,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
           <thead>
             <tr style={{ borderBottom: "2px solid #e5e7eb" }}>
-              {["Product", "SKU", "Qty Ordered", "Unit Cost", "Received", ...(canReceive ? ["Receive Now"] : [])].map((label) => (
+              {["Product", "SKU", "Qty Ordered", `Unit Cost (${po.currency ?? "USD"}${isForeignCurrency ? ` ⇄ ${po.shopCurrency}` : ""})`, "Received", ...(canReceive ? ["Receive Now"] : [])].map((label) => (
                 <th key={label} style={{ textAlign: "left", padding: "8px 12px", fontWeight: 600, color: "#374151" }}>{label}</th>
               ))}
             </tr>
@@ -417,13 +887,29 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                 </td>
                 <td style={{ padding: "8px 12px" }}>
                   {isDraft ? (
-                    <input
-                      type="number" min={0} step={0.01}
-                      value={lineEdits[li.id]?.unitCost ?? ""}
-                      onChange={(e) => setLineEdits((prev) => ({ ...prev, [li.id]: { ...prev[li.id], unitCost: e.target.value } }))}
-                      style={{ width: 80, border: "1px solid #d1d5db", borderRadius: 6, padding: "3px 8px", fontSize: 13 }}
-                    />
-                  ) : li.unitCost != null ? `$${li.unitCost.toFixed(2)}` : "—"}
+                    <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                      <input
+                        type="number" min={0} step={0.01}
+                        value={lineEdits[li.id]?.unitCost ?? ""}
+                        onChange={(e) => setLineEdits((prev) => ({ ...prev, [li.id]: { ...prev[li.id], unitCost: e.target.value } }))}
+                        style={{ width: 85, border: "1px solid #d1d5db", borderRadius: 6, padding: "3px 8px", fontSize: 13 }}
+                      />
+                      {isForeignCurrency && lineEdits[li.id]?.unitCost && !isNaN(parseFloat(lineEdits[li.id].unitCost)) && (
+                        <span style={{ fontSize: 11, color: "#059669", fontWeight: 600 }}>
+                          ⇄ {formatMoney(Math.ceil(parseFloat(lineEdits[li.id].unitCost) * (po.fxRate || 1) * 100) / 100, po.shopCurrency ?? "USD")}
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <div>
+                      <div>{li.unitCost != null ? formatMoney(li.unitCost, po.currency ?? "USD") : "—"}</div>
+                      {isForeignCurrency && li.unitCost != null && (
+                        <div style={{ fontSize: 11, color: "#059669", fontWeight: 600, marginTop: 1 }}>
+                          ⇄ {formatMoney(Math.ceil(li.unitCost * (po.fxRate || 1) * 100) / 100, po.shopCurrency ?? "USD")}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </td>
                 <td style={{ padding: "8px 12px" }}>{li.quantityReceived} / {li.quantityOrdered}</td>
                 {canReceive && (
@@ -474,9 +960,16 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
         </table>
       </div>
 
-      <p style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>
-        Total: {po.totalCost != null ? `$${po.totalCost.toFixed(2)}` : "—"}
-      </p>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginBottom: 4, flexWrap: "wrap" }}>
+        <span style={{ fontSize: 15, fontWeight: 700, color: "#111827" }}>
+          Total: {po.totalCost != null ? formatMoney(po.totalCost, po.currency ?? "USD") : "—"}
+        </span>
+        {isForeignCurrency && po.totalCost != null && (
+          <span style={{ fontSize: 13, color: "#059669", fontWeight: 600 }}>
+            (⇄ {formatMoney(Math.ceil(po.totalCost * (po.fxRate || 1) * 100) / 100, po.shopCurrency ?? "USD")} in {po.shopCurrency})
+          </span>
+        )}
+      </div>
       {missingCostCount > 0 && (
         <p style={{ fontSize: 12, color: "#92400e", marginBottom: 20 }}>
           Excludes {missingCostCount} item{missingCostCount !== 1 ? "s" : ""} with no unit cost set — the total above is incomplete.
@@ -507,13 +1000,45 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
           </button>
         )}
         {isDraft && (
-          <button
-            type="button" onClick={orderNow} disabled={busy || !hasValidLine}
-            title={!hasValidLine ? "Set a quantity greater than zero on at least one item." : undefined}
-            style={btnStyle(busy || !hasValidLine, "#111827", "#fff")}
+          isPlatform ? (
+            <>
+              {po.platformUrl && (
+                <a
+                  href={po.platformUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ ...btnStyle(false, "#eff6ff", "#1d4ed8", "1px solid #bfdbfe"), textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6 }}
+                >
+                  Open on {po.platformName ?? "Platform"} ↗
+                </a>
+              )}
+              <button
+                type="button" onClick={markPlatformOrdered} disabled={busy || !hasValidLine}
+                title={!hasValidLine ? "Set a quantity greater than zero on at least one item." : undefined}
+                style={btnStyle(busy || !hasValidLine, "#2563eb", "#fff")}
+              >
+                {busy && lastActionIntent === "mark_ordered" ? "Updating…" : "Mark as Ordered"}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button" onClick={orderNow} disabled={busy || !hasValidLine}
+              title={!hasValidLine ? "Set a quantity greater than zero on at least one item." : undefined}
+              style={btnStyle(busy || !hasValidLine, "#111827", "#fff")}
+            >
+              {busy && lastActionIntent === "order_now" ? "Ordering…" : "Order Now"}
+            </button>
+          )
+        )}
+        {!isDraft && isPlatform && po.platformUrl && (
+          <a
+            href={po.platformUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ ...btnStyle(false, "#fff", "#111827", "1px solid #d1d5db"), textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6 }}
           >
-            {busy && lastActionIntent === "order_now" ? "Ordering…" : "Order Now"}
-          </button>
+            Open on {po.platformName ?? "Platform"} ↗
+          </a>
         )}
         {canSend && (
           <button

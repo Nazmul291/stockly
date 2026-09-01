@@ -31,7 +31,12 @@ export type CreateSupplierFields = {
 };
 
 export type CreatePurchaseOrderFields = {
-  supplierId: string;
+  orderType?: "direct" | "platform";
+  currency?: string;
+  platformName?: string;
+  platformUrl?: string;
+  platformOrderId?: string;
+  supplierId?: string;
   locationId: string;
   locationName: string;
   lines: { variantId: string; quantityOrdered: number; unitCost: number | null; sku: string | null }[];
@@ -39,6 +44,7 @@ export type CreatePurchaseOrderFields = {
   supplierNote: string;
   terms: string;
   tags: string[];
+  discountAmount?: string;
   // Product-detail page only — makes the chosen supplier that product's
   // supplier of record server-side. Omitted by the generic multi-product
   // flows (Purchase Orders page, Products list).
@@ -134,7 +140,12 @@ export const usePurchaseOrderActionsStore = create<PurchaseOrderActionsStore>()(
       | { success: false; error: string }
     >({
       intent: "create_po",
-      supplierId: fields.supplierId,
+      orderType: fields.orderType ?? "direct",
+      ...(fields.currency ? { currency: fields.currency } : {}),
+      ...(fields.platformName ? { platformName: fields.platformName } : {}),
+      ...(fields.platformUrl ? { platformUrl: fields.platformUrl } : {}),
+      ...(fields.platformOrderId ? { platformOrderId: fields.platformOrderId } : {}),
+      ...(fields.supplierId ? { supplierId: fields.supplierId } : {}),
       locationId: fields.locationId,
       locationName: fields.locationName,
       lines: JSON.stringify(fields.lines),
@@ -142,6 +153,7 @@ export const usePurchaseOrderActionsStore = create<PurchaseOrderActionsStore>()(
       supplierNote: fields.supplierNote,
       terms: fields.terms,
       tags: JSON.stringify(fields.tags),
+      ...(fields.discountAmount ? { discountAmount: fields.discountAmount } : {}),
       ...(fields.productId ? { productId: fields.productId } : {}),
       ...Object.fromEntries(
         SHIP_TO_KEYS.filter((k) => fields[k] != null && fields[k] !== "").map((k) => [k, fields[k] as string]),

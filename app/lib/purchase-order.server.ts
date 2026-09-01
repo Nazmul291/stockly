@@ -6,6 +6,8 @@ import { getPricingRuleConfigs, applyPricingRule } from "./pricing-rules.server"
 import { storeForecastParams, computeReorderTargets, maxTriggerQuantity } from "./forecast-mode";
 import { getForecastContext, resolveForRow } from "./forecast-context.server";
 import { canReceive as canReceiveStatus } from "./purchase-order-status";
+import { cleanPlatformUrl } from "./platform-orders";
+import { convertCurrency, getShopBaseCurrency } from "./currency-exchange.server";
 
 export type PreviewLine = {
   productId: string;
@@ -27,12 +29,20 @@ export type PreviewLine = {
   // Planner so a merchant can see *why* a quantity is what it is. null in
   // smart/classic, or in custom when no rule matched.
   matchedRuleName: string | null;
+  supplierUrl?: string | null;
+  lastOrderType?: string | null;
+  lastPlatformName?: string | null;
+  lastCurrency?: string | null;
 };
 
 export type SupplierPreview = {
   supplierId: string;
   supplierName: string;
   leadTimeDays: number;
+  isPlatform?: boolean;
+  platformName?: string | null;
+  platformUrl?: string | null;
+  currency?: string | null;
   lines: PreviewLine[];
 };
 
@@ -63,7 +73,7 @@ export function sanitizeUnitCost(value: number | null | undefined): number | nul
   return value;
 }
 
-// Groups a shop's at-risk InventoryTracking rows by their assigned supplier,
+// Groups a shop's at-risk InventoryTracking rows by their assigned supplier or sourcing platform,
 // using each supplier's own leadTimeDays (falling back to the shop's global
 // StoreSettings.supplierLeadTimeDays) as the "at risk" cutoff. Does not
 // persist anything — this is a preview for the merchant to review/edit
@@ -85,21 +95,20 @@ export async function previewPurchaseOrders(shop: string, supplierIds?: string[]
     prisma.inventoryTracking.findMany({
       where: {
         shop,
-        supplierId: { not: null, ...(supplierIds ? { in: supplierIds } : {}) },
         monitoringEnabled: true,
-        // stockOutDays is null whenever there's no recent (30-day) sales to
-        // compute a rate from (computeStockOutDays, velocity.server.ts) —
-        // which is exactly the situation a product that's already out of
-        // stock is most likely to be in (it can't sell what it doesn't
-        // have). Without the currentQuantity branch, the products a
-        // merchant most needs to see here were the ones most likely to be
-        // silently excluded. The third branch is what makes "classic" mode
-        // work at all: a fixed reorder point triggers on quantity alone,
-        // with no velocity and no stockOutDays involved.
         OR: [
-          { stockOutDays: { not: null } },
-          { currentQuantity: { lte: 0 } },
-          ...(maxQty !== null ? [{ currentQuantity: { lte: maxQty } }] : []),
+          { supplierId: { not: null, ...(supplierIds ? { in: supplierIds } : {}) } },
+          { supplierUrl: { not: null } },
+          { lastOrderType: "platform" },
+        ],
+        AND: [
+          {
+            OR: [
+              { stockOutDays: { not: null } },
+              { currentQuantity: { lte: 0 } },
+              ...(maxQty !== null ? [{ currentQuantity: { lte: maxQty } }] : []),
+            ],
+          },
         ],
       },
     }),
@@ -108,33 +117,70 @@ export async function previewPurchaseOrders(shop: string, supplierIds?: string[]
   const defaultLeadTime = ctx.defaults.leadTimeDays;
   const suppliersById = new Map(suppliers.map((s) => [s.id, s]));
 
-  const bySupplier = new Map<string, PreviewLine[]>();
+  type GroupMeta = {
+    supplierId: string;
+    supplierName: string;
+    leadTimeDays: number;
+    isPlatform: boolean;
+    platformName: string | null;
+    platformUrl: string | null;
+    currency: string | null;
+  };
+
+  const groupMetaById = new Map<string, GroupMeta>();
+  const byGroup = new Map<string, PreviewLine[]>();
+
   for (const row of rows) {
-    const supplierId = row.supplierId as string;
-    const supplier = suppliersById.get(supplierId);
-    if (!supplier) continue; // filtered out by supplierIds, or deleted between queries
+    const isPlatformRow = row.lastOrderType === "platform" || (!row.supplierId && !!row.supplierUrl);
+    let groupKey: string;
+    let groupLeadTime = defaultLeadTime;
+    let groupCurrency: string | null = row.lastCurrency ?? null;
+
+    if (isPlatformRow) {
+      const detectedName = row.lastPlatformName || (row.supplierUrl ? cleanPlatformUrl(row.supplierUrl).detectedPlatform : null) || "Platform";
+      groupKey = `platform:${detectedName}`;
+      if (!groupMetaById.has(groupKey)) {
+        groupMetaById.set(groupKey, {
+          supplierId: groupKey,
+          supplierName: `${detectedName} (Platform)`,
+          leadTimeDays: defaultLeadTime,
+          isPlatform: true,
+          platformName: detectedName,
+          platformUrl: row.supplierUrl ?? null,
+          currency: groupCurrency,
+        });
+      }
+    } else {
+      const supplierId = row.supplierId as string;
+      const supplier = suppliersById.get(supplierId);
+      if (!supplier) continue; // filtered out by supplierIds or deleted
+      groupKey = supplierId;
+      groupLeadTime = supplier.leadTimeDays ?? defaultLeadTime;
+      groupCurrency = row.lastCurrency ?? supplier.currency ?? null;
+
+      if (!groupMetaById.has(groupKey)) {
+        groupMetaById.set(groupKey, {
+          supplierId,
+          supplierName: supplier.name,
+          leadTimeDays: groupLeadTime,
+          isPlatform: false,
+          platformName: null,
+          platformUrl: null,
+          currency: groupCurrency,
+        });
+      }
+    }
 
     // Per-row rule resolution (custom mode only — a no-op otherwise).
     const resolved = resolveForRow(ctx, row);
-    // Precedence for lead time, most specific first: an explicit rule
-    // override, then the supplier's own lead time, then the store default.
-    // The supplier's value beats the store default because it's real
-    // per-supplier data; a rule beats both because the merchant set it for
-    // exactly this slice of the catalog.
     const leadTimeDays = resolved.matchedRule && resolved.params.leadTimeDays !== ctx.defaults.leadTimeDays
       ? resolved.params.leadTimeDays
-      : supplier.leadTimeDays ?? defaultLeadTime;
+      : groupLeadTime;
+
     const targets = computeReorderTargets(
       { ...resolved.params, leadTimeDays },
       {
         currentQuantity: row.currentQuantity,
-        // avgDailySales only, deliberately — NOT `manualDailySales ??
-        // avgDailySales`. stockOutDays is itself computed from avgDailySales
-        // alone (velocity.server.ts), so mixing a manual rate in here would
-        // compare a manual-rate quantity against a market-rate runway. The
-        // preview still *displays* manualDailySales; that display-vs-compute
-        // split predates this change and is left as-is rather than silently
-        // altering existing suggestions.
         avgDailySales: row.avgDailySales,
         stockOutDays: row.stockOutDays,
         effectiveThreshold,
@@ -159,17 +205,26 @@ export async function previewPurchaseOrders(shop: string, supplierIds?: string[]
       compareAtPrice: null,
       suggestedQuantity: targets.suggestedQuantity,
       matchedRuleName: resolved.matchedRule?.name ?? null,
+      supplierUrl: row.supplierUrl ?? null,
+      lastOrderType: row.lastOrderType ?? (isPlatformRow ? "platform" : "direct"),
+      lastPlatformName: row.lastPlatformName ?? null,
+      lastCurrency: row.lastCurrency ?? groupCurrency,
     };
-    const list = bySupplier.get(supplierId);
-    if (list) list.push(line); else bySupplier.set(supplierId, [line]);
+
+    const list = byGroup.get(groupKey);
+    if (list) list.push(line); else byGroup.set(groupKey, [line]);
   }
 
-  return Array.from(bySupplier.entries()).map(([supplierId, lines]) => {
-    const supplier = suppliersById.get(supplierId)!;
+  return Array.from(byGroup.entries()).map(([groupId, lines]) => {
+    const meta = groupMetaById.get(groupId)!;
     return {
-      supplierId,
-      supplierName: supplier.name,
-      leadTimeDays: supplier.leadTimeDays ?? defaultLeadTime,
+      supplierId: meta.supplierId,
+      supplierName: meta.supplierName,
+      leadTimeDays: meta.leadTimeDays,
+      isPlatform: meta.isPlatform,
+      platformName: meta.platformName,
+      platformUrl: meta.platformUrl,
+      currency: meta.currency,
       lines,
     };
   });
@@ -195,6 +250,10 @@ export type ProductPickerRow = {
   price: string | null;
   compareAtPrice: string | null;
   supplierId: string | null;
+  supplierUrl?: string | null;
+  lastOrderType?: string | null;
+  lastPlatformName?: string | null;
+  lastCurrency?: string | null;
   suggestedQuantity: number;
 };
 
@@ -252,6 +311,10 @@ export async function searchTrackedProducts(shop: string, opts: { search?: strin
     price: null,
     compareAtPrice: null,
     supplierId: row.supplierId,
+    supplierUrl: row.supplierUrl ?? null,
+    lastOrderType: row.lastOrderType ?? (row.supplierUrl ? "platform" : "direct"),
+    lastPlatformName: row.lastPlatformName ?? null,
+    lastCurrency: row.lastCurrency ?? null,
     suggestedQuantity: computeReorderTargets(forecastParams, {
       currentQuantity: row.currentQuantity,
       avgDailySales: row.avgDailySales,
@@ -307,7 +370,12 @@ export type CreatedPurchaseOrder = {
   purchaseOrderId: string;
   poNumber: number;
   createdAt: string;
-  supplierName: string;
+  orderType: string;
+  currency: string | null;
+  platformName: string | null;
+  platformUrl: string | null;
+  platformOrderId: string | null;
+  supplierName: string | null;
   referenceNumber: string | null;
   supplierNote: string | null;
   terms: string | null;
@@ -322,6 +390,11 @@ export type CreatedPurchaseOrder = {
 // order" screen — see the matching comment on the Prisma model. All optional;
 // `terms` falls back to the supplier's own paymentTerms when left blank.
 export type CreatePurchaseOrderDetails = {
+  orderType?: "direct" | "platform";
+  currency?: string | null;
+  platformName?: string | null;
+  platformUrl?: string | null;
+  platformOrderId?: string | null;
   referenceNumber?: string | null;
   supplierNote?: string | null;
   terms?: string | null;
@@ -363,11 +436,16 @@ export type CreatePurchaseOrderShipTo = {
 async function syncLineCostsToShopify(
   admin: AdminApiContext,
   lineItems: { productId: bigint; variantId: bigint; unitCost: number | null; productTitle: string | null; sku: string | null }[],
+  poCurrency?: string | null,
+  shopName?: string,
 ): Promise<string | null> {
   const costedLines = lineItems.filter((li) => li.unitCost != null);
   if (costedLines.length === 0) return null;
 
   try {
+    const shopCurrency = await getShopBaseCurrency(admin, shopName);
+    const fromCurrency = (poCurrency || shopCurrency).toUpperCase();
+
     const variantIds = costedLines.map((li) => li.variantId);
     const productIds = [...new Set(costedLines.map((li) => li.productId))];
     const [inventoryItemIds, pricingRules] = await Promise.all([
@@ -382,7 +460,16 @@ async function syncLineCostsToShopify(
         failures.push(label);
         continue;
       }
-      const { userErrors } = await updateInventoryItemCost(admin, inventoryItemId, li.unitCost!);
+
+      // Convert from PO Currency to Store Base Currency with safe margin ceiling
+      const { convertedAmount: convertedCost } = await convertCurrency(
+        li.unitCost!,
+        fromCurrency,
+        shopCurrency,
+        "ceil",
+      );
+
+      const { userErrors } = await updateInventoryItemCost(admin, inventoryItemId, convertedCost);
       if (userErrors.length > 0) {
         failures.push(`${label} (${userErrors.join(", ")})`);
         continue;
@@ -390,8 +477,10 @@ async function syncLineCostsToShopify(
 
       const rule = pricingRules.get(li.productId.toString());
       if (rule?.enabled) {
-        const newPrice = applyPricingRule(rule, li.unitCost!);
-        const { userErrors: priceErrors } = await updateVariantPrice(admin, li.productId.toString(), li.variantId.toString(), newPrice);
+        // Apply pricing rule to the converted base cost in Store Currency
+        const calculatedPrice = applyPricingRule(rule, convertedCost);
+        const finalPrice = Math.ceil(calculatedPrice * 100) / 100;
+        const { userErrors: priceErrors } = await updateVariantPrice(admin, li.productId.toString(), li.variantId.toString(), finalPrice);
         if (priceErrors.length > 0) failures.push(`${label} price (${priceErrors.join(", ")})`);
       }
     }
@@ -404,7 +493,7 @@ async function syncLineCostsToShopify(
 
 export async function createPurchaseOrder(
   shop: string,
-  supplierId: string,
+  supplierId: string | null,
   lines: CreatePurchaseOrderLine[],
   admin?: AdminApiContext,
   details?: CreatePurchaseOrderDetails,
@@ -419,14 +508,20 @@ export async function createPurchaseOrder(
     throw new Error("Add at least one product with a quantity greater than zero.");
   }
 
+  const isPlatform = details?.orderType === "platform";
   // Unlike the old forecast-only generatePurchaseOrder (which only ever saw
   // supplier IDs that previewPurchaseOrders itself had already scoped to
   // `shop`), supplierId here comes straight from the client — verify it's
   // actually this shop's supplier before attaching it to a new PO.
-  const supplier = await prisma.supplier.findFirst({ where: { id: supplierId, shop } });
-  if (!supplier) {
-    throw new Error("Supplier not found.");
+  const supplier = supplierId ? await prisma.supplier.findFirst({ where: { id: supplierId, shop } }) : null;
+  if (!isPlatform && !supplier) {
+    throw new Error("Select a supplier first.");
   }
+
+  const cleanUrlInfo = details?.platformUrl ? cleanPlatformUrl(details.platformUrl) : null;
+  const platformUrl = cleanUrlInfo?.cleanUrl || null;
+  const platformName = details?.platformName?.trim() || cleanUrlInfo?.detectedPlatform || (isPlatform ? "Platform Order" : null);
+  const platformOrderId = details?.platformOrderId?.trim() || null;
 
   const variantIds = positiveLines.map((l) => BigInt(l.variantId));
   const rows = await prisma.inventoryTracking.findMany({ where: { shop, variantId: { in: variantIds } } });
@@ -470,13 +565,15 @@ export async function createPurchaseOrder(
     throw new Error("None of the selected products could be found.");
   }
 
-  const totalCost = resolvedLines.reduce((sum, l) => sum + l.quantityOrdered * (l.unitCost ?? 0), 0);
+  const subtotal = resolvedLines.reduce((sum, l) => sum + l.quantityOrdered * (l.unitCost ?? 0), 0);
+  const discount = details?.discountAmount ?? 0;
+  const totalCost = Math.max(0, subtotal - discount);
   const referenceNumber = details?.referenceNumber?.trim() || null;
   const supplierNote = details?.supplierNote?.trim() || null;
   // Falls back to the supplier's own paymentTerms, same as Shopify's own
   // supplier form promising this ("This will auto populate the payment
   // information on the purchase order.") — still fully editable per-PO.
-  const terms = details?.terms?.trim() || supplier.paymentTerms || null;
+  const terms = details?.terms?.trim() || supplier?.paymentTerms || null;
   const tags = (details?.tags ?? []).map((t) => t.trim()).filter(Boolean);
 
   // When the caller named a Shopify location but gave no address, fill the
@@ -507,7 +604,12 @@ export async function createPurchaseOrder(
         return tx.purchaseOrder.create({
           data: {
             shop,
-            supplierId,
+            supplierId: supplier?.id ?? null,
+            orderType: isPlatform ? "platform" : "direct",
+            currency: details?.currency?.trim() || supplier?.currency || "USD",
+            platformName,
+            platformUrl,
+            platformOrderId,
             poNumber,
             totalCost,
             generatedFromForecast: false,
@@ -540,13 +642,20 @@ export async function createPurchaseOrder(
       // or failing the whole creation. Only attempted for lines the merchant
       // actually gave a cost for, and only when there's a live Shopify
       // session to push it through.
-      const costSyncWarning = admin ? await syncLineCostsToShopify(admin, purchaseOrder.lineItems) : null;
+      const costSyncWarning = admin ? await syncLineCostsToShopify(admin, purchaseOrder.lineItems, purchaseOrder.currency, shop) : null;
+
+      const supplierDisplayName = supplier?.name ?? platformName ?? "Platform Order";
 
       return {
         purchaseOrderId: purchaseOrder.id,
         poNumber: purchaseOrder.poNumber,
         createdAt: purchaseOrder.createdAt.toISOString(),
-        supplierName: supplier.name,
+        orderType: purchaseOrder.orderType,
+        currency: purchaseOrder.currency,
+        platformName: purchaseOrder.platformName,
+        platformUrl: purchaseOrder.platformUrl,
+        platformOrderId: purchaseOrder.platformOrderId,
+        supplierName: supplierDisplayName,
         referenceNumber: purchaseOrder.referenceNumber,
         supplierNote: purchaseOrder.supplierNote,
         terms: purchaseOrder.terms,
@@ -571,8 +680,7 @@ export async function createPurchaseOrder(
     }
   }
 
-  // Unreachable — the loop above either returns or throws.
-  throw new Error("Failed to create purchase order.");
+  throw new Error("Failed to allocate a purchase order number after multiple attempts.");
 }
 
 export function nextStatus(lineItems: { quantityOrdered: number; quantityReceived: number }[]): PurchaseOrderStatus {

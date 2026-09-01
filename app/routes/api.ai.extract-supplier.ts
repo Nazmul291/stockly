@@ -1,5 +1,6 @@
 import type { ActionFunctionArgs } from "react-router";
 import { authenticate } from "../shopify.server";
+import prisma from "../db.server";
 import { extractSupplierFromProductMetafields, type ExtractedSupplierData } from "../lib/ai-supplier-extractor.server";
 import { linkSupplierToProduct } from "../lib/supplier-sync.server";
 
@@ -41,7 +42,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     return Response.json({ success: false, error: "productId is required" }, { status: 400 });
   }
 
-  // Case 1: Merchant directly approved/edited the supplier data and wants to apply it
+  // Case 1: Merchant directly approved/edited the supplier data and wants to apply it (no credit cost)
   if (body.manualSupplier) {
     const linkRes = await linkSupplierToProduct(shop, productId, body.manualSupplier, admin);
     return Response.json({
@@ -55,7 +56,32 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     });
   }
 
-  // Case 2: Extract supplier from product metafields via AI
+  // Case 2: Extract supplier / platform info via AI — check AI credits balance
+  let settings = await prisma.storeSettings.findUnique({
+    where: { shop },
+    select: { aiCreditsBalance: true, aiCreditsUsed: true },
+  });
+
+  if (!settings) {
+    settings = await prisma.storeSettings.create({
+      data: { shop, aiCreditsBalance: 50, aiCreditsUsed: 0 },
+      select: { aiCreditsBalance: true, aiCreditsUsed: true },
+    });
+  }
+
+  if (settings.aiCreditsBalance <= 0) {
+    return Response.json({
+      success: false,
+      hasSupplier: false,
+      confidence: 0,
+      matchedMetafields: [],
+      supplier: null,
+      remainingCredits: 0,
+      explanation: "You have used all available AI extraction credits (0 remaining). You can purchase additional credits or upgrade your plan in Billing.",
+      error: "AI_CREDITS_EXHAUSTED",
+    }, { status: 402 });
+  }
+
   const extractionResult = await extractSupplierFromProductMetafields(admin, productId);
 
   if (!extractionResult.success || !extractionResult.hasSupplier || !extractionResult.supplier) {
@@ -65,9 +91,20 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       confidence: extractionResult.confidence,
       matchedMetafields: extractionResult.matchedMetafields,
       explanation: extractionResult.explanation,
+      remainingCredits: settings.aiCreditsBalance,
       error: extractionResult.error,
     });
   }
+
+  // Atomically decrement 1 credit on successful extraction
+  const updatedSettings = await prisma.storeSettings.update({
+    where: { shop },
+    data: {
+      aiCreditsBalance: { decrement: 1 },
+      aiCreditsUsed: { increment: 1 },
+    },
+    select: { aiCreditsBalance: true, aiCreditsUsed: true },
+  });
 
   // If auto-apply was requested
   let linkInfo: { supplierId: string; supplierName: string; updatedVariantsCount: number } | null = null;
@@ -89,6 +126,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     matchedMetafields: extractionResult.matchedMetafields,
     supplier: extractionResult.supplier,
     explanation: extractionResult.explanation,
+    remainingCredits: updatedSettings.aiCreditsBalance,
     applied: Boolean(linkInfo),
     linkInfo,
   });
