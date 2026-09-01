@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { LoaderFunctionArgs, HeadersFunction } from "react-router";
-import { useLoaderData } from "react-router";
+import { useLoaderData, useRevalidator } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
@@ -80,7 +80,8 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
 export default function ReorderPlannerPage() {
   const data = useLoaderData<typeof loader>();
-  const [activeTab, setActiveTab] = useState<"suggested" | "supervised">("suggested");
+  const revalidator = useRevalidator();
+  const [activeTab, setActiveTab] = useState<"suggested" | "supervised">("supervised");
 
   // Lifted selection & quantity edits across both suggested and supervised lines
   const allLines = [...data.preview.flatMap((g) => g.lines), ...data.supervisedGroups.flatMap((g) => g.lines)];
@@ -103,6 +104,13 @@ export default function ReorderPlannerPage() {
     setQtyByVariant((prev) => ({ ...prev, [variantId]: value }));
   };
 
+  const handleAssignmentSuccess = () => {
+    revalidator.revalidate();
+    if (typeof window !== "undefined" && (window as any).shopify?.toast) {
+      (window as any).shopify.toast.show("Supplier assigned successfully!");
+    }
+  };
+
   if (!data.canManage) {
     return (
       <s-page heading="Reorder Planner" sub-heading="See what needs reordering soon, grouped by supplier">
@@ -120,8 +128,8 @@ export default function ReorderPlannerPage() {
   const totalToReorder = currentTabChecked.reduce((sum, l) => sum + (qtyByVariant[l.variantId] ?? 0), 0);
 
   return (
-    <s-page heading="Reorder Planner" sub-heading="Forecast replenishment and fulfill negative stock backorders">
-      {/* Mode / Tab Switcher */}
+    <s-page heading="Reorder Planner" sub-heading="Fulfill negative stock backorders and forecast replenishment">
+      {/* Mode / Tab Switcher — Supervised Reorders is First Priority */}
       <div
         style={{
           display: "flex",
@@ -133,42 +141,6 @@ export default function ReorderPlannerPage() {
           width: "fit-content",
         }}
       >
-        <button
-          type="button"
-          onClick={() => setActiveTab("suggested")}
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 8,
-            padding: "8px 18px",
-            borderRadius: 8,
-            border: "none",
-            background: activeTab === "suggested" ? "#fff" : "transparent",
-            color: activeTab === "suggested" ? "#0f172a" : "#64748b",
-            fontWeight: activeTab === "suggested" ? 700 : 500,
-            boxShadow: activeTab === "suggested" ? "0 1px 3px rgba(0,0,0,0.1)" : "none",
-            cursor: "pointer",
-            fontSize: 14,
-            transition: "all 0.15s ease",
-          }}
-        >
-          <span>📊 Suggested Reorders</span>
-          {data.suggestedProductsCount > 0 && (
-            <span
-              style={{
-                fontSize: 11,
-                fontWeight: 700,
-                background: activeTab === "suggested" ? "#eff6ff" : "#e2e8f0",
-                color: activeTab === "suggested" ? "#1d4ed8" : "#475569",
-                padding: "2px 7px",
-                borderRadius: 10,
-              }}
-            >
-              {data.suggestedProductsCount}
-            </span>
-          )}
-        </button>
-
         <button
           type="button"
           onClick={() => setActiveTab("supervised")}
@@ -205,17 +177,46 @@ export default function ReorderPlannerPage() {
             </span>
           )}
         </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("suggested")}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 8,
+            padding: "8px 18px",
+            borderRadius: 8,
+            border: "none",
+            background: activeTab === "suggested" ? "#fff" : "transparent",
+            color: activeTab === "suggested" ? "#0f172a" : "#64748b",
+            fontWeight: activeTab === "suggested" ? 700 : 500,
+            boxShadow: activeTab === "suggested" ? "0 1px 3px rgba(0,0,0,0.1)" : "none",
+            cursor: "pointer",
+            fontSize: 14,
+            transition: "all 0.15s ease",
+          }}
+        >
+          <span>📊 Suggested Reorders</span>
+          {data.suggestedProductsCount > 0 && (
+            <span
+              style={{
+                fontSize: 11,
+                fontWeight: 700,
+                background: activeTab === "suggested" ? "#eff6ff" : "#e2e8f0",
+                color: activeTab === "suggested" ? "#1d4ed8" : "#475569",
+                padding: "2px 7px",
+                borderRadius: 10,
+              }}
+            >
+              {data.suggestedProductsCount}
+            </span>
+          )}
+        </button>
       </div>
 
       {/* Dynamic Stat Cards for Selected Tab */}
-      {activeTab === "suggested" ? (
-        <ReorderPlannerStatCards
-          totalToReorder={totalToReorder}
-          productsNeedingReorder={data.suggestedProductsCount}
-          avgLeadTimeDays={data.avgLeadTimeDays}
-          suppliersActive={data.suppliersActive}
-        />
-      ) : (
+      {activeTab === "supervised" ? (
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 24 }}>
           <div style={{ flex: 1, minWidth: 140, background: "#fff", border: "1px solid #e5e7eb", borderRadius: 10, padding: "16px 20px" }}>
             <div style={{ fontSize: 26, fontWeight: 700, color: "#b91c1c" }}>{data.totalNegativeDeficit.toLocaleString()} units</div>
@@ -236,36 +237,16 @@ export default function ReorderPlannerPage() {
             <div style={{ fontSize: 13, color: "#6b7280", marginTop: 2 }}>Fulfillment Groups</div>
           </div>
         </div>
+      ) : (
+        <ReorderPlannerStatCards
+          totalToReorder={totalToReorder}
+          productsNeedingReorder={data.suggestedProductsCount}
+          avgLeadTimeDays={data.avgLeadTimeDays}
+          suppliersActive={data.suppliersActive}
+        />
       )}
 
-      {/* Tab 1: Suggested Reorders */}
-      {activeTab === "suggested" && (
-        <>
-          {data.preview.length === 0 ? (
-            <div style={{ textAlign: "center", padding: "40px 20px", color: "#6b7280", background: "#fff", border: "1px solid #e5e7eb", borderRadius: 10 }}>
-              <p style={{ fontSize: 16, fontWeight: 600, marginBottom: 8, color: "#111827" }}>Nothing needs reordering right now.</p>
-              <p style={{ fontSize: 14, margin: 0 }}>
-                Products show up here once they&apos;re low enough to stock out before a fresh order from their supplier would arrive.
-              </p>
-            </div>
-          ) : (
-            data.preview.map((group) => (
-              <ReorderPlannerSupplierGroup
-                key={group.supplierId}
-                group={group}
-                suppliers={data.suppliers}
-                locations={data.locations}
-                qtyByVariant={qtyByVariant}
-                checked={checked}
-                onToggleChecked={toggleChecked}
-                onQtyChange={updateQty}
-              />
-            ))
-          )}
-        </>
-      )}
-
-      {/* Tab 2: Supervised Reorders (Negative Stock / Backorders) */}
+      {/* Tab 1: Supervised Reorders (Negative Stock / Backorders) */}
       {activeTab === "supervised" && (
         <>
           {data.supervisedGroups.length === 0 ? (
@@ -280,6 +261,34 @@ export default function ReorderPlannerPage() {
             data.supervisedGroups.map((group, idx) => (
               <SupervisedReorderGroup
                 key={group.supplierId ?? `unassigned-${idx}`}
+                group={group}
+                suppliers={data.suppliers}
+                locations={data.locations}
+                qtyByVariant={qtyByVariant}
+                checked={checked}
+                onToggleChecked={toggleChecked}
+                onQtyChange={updateQty}
+                onAssignmentSuccess={handleAssignmentSuccess}
+              />
+            ))
+          )}
+        </>
+      )}
+
+      {/* Tab 2: Suggested Reorders (Forecasted) */}
+      {activeTab === "suggested" && (
+        <>
+          {data.preview.length === 0 ? (
+            <div style={{ textAlign: "center", padding: "40px 20px", color: "#6b7280", background: "#fff", border: "1px solid #e5e7eb", borderRadius: 10 }}>
+              <p style={{ fontSize: 16, fontWeight: 600, marginBottom: 8, color: "#111827" }}>Nothing needs reordering right now.</p>
+              <p style={{ fontSize: 14, margin: 0 }}>
+                Products show up here once they&apos;re low enough to stock out before a fresh order from their supplier would arrive.
+              </p>
+            </div>
+          ) : (
+            data.preview.map((group) => (
+              <ReorderPlannerSupplierGroup
+                key={group.supplierId}
                 group={group}
                 suppliers={data.suppliers}
                 locations={data.locations}

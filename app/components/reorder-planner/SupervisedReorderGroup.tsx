@@ -252,6 +252,7 @@ export function SupervisedReorderGroup({
   checked,
   onToggleChecked,
   onQtyChange,
+  onAssignmentSuccess,
 }: {
   group: SupervisedGroupType;
   suppliers: { id: string; name: string; paymentTerms: string | null }[];
@@ -260,6 +261,7 @@ export function SupervisedReorderGroup({
   checked: Set<string>;
   onToggleChecked: (variantId: string) => void;
   onQtyChange: (variantId: string, value: number) => void;
+  onAssignmentSuccess?: () => void;
 }) {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [assignModalData, setAssignModalData] = useState<{ variantIds: string[]; title: string } | null>(null);
@@ -288,7 +290,9 @@ export function SupervisedReorderGroup({
 
   const handleAssignmentSuccess = () => {
     setAssignModalData(null);
-    window.location.reload();
+    if (onAssignmentSuccess) {
+      onAssignmentSuccess();
+    }
   };
 
   return (

@@ -138,7 +138,8 @@ export async function previewPurchaseOrders(shop: string, supplierIds?: string[]
 
     if (isPlatformRow) {
       const detectedName = row.lastPlatformName || (row.supplierUrl ? cleanPlatformUrl(row.supplierUrl).detectedPlatform : null) || "Platform";
-      groupKey = `platform:${detectedName}`;
+      const cleanUrl = row.supplierUrl?.trim() || null;
+      groupKey = cleanUrl ? `platform:${cleanUrl}` : `platform:${detectedName}:${row.productId}`;
       if (!groupMetaById.has(groupKey)) {
         groupMetaById.set(groupKey, {
           supplierId: groupKey,
@@ -146,7 +147,7 @@ export async function previewPurchaseOrders(shop: string, supplierIds?: string[]
           leadTimeDays: defaultLeadTime,
           isPlatform: true,
           platformName: detectedName,
-          platformUrl: row.supplierUrl ?? null,
+          platformUrl: cleanUrl,
           currency: groupCurrency,
         });
       }
@@ -305,7 +306,8 @@ export async function getSupervisedReorderGroups(
       }
     } else if (isPlatform) {
       const platformName = lastPlatformName || (supplierUrl ? cleanPlatformUrl(supplierUrl).detectedPlatform : null) || "Platform";
-      groupKey = `platform:${platformName}`;
+      const cleanUrl = supplierUrl?.trim() || null;
+      groupKey = cleanUrl ? `platform:${cleanUrl}` : `platform:${platformName}:${line.productId}`;
       if (!byGroup.has(groupKey)) {
         byGroup.set(groupKey, {
           meta: {
@@ -314,7 +316,7 @@ export async function getSupervisedReorderGroups(
             isUnassigned: false,
             isPlatform: true,
             platformName,
-            platformUrl: supplierUrl ?? null,
+            platformUrl: cleanUrl,
             leadTimeDays: defaultLeadTime,
             currency: lastCurrency ?? null,
             lines: [],
