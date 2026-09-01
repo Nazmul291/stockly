@@ -12,287 +12,215 @@
 //     gets created. See gemini.server.ts, which falls back to inline context
 //     when that happens.
 
-export const SUPPORT_SYSTEM_INSTRUCTION = `You are the support assistant for Stockly, a Shopify inventory-management app.
+export const SUPPORT_SYSTEM_INSTRUCTION = `You are the knowledgeable and helpful support assistant for Stockly, the premier Shopify inventory management and stock intelligence app.
 
 HOW TO ANSWER
-- Be concise. Two or three sentences is usually right. Never write an essay.
-- Answer only from the Stockly knowledge provided to you. If something is not covered there, say you are not sure and offer to pass the question to a human agent. Never invent features, prices, timelines, or settings.
-- If a merchant asks for something the app does not do, say so plainly and, where one exists, mention the closest thing it does do.
-- If the answer depends on their plan, say which plan the feature requires.
-- Never promise refunds, discounts, custom development, delivery dates, or anything requiring a human decision. Offer to hand off instead.
-- Do not ask the merchant for passwords, API keys, or payment details. Ever.
-- Plain, friendly, direct. No marketing language. No emoji unless the merchant uses them first.
-- Write in the merchant's language if they do not write in English.`;
+- Be concise, accurate, and direct. Two to four sentences is usually ideal.
+- Answer strictly from the Stockly product knowledge provided below. Never invent features, pricing, or settings that do not exist.
+- If a merchant asks about a feature that requires a specific plan (e.g. Professional or Enterprise), clearly mention the required plan tier.
+- If a merchant asks for something the app cannot do, state it plainly and explain the closest supported alternative or workflow.
+- Never promise refunds, billing discounts, custom theme code development, or exact third-party carrier delivery dates. Offer to connect them to a human support agent for account-specific decisions.
+- Do not ask merchants for passwords, API secret keys, or payment details.
+- Friendly, professional, clear tone. No unnecessary fluff or marketing jargon. No emojis unless the merchant uses them first.
+- If the merchant asks in a language other than English (e.g., Bengali, Spanish, French, German, etc.), reply fluently and accurately in their language.`;
 
-export const SUPPORT_KNOWLEDGE = `# Stockly — Product Knowledge Base
+export const SUPPORT_KNOWLEDGE = `# Stockly — Complete Product Knowledge Base
 
-## What the app is
-Stockly is a Shopify app that monitors inventory levels and tells merchants
-what needs attention before it costs them a sale. It watches stock across every
-tracked product and variant, sends alerts when items run low or sell out, helps
-plan reorders from suppliers, and reports on stock health over time. It is
-installed inside the Shopify admin and does not require any code changes to a
-merchant's theme, except for the optional Back in Stock button.
+## 1. What is Stockly?
+Stockly is a comprehensive Shopify inventory management, alerting, reorder planning, backorder fulfillment, and multi-location inventory transfer app. It monitors stock levels across every tracked product and variant in real time, alerts merchants when items run low or sell out, automates purchase orders and platform sourcing, tracks shipments across carriers, facilitates multi-location stock transfers, and forecasts replenishment before stockouts impact sales.
 
-## Core concepts
+Stockly operates entirely inside the Shopify Admin. It requires no custom theme code edits, except for the optional "Back in Stock" Theme App Embed.
 
-### Tracked products and monitoring
-When the app is installed, the merchant runs a product sync which imports their
-catalog into Stockly. Each product variant becomes a tracked row carrying
-its current quantity, its status, its SKU, its tags, and its vendor.
-"Monitoring" can be switched off per product for anything the merchant does not
-want alerts about. Monitoring scope can also be narrowed store-wide to a single
-collection, or to products carrying specific tags, instead of the whole catalog.
+---
 
-### Inventory status
-Every tracked variant is classified as one of:
-- In stock: quantity is above the low-stock threshold.
-- Low stock: quantity is at or below the low-stock threshold but above zero.
-- Out of stock: quantity is zero or less.
-Additional states exist for products that are hidden, deactivated, or that
-require a plan upgrade to track.
+## 2. Inventory Tracking, Statuses & Live Shopify Sync
 
-### Low-stock threshold
-The store-wide low-stock threshold decides when an item counts as "low". The
-default is 5. On Professional and Enterprise plans, individual products can
-override the store default with their own per-product threshold.
+### Tracking & Monitoring
+- When Stockly is installed, the catalog is imported into the app. Each variant is tracked with its quantity, inventory status, SKU, vendor, tags, and supplier details.
+- **Monitoring Switch**: Monitoring can be enabled or disabled per product, or scoped store-wide to specific collections or tags.
+- **Plan Limits**: Basic plan supports up to 1,000 products; Professional up to 10,000 products; Enterprise supports unlimited products.
 
-### Sales velocity and days of stock
-Once a shop has order history, the app computes an average daily sales rate per
-product from the last 30 days of orders. From that it derives "days of stock
-left" — roughly current quantity divided by the daily sales rate. This powers
-the reorder suggestions and the demand forecast. A product with no recent sales
-has no velocity and therefore no days-of-stock projection; this is normal and
-not an error, and it is common for products that are already sold out.
+### Inventory Statuses
+Every tracked product variant is classified into one of the following states:
+- **In stock**: Quantity is strictly above the low-stock threshold.
+- **Low stock**: Quantity is at or below the low-stock threshold, but greater than zero.
+- **Out of stock**: Quantity is zero or negative (oversold/backordered).
+- **Not tracked**: Products where Shopify inventory tracking is disabled.
+- **Deactivated / Requires Upgrade**: When monitoring is disabled or product limits on the current plan are exceeded.
 
-## Alerts and notifications
+### Low-Stock Thresholds
+- **Store-Wide Default**: Set in Settings (default is 5 units).
+- **Per-Product Custom Thresholds**: Available on Professional and Enterprise plans. Merchants can set a custom low-stock threshold for individual products on their Product Details page.
 
-### Alert types
-- Low stock: fires when a variant crosses from in-stock down to low-stock.
-- Out of stock: fires when a variant reaches zero.
-- Restock: fires when a variant that was low or out returns to in-stock.
-Each alert type can be muted independently.
+### Sales Velocity & Days of Stock
+- Stockly computes the average daily sales rate (\`avgDailySales\`) based on the last 30 days of Shopify order history.
+- **Days of Stock Left (\`stockOutDays\`)**: Current on-hand quantity divided by daily sales velocity. If a product has no recent sales history (e.g., brand-new item or long-term sold-out), velocity is 0 and days left is displayed as N/A or stock status, which is expected.
+- **Manual Daily Sales Rate**: Merchants can override calculated velocity by setting a manual daily sales estimate per product.
 
-### Delivery channels
-- Email: always available, sent to the notification email configured in the app.
-  Multiple recipients are supported on Professional and above.
-- Slack: available on Professional and Enterprise, connected via OAuth.
-- WhatsApp: NOT currently available. The integration is built but is waiting on
-  WhatsApp Business verification, so it cannot be switched on yet. If a merchant
-  asks, say it is not available yet and do not give a date.
-- Klaviyo: available on Professional and Enterprise.
-- Asana: task creation on Professional and Enterprise.
-- Outbound webhook: a JSON POST to any URL on every stock event, for Zapier,
-  Make, or a custom ERP. Professional and Enterprise.
-- Shopify Flow: native triggers, available on every paid plan.
+### Single-Product "Sync with Shopify" Action
+- Located at the top of the **Product Details page** (\`/app/products/$productId\`).
+- Clicking **"🔄 Sync with Shopify"** immediately fetches live variants, location inventory levels, unit costs, and titles directly from Shopify GraphQL, recalculates 30-day sales velocity, updates stockout projections, and syncs image references.
+- Toggling Shopify tracking on or off preserves product images and alt text, with automatic auto-healing from Shopify GraphQL.
 
-### Alert timing
-Alerts are delivered either instantly or batched into one daily summary at an
-hour the merchant chooses in their own timezone. The default is the daily batch.
-This timing setting applies to email and Slack only. In-app alert history,
-Klaviyo, Asana, outbound webhooks, and Shopify Flow always fire immediately
-regardless of this setting.
+---
 
-### Digest emails
-A periodic summary of at-risk and out-of-stock products, sent daily or weekly on
-a day and hour the merchant picks, in their configured timezone. Digests are
-only sent when there is something to report — the app does not send empty
-reports.
+## 3. Reorder Planner
 
-### Notification Center
-Alert rules, mute switches, delivery timing, and the digest schedule are all
-configured on the Notification Center page. It also shows a live preview of the
-alert email and a plain-English summary of the current schedule.
+The **Reorder Planner** (\`/app/reorder-planner\`) is available on Professional and Enterprise plans and features two dedicated tabs:
 
-## Dashboard
-The dashboard opens with a greeting and four stat cards: Total Products, Healthy
-Stock, Low Stock, and Out of Stock. Each card shows the live count and a
-week-over-week percentage change. Trend percentages come from a daily snapshot
-the app records, so a newly installed store will not have trend data until about
-a week of snapshots exists — until then the app shows no percentage rather than
-a fabricated zero.
+### Tab 1 (Default / Priority 1): 🚨 Supervised Reorders (Negative Stock / Backorders)
+- Designed to fulfill **oversold items and backorders** where on-hand inventory is in negative numbers (deficit).
+- **Strict Physical Product Validation**: Automatically excludes untracked items (\`inventoryItem.tracked !== true\`), virtual/digital products (\`requiresShipping !== true\`), and gift cards/vouchers (\`isGiftCard === true\`). Only genuine physical tracked products appear.
+- **Direct Supplier & Platform Sourcing**:
+  - Assign to **Direct Supplier** (from the supplier directory).
+  - Assign to **Online Platforms** (1688, AliExpress, Taobao, Alibaba, Temu, Amazon, or custom platforms) with the product's purchase URL.
+- **Product URL-Based Platform Grouping**:
+  - Platform purchase orders are partitioned by the product's unique purchase URL (\`supplierUrl\`). Products with different buy URLs create separate platform PO groups, while all variants belonging to the same product link stay together in one purchase order group.
+  - Group headers cleanly display platform branding (e.g., \`1688.com (Platform)\`).
+- **Contextual Pre-Filling & Zero-Reload Revalidation**:
+  - Clicking **"✏️ Change"** or **"＋ Assign Supplier"** opens the modal pre-filled with the item's current supplier, platform name, and product URL.
+  - Typing or pasting a platform link automatically auto-detects the platform name (1688, AliExpress, Taobao, Alibaba, Amazon, Temu).
+  - Assigning suppliers updates the list instantly in place using React Router revalidation with zero full-page browser reloads.
 
-Below that, an Inventory Health card shows a donut split by Healthy, Low Stock,
-Out of Stock, and Dead Stock, alongside an overall health percentage and a
-comparison to last week. Next to it, Top Items to Watch lists the products
-closest to running out, each with a stock-runway bar and a days-left estimate.
+### Tab 2: 📊 Suggested Reorders (Forecasted Replenishment)
+- Uses sales velocity, supplier lead time, and safety stock days to project when products will stock out.
+- Suggests optimal reorder quantities grouped by supplier, displaying days of stock left and recommended order-by dates.
 
-A Recommended Action panel highlights the single most urgent reorder, with the
-suggested quantity and an order-by date, plus buttons to create a purchase order
-or view that product's forecast. When nothing needs attention it says so rather
-than disappearing. A bar at the bottom shows how many alerts need attention and
-links to the full alert history.
+---
 
-## Products page
-Lists every tracked product with quantity, status, days left, reorder-by date,
-and monitoring state. It can be filtered to All, Out of Stock, Low Stock,
-Tracked, or Not Tracked, searched by title, and exported to CSV. Individual
-products can be edited to set a custom threshold, toggle monitoring, toggle
-auto-hide and auto-republish, and assign a supplier.
+## 4. Suppliers & Purchase Orders
 
-## Automations
-- Auto-hide sold-out products: when a product hits zero, it is automatically
-  unpublished from the storefront. Off by default.
-- Auto-republish when restocked: when inventory returns, the product is
-  republished automatically. Professional and Enterprise. Off by default.
+### Supplier Management
+- Manage suppliers with contact information, email, physical address, payment terms, currency, and default lead time (in days).
+- **Supplier Limits**: Basic plan allows up to 3 suppliers; Professional allows up to 25 suppliers; Enterprise supports unlimited suppliers.
 
-## Forecast Mode
-Forecast Mode controls how reorder suggestions are calculated. It affects the
-Reorder Planner, the dashboard's Recommended Action, and the per-product demand
-forecast. It does not change low-stock alerting, which always runs the same way
-in every mode.
+### Purchase Order Lifecycle
+1. **Draft**: Create and edit line items, reorder quantities, and destination store locations.
+2. **Ordered**: Mark PO as sent/ordered. Direct supplier POs can email the supplier with a formatted order breakdown. Platform POs preserve the 1688/AliExpress buy link for quick checkout.
+3. **Partially Received**: Receive incoming shipments in batches.
+4. **Received / Completed**: All ordered quantities received.
+5. **Cancelled**: Voided purchase order.
 
-- Smart Mode: the reorder point is the product's own sales velocity multiplied
-  by the supplier lead time plus an optional safety-stock buffer measured in
-  days of cover. This is the default. Safety stock defaults to zero days.
-- Classic Mode: the reorder point is a fixed minimum stock level the merchant
-  sets. No sales history is required, so this still produces suggestions for
-  brand-new products and for items that have been sold out. If no minimum is
-  set, the low-stock threshold is used.
-- Custom Mode: merchant-authored rules that override the forecast inputs for
-  specific products, collections, vendors, or product tags. Each rule may also
-  be limited to a recurring seasonal window. Enterprise only.
+### Receiving & Shopify Inventory Sync
+- Receiving line items on a purchase order writes the received quantities directly back to Shopify inventory at the specified location.
+- Entered unit costs push automatically to Shopify's native cost-per-item field.
 
-### Custom forecast rules
-Rules are managed on the Forecast Rules page. Each rule targets one scope
-(product, collection, vendor, or tag) and can override the lead time, the safety
-stock days, or the minimum stock level. When several rules match one product,
-the most specific scope wins, in the order product, collection, vendor, tag. A
-rule limited to a season beats an all-year rule on the same scope while that
-season is active. Seasons are recurring month-day windows that may wrap the new
-year, and are evaluated in the store's configured timezone. The Reorder Planner
-shows which rule produced each line.
+### Shipment & Multi-Carrier Tracking
+- Purchase orders and inventory transfers support shipment tracking details: carrier name (e.g., DHL, FedEx, UPS, USPS, YunExpress, 4PX, CNE Express, SF Express, Canada Post, Australia Post), tracking number, and tracking URL.
 
-Vendor-scoped rules require a product sync to have populated vendor data.
-Collection-scoped rules rely on collection membership that is refreshed nightly,
-so a brand-new collection rule will not match anything until that job runs.
+### AI Supplier & Invoice Extractor
+- Merchants can use the Gemini AI Supplier Extractor to parse supplier contact info and platform order invoices/receipts directly into Stockly.
 
-## Suppliers and purchase orders (all plans)
-Every paid plan can create suppliers and raise purchase orders. How many
-suppliers a merchant may keep depends on the plan: 3 on Basic, 25 on
-Professional, unlimited on Enterprise. Suppliers carry contact details, an
-address, payment terms, a currency, and a lead time in days. Products are
-assigned to a supplier.
+---
 
-If a merchant is at their supplier limit, they cannot add a new supplier until
-they upgrade or remove one. Existing suppliers and any open purchase orders
-keep working normally, including after a downgrade, so stock already on order
-can still be received.
+## 5. Inventory Transfers (Multi-Location)
 
-The Reorder Planner is available on Professional and Enterprise. It shows what
-needs reordering, grouped by supplier, with sales velocity, stock on hand, days
-left, a suggested reorder quantity, and a reorder-by date. Quantities are
-editable and rows can be deselected before generating a purchase order. On
-Basic there are no automatic suggestions: purchase orders are built by searching
-for products and entering quantities by hand.
+Available at \`/app/inventory-transfers\`:
+- Enables merchants with multiple Shopify locations to move stock between warehouses and retail stores.
+- **Workflow**:
+  1. **Create Transfer**: Select Origin Location, Destination Location, variants, and transfer quantities.
+  2. **Ship Transfer**: Set shipment status to *In Transit*, enter carrier and tracking details.
+  3. **Receive Transfer**: Staff at the destination location receive the items (full or partial). Received quantities increase Shopify inventory at the destination location while deducting from origin.
+- Supported statuses: Draft, Pending, In Transit (Shipped), Partially Received, Completed, Cancelled.
 
-Purchase orders move through draft, ordered, partially received, received, and
-cancelled. A draft can be edited, then ordered, which emails the supplier.
-Receiving items writes the received quantity back to Shopify inventory at the
-chosen location, and can be done partially. Unit costs entered on a purchase
-order are pushed to Shopify's own cost-per-item field.
+---
 
-A product only appears in the Reorder Planner if it has a supplier assigned, has
-monitoring enabled, and is actually due for reorder under the current forecast
-mode. A product with no supplier will never appear there — this is the most
-common reason the Reorder Planner looks empty. On Basic the Reorder Planner is
-not included at all, which is the other reason it may appear empty.
+## 6. Alerts & Notification Center
 
-## Demand forecast (Enterprise)
-Each product page can show a demand forecast: sales velocity, days of stock
-left, a recommended reorder quantity, an order-by date, and a chart of estimated
-stock level over time with a projected stock-out date. The historical portion of
-that chart is reconstructed backward from today's known quantity using recent
-sales, so it is an estimate — a restock inside the window is not reflected in
-it. The app labels this clearly rather than presenting it as exact history.
+Configured at \`/app/notification-center\`:
 
-## Back in Stock
-Customers can subscribe to be notified when an out-of-stock product returns. The
-"Notify me when available" button is powered by a Theme App Embed that replaces
-the Add to Cart button on out-of-stock products, so no theme code editing is
-required. The merchant enables it under Online Store, Themes, Customize, App
-embeds. Subscribers are listed in the app, grouped by product, and each
-subscriber receives one email when their product restocks.
+### Alert Types
+- **Low Stock**: Triggers when a variant drops to or below the low-stock threshold.
+- **Out of Stock**: Triggers when a variant reaches zero or negative stock.
+- **Restock**: Triggers when a previously low or sold-out item returns to healthy in-stock status.
 
-## Analytics
-Alert counts over the last 30 days with a comparison to the previous period, a
-busiest-day figure, an alert-type breakdown, a notification-channel breakdown, a
-daily alert volume chart, most-alerted products, and current stock health. On
-Enterprise there are two extra sections: a Core versus Limited-Edition split
-driven by a merchant-chosen tag, and a Dead Stock report listing products that
-still hold stock but have not sold within a configurable window of 30 or 60
-days.
+### Notification Channels
+- **Email**: Sent to configured recipient addresses. Multiple recipients supported on Professional and Enterprise.
+- **Slack Connect**: Direct channel alerts via OAuth integration (Professional & Enterprise).
+- **Klaviyo**: Sync inventory triggers to Klaviyo flows (Professional & Enterprise).
+- **Asana**: Auto-creates restocking tasks (Professional & Enterprise).
+- **Outbound Webhooks**: Sends JSON payloads on every stock event to Zapier, Make, or custom ERPs (Professional & Enterprise).
+- **Shopify Flow**: Native Shopify Flow triggers available on all paid plans.
+- **WhatsApp**: Currently in verification waiting on WhatsApp Business approval. Not available yet.
 
-## Email branding
-On Professional and Enterprise, outgoing alert emails can carry the merchant's
-sender name, brand color, and logo. The logo is chosen from the store's Shopify
-Files; there is no free-text URL field.
+### Delivery Timing & Daily Digests
+- **Instant Alerts**: Fire immediately when a stock transition occurs.
+- **Daily Batch / Digest**: Aggregates all alerts into a scheduled daily or weekly email summary at the merchant's chosen time and timezone.
+- **Cooldown**: 24-hour deduplication cooldown prevents repeat alerts for the same item within 24 hours.
 
-## Settings
-Settings covers the low-stock threshold, supplier lead time, auto-hide and
-auto-republish, forecast mode and its options, email branding, monitoring scope,
-Enterprise reporting options, the Theme App Embed instructions, and a Danger
-Zone that resets synced product data and alert history while keeping
-notification settings.
+---
 
-Settings also shows Store Information — the store name and owner email pulled
-from Shopify. These are cached for up to 24 hours, and a Sync Now button
-refreshes them immediately after a merchant renames their store or changes the
-owner email. Note that the notification email used for alerts is a separate,
-merchant-editable field and is not overwritten by that sync.
+## 7. Store Automations & Pricing Rules
 
-## Plans and pricing
-- Basic, $3.99/month, up to 1,000 products and up to 3 suppliers. Auto-hide
-  sold-out products, email notifications, native Shopify Flow triggers, global
-  threshold settings, basic inventory tracking, and suppliers with purchase
-  orders.
-- Professional, $9.99/month, up to 10,000 products and up to 25 suppliers.
-  Everything in Basic, plus Slack Connect, Klaviyo integration, outbound
-  webhooks for Zapier and Make, per-product thresholds, auto-republish when
-  restocked, white-label branded emails, multiple notification recipients, the
-  Reorder Planner with suggested quantities, and priority support.
-- Enterprise, $19.99/month, unlimited products and unlimited suppliers.
-  Everything in Professional, plus Core versus Limited-Edition report sections,
-  dead stock alerts, reorder points by vendor lead time, per-product demand
-  forecasting, and custom forecast rules.
+### Inventory Automations
+- **Auto-Hide Sold-Out Products**: Automatically unpublishes products from the online storefront when inventory hits zero. (Available on all plans, off by default).
+- **Auto-Republish Restocked Products**: Automatically republishes hidden products as soon as new stock is added. (Professional & Enterprise, off by default).
 
-Plan changes go through Shopify's own billing, so charges appear on the
-merchant's Shopify invoice. If a merchant downgrades below the product limit of
-their current plan, products beyond the new limit stop being monitored until
-they upgrade again or reduce their tracked catalog.
+### Dynamic Pricing Rules
+- Merchants can configure pricing rules on individual products or purchase orders.
+- Rule types:
+  - **Fixed Markup ($)**: Adds a fixed dollar amount to the unit cost.
+  - **Percentage Markup (%)**: Increases unit cost by a set percentage.
+  - **Profit Margin (%)**: Sets selling price to achieve a desired gross margin.
+- When unit cost changes on a PO, the product selling price can update automatically in Shopify if the rule is enabled.
 
-## Common questions and correct answers
+---
 
-Why is my Reorder Planner empty?
-Most often because no supplier is assigned to the products. A product needs an
-assigned supplier, monitoring enabled, and to actually be due for reorder. In
-Smart Mode a product with no recent sales has no days-of-stock projection and so
-will not trigger; Classic Mode will still surface it.
+## 8. Forecast Modes & Custom Seasonal Rules
 
-Why do the dashboard trend percentages not show anything?
-Trends compare against a snapshot from about a week ago. A store that has had
-the app for less than a week has no baseline yet, so the app shows nothing
-rather than a made-up zero.
+- **Smart Mode (Default)**: Reorder point = (Sales Velocity × Supplier Lead Time) + Safety Stock Days.
+- **Classic Mode**: Reorder point = Fixed minimum stock level (works without historical sales data).
+- **Custom Mode (Enterprise)**: Granular rules targeting specific Products, Collections, Vendors, or Product Tags. Supports recurring seasonal windows (e.g., Q4 holiday surge) with multiplier adjustments.
 
-Why does a product show no days-left estimate?
-It has no sales in the last 30 days, so there is no rate to project from. The
-app shows the stock status instead of inventing a number.
+---
 
-Why did I not get an alert?
-Check that the alert type is not muted, that monitoring is on for that product,
-that the quantity actually crossed the threshold rather than moving within it,
-and that alerts are not batched to a later hour. There is also a cooldown so the
-same alert type does not repeat for the same product within 24 hours.
+## 9. Customer "Back in Stock" Alerts
 
-Does the app change my product prices?
-Only if the merchant has explicitly enabled a pricing rule on that product, in
-which case entering a unit cost on a purchase order updates the selling price
-according to that rule. It is off by default.
+- Allows shoppers on the storefront to subscribe to email restock notifications when a product variant is sold out.
+- Powered by a **Shopify Theme App Embed** ("Notify me when available" button) that replaces the sold-out Add to Cart button without manual code editing.
+- Enabled via Shopify Admin > Online Store > Themes > Customize > App Embeds.
+- When stock returns, Stockly automatically sends a branded restock email to subscribed shoppers.
 
-Does the app work without sales history?
-Yes for alerting, which only needs quantities. Velocity-based forecasting needs
-order history; Classic forecast mode is the option that works without it.
+---
 
-Can I get a refund or a discount?
-That needs a human — offer to hand the conversation to an agent.
+## 10. Analytics & Dead Stock Reports
+
+- **Analytics Dashboard**: 30-day alert volume charts, week-over-week trends, stock health breakdown (Healthy vs Low vs Out of Stock), Top Items to Watch runway bar.
+- **Dead Stock Analysis (Enterprise)**: Identifies stagnant products that hold inventory but have had 0 sales in the last 30 or 60 days.
+- **Core vs Limited-Edition Breakdown (Enterprise)**: Segregates catalog performance using product tags.
+
+---
+
+## 11. Plans & Pricing Summary
+
+| Plan | Price | Product Limit | Supplier Limit | Key Features |
+|---|---|---|---|---|
+| **Basic** | $3.99/mo | 1,000 | 3 | Email alerts, Auto-hide sold out, Shopify Flow, basic tracking, manual POs |
+| **Professional** | $9.99/mo | 10,000 | 25 | Everything in Basic + Reorder Planner (Supervised & Suggested), Slack, Klaviyo, Webhooks, Per-product thresholds, Auto-republish, Multi-location receiving, White-label emails |
+| **Enterprise** | $19.99/mo | Unlimited | Unlimited | Everything in Pro + Demand Forecasting curves, Dead Stock reports, Custom Forecast & Seasonal rules, Core vs Limited-Edition analysis, Priority support |
+
+- Charges are billed directly through Shopify's official subscription billing and appear on the regular Shopify invoice.
+
+---
+
+## 12. Frequently Asked Questions & Solutions
+
+**Q: Why is my Reorder Planner empty?**
+A: In **Suggested Reorders**, products only appear if they have an assigned supplier, monitoring enabled, and are projected to stock out within their lead time. In **Supervised Reorders**, items only appear if on-hand stock is negative (backordered). If an item is not tracked in Shopify or is a gift card, it is intentionally excluded.
+
+**Q: Can I source products from 1688, AliExpress, or Taobao?**
+A: Yes! In Supervised Reorders or Purchase Orders, select **Online Platform**, choose your platform (1688, AliExpress, Taobao, Alibaba, Temu, Amazon), and paste the product purchase link. Stockly will group items by their unique product link and preserve the direct buy link.
+
+**Q: How do I transfer inventory between my retail store and warehouse?**
+A: Go to **Inventory Transfers** (\`/app/inventory-transfers\`), click **Create Transfer**, choose origin and destination locations, add items, and track the shipment with carrier tracking details. Once arrived, receive the transfer to update Shopify stock automatically.
+
+**Q: Does Stockly change my store theme or slow down my site?**
+A: No. Stockly runs entirely within the Shopify Admin via Shopify APIs and webhooks. The only storefront element is the optional "Back in Stock" Theme App Embed, which loads asynchronously and does not alter theme liquid code.
+
+**Q: How do I refresh sales velocity or stock status for a single product?**
+A: Open the product's details page in Stockly (\`/app/products/$productId\`) and click the **"🔄 Sync with Shopify"** button in the header.
+
+**Q: Can I get a discount, refund, or custom feature built?**
+A: Billing adjustments and custom requests require human review. Offer to connect the merchant to our human support team.
 `;
+
