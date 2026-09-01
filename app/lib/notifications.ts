@@ -1105,7 +1105,7 @@ export function buildPurchaseOrderEmailData(
       name: string; email: string | null; phone: string | null; contactName: string | null;
       currency: string | null; address1: string | null; address2: string | null; city: string | null;
       province: string | null; zip: string | null; country: string | null;
-    };
+    } | null;
     lineItems: {
       productTitle: string | null; variantTitle: string | null; sku: string | null;
       quantityOrdered: number; unitCost: number | null; imageUrl: string | null;
@@ -1121,7 +1121,7 @@ export function buildPurchaseOrderEmailData(
     poNumber: po.poNumber,
     storeName,
     totalCost: po.totalCost,
-    currency: po.supplier.currency,
+    currency: po.supplier?.currency ?? "USD",
     terms: po.terms,
     referenceNumber: po.referenceNumber,
     supplierNote: po.supplierNote,
@@ -1146,7 +1146,7 @@ export function buildPurchaseOrderEmailData(
       zip: addr?.zip ?? null,
       country: addr?.country ?? null,
     },
-    supplier: {
+    supplier: po.supplier ? {
       name: po.supplier.name,
       contactName: po.supplier.contactName,
       email: po.supplier.email,
@@ -1157,6 +1157,17 @@ export function buildPurchaseOrderEmailData(
       province: po.supplier.province,
       zip: po.supplier.zip,
       country: po.supplier.country,
+    } : {
+      name: "Platform Order",
+      contactName: null,
+      email: null,
+      phone: null,
+      address1: null,
+      address2: null,
+      city: null,
+      province: null,
+      zip: null,
+      country: null,
     },
     // Only rendered once a destination has actually been chosen — an empty
     // Ship To card is worse than none at all.
@@ -1194,6 +1205,12 @@ export async function sendPurchaseOrderEmail(shop: string, purchaseOrderId: stri
     getShopIdentity(shop),
   ]);
   if (!po) return { success: false, error: 'Purchase order not found.' };
+  if (!po.supplier) {
+    return {
+      success: false,
+      error: 'Platform purchase orders cannot be sent via supplier email. Order directly on the platform and click Mark as Ordered.',
+    };
+  }
   if (!po.supplier.email) {
     // The PO detail page hides the send button in this case and offers the
     // supplier's website instead, so this is a guard rather than a path a

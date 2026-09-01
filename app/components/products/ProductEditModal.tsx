@@ -35,6 +35,7 @@ export type ProductRow = {
   expectedRestockDate?: string | null;
   supplierId?: string | null;
   supplierName?: string | null;
+  supplierUrl?: string | null;
   unitCost?: number | null;
   variants?: VariantStatusRow[];
   variantCount?: number;

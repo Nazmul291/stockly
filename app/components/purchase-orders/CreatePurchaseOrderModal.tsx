@@ -7,6 +7,7 @@ import { usePurchaseOrderActionsStore } from "../../stores/purchase-order-action
 import type { CreatedPurchaseOrder } from "../../lib/purchase-order.server";
 import { PAYMENT_TERMS_OPTIONS, CURRENCY_OPTIONS, paymentTermsLabel } from "../../lib/supplier-options";
 import { ShipToSection, type ShipToValue } from "./ShipToSection";
+import { cleanPlatformUrl, PLATFORM_OPTIONS, PLATFORM_THEME, type PlatformOption } from "../../lib/platform-orders";
 
 const NEW_SUPPLIER = "__new__";
 
@@ -35,6 +36,7 @@ export type CandidateRow = {
   unitCost: number | null;
   price: string | null;
   compareAtPrice: string | null;
+  supplierUrl?: string | null;
 };
 
 type SupplierOption = { id: string; name: string; paymentTerms: string | null };
@@ -80,7 +82,14 @@ export function CreatePurchaseOrderModal({
   // span many products with an already-correct supplier (e.g. Reorder
   // Planner) — there's no single product to reassign, and every row's
   // supplier is already right.
-  preselect?: { productId?: string; rows: CandidateRow[]; defaultSupplierId?: string | null };
+  preselect?: {
+    productId?: string;
+    rows: CandidateRow[];
+    defaultSupplierId?: string | null;
+    defaultOrderType?: "direct" | "platform";
+    defaultPlatformUrl?: string | null;
+    defaultPlatformName?: string | null;
+  };
   // When provided, the modal stays open on success and shows an inline
   // confirmation instead of navigating to the new PO — the product-detail
   // page uses this to patch its own store and keep the merchant in place.
@@ -102,6 +111,19 @@ export function CreatePurchaseOrderModal({
   // previous modal session's leftover error would show the instant this
   // one opens.
   useEffect(() => { resetActionsStore(); }, [resetActionsStore]);
+
+  // Order type: "direct" supplier vs "platform" (AliExpress, Alibaba, etc.)
+  const initialPlatformUrl = preselect?.defaultPlatformUrl || preselect?.rows.find((r) => r.supplierUrl)?.supplierUrl || "";
+  const initialPlatformDetected = initialPlatformUrl ? cleanPlatformUrl(initialPlatformUrl).detectedPlatform : null;
+
+  const [orderType, setOrderType] = useState<"direct" | "platform">(
+    preselect?.defaultOrderType ?? (initialPlatformUrl ? "platform" : "direct")
+  );
+  const [platformName, setPlatformName] = useState<string>(
+    preselect?.defaultPlatformName ?? initialPlatformDetected ?? "AliExpress"
+  );
+  const [platformUrl, setPlatformUrl] = useState<string>(initialPlatformUrl);
+  const [urlWasCleaned, setUrlWasCleaned] = useState(false);
 
   // Suppliers created inline this session, merged on top of the `suppliers`
   // prop rather than a useState(suppliers) snapshot — a prop that arrives
@@ -154,6 +176,20 @@ export function CreatePurchaseOrderModal({
 
   const [createdPo, setCreatedPo] = useState<CreatedPurchaseOrder | null>(null);
   const [createWarnings, setCreateWarnings] = useState<string[]>([]);
+
+  function handlePlatformUrlChange(rawInput: string) {
+    if (!rawInput.trim()) {
+      setPlatformUrl("");
+      setUrlWasCleaned(false);
+      return;
+    }
+    const { cleanUrl, detectedPlatform } = cleanPlatformUrl(rawInput);
+    setPlatformUrl(cleanUrl);
+    setUrlWasCleaned(cleanUrl !== rawInput.trim());
+    if (detectedPlatform) {
+      setPlatformName(detectedPlatform);
+    }
+  }
 
   function handleSupplierChange(value: string) {
     if (value === NEW_SUPPLIER) {
@@ -241,7 +277,10 @@ export function CreatePurchaseOrderModal({
 
   const lineEntries = Object.entries(lines);
   const hasValidLine = lineEntries.some(([, l]) => (parseInt(l.quantityOrdered) || 0) > 0);
-  const canSubmit = !!supplierId && !!locationId && hasValidLine && !creatingPurchaseOrder;
+  const isDirect = orderType === "direct";
+  const canSubmit = isDirect
+    ? !!supplierId && !!locationId && hasValidLine && !creatingPurchaseOrder
+    : (!!platformUrl.trim() || !!platformName.trim()) && !!locationId && hasValidLine && !creatingPurchaseOrder;
 
   async function handleCreate() {
     const chosenLocation = locations.find((l) => l.id === locationId) ?? null;
@@ -255,7 +294,8 @@ export function CreatePurchaseOrderModal({
       .filter((l) => l.quantityOrdered > 0);
     const tags = tagsInput.split(",").map((t) => t.trim()).filter(Boolean);
     const result = await submitCreatePurchaseOrder({
-      supplierId,
+      orderType,
+      ...(isDirect ? { supplierId } : { platformName: platformName.trim(), platformUrl: platformUrl.trim() }),
       locationId: chosenLocation?.id ?? "",
       locationName: chosenLocation?.name ?? "",
       lines: submitLines,
@@ -290,10 +330,11 @@ export function CreatePurchaseOrderModal({
       navigate(`/app/purchase-orders/${result.purchaseOrder.purchaseOrderId}`);
       return;
     }
-    onCreated({ purchaseOrder: result.purchaseOrder, supplierId, supplierOfRecordWarning: result.supplierOfRecordWarning });
+    onCreated({ purchaseOrder: result.purchaseOrder, supplierId: supplierId || "", supplierOfRecordWarning: result.supplierOfRecordWarning });
     setCreatedPo(result.purchaseOrder);
     setCreateWarnings([result.purchaseOrder.costSyncWarning, result.supplierOfRecordWarning].filter((w): w is string => !!w));
   }
+
 
   // Portal to <body>, not rendered inline inside <s-page> — matches
   // ManagePurchaseOrderModal's existing pattern. Font is set explicitly
@@ -336,132 +377,273 @@ export function CreatePurchaseOrderModal({
             </div>
           )}
 
-          {/* Supplier + Location side by side, always visible — same layout
-              as the product-detail page's Create Purchase Order card. */}
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 10 }}>
-            <div>
-              <label style={{ display: "block", fontSize: 12, fontWeight: 500, color: "#6b7280", marginBottom: 4 }}>Supplier</label>
-              <select
-                value={showNewSupplierForm ? NEW_SUPPLIER : supplierId}
-                onChange={(e) => handleSupplierChange(e.target.value)}
-                style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "7px 10px", fontSize: 13, boxSizing: "border-box" }}
-              >
-                <option value="">Select a supplier…</option>
-                {supplierList.map((s) => (
-                  <option key={s.id} value={s.id}>{s.name}</option>
-                ))}
-                <option value={NEW_SUPPLIER}>+ New Supplier…</option>
-              </select>
-            </div>
-            <div>
-              <label style={{ display: "block", fontSize: 12, fontWeight: 500, color: "#6b7280", marginBottom: 4 }}>Location</label>
-              <select
-                value={locationId}
-                onChange={(e) => setLocationIdOverride(e.target.value)}
-                disabled={locations.length === 0}
-                style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "7px 10px", fontSize: 13, boxSizing: "border-box" }}
-              >
-                <option value="">Select a location…</option>
-                {locations.map((loc) => (
-                  <option key={loc.id} value={loc.id}>{loc.name}</option>
-                ))}
-              </select>
-            </div>
+          {/* Order Type Selector */}
+          <div style={{ display: "flex", background: "#f3f4f6", borderRadius: 8, padding: 3, marginBottom: 14 }}>
+            <button
+              type="button"
+              onClick={() => setOrderType("direct")}
+              style={{
+                flex: 1,
+                padding: "6px 12px",
+                fontSize: 13,
+                fontWeight: orderType === "direct" ? 600 : 500,
+                color: orderType === "direct" ? "#111827" : "#6b7280",
+                background: orderType === "direct" ? "#ffffff" : "transparent",
+                borderRadius: 6,
+                border: "none",
+                cursor: "pointer",
+                boxShadow: orderType === "direct" ? "0 1px 3px rgba(0,0,0,0.1)" : "none",
+                transition: "all 0.15s ease",
+              }}
+            >
+              🏢 Direct Supplier
+            </button>
+            <button
+              type="button"
+              onClick={() => setOrderType("platform")}
+              style={{
+                flex: 1,
+                padding: "6px 12px",
+                fontSize: 13,
+                fontWeight: orderType === "platform" ? 600 : 500,
+                color: orderType === "platform" ? "#111827" : "#6b7280",
+                background: orderType === "platform" ? "#ffffff" : "transparent",
+                borderRadius: 6,
+                border: "none",
+                cursor: "pointer",
+                boxShadow: orderType === "platform" ? "0 1px 3px rgba(0,0,0,0.1)" : "none",
+                transition: "all 0.15s ease",
+              }}
+            >
+              🌐 Platform Order (AliExpress, Alibaba...)
+            </button>
           </div>
 
-          <ShipToSection
-            defaultLocationName={locations.find((l) => l.id === locationId)?.name ?? null}
-            value={shipTo}
-            onChange={setShipTo}
-          />
+          {orderType === "direct" ? (
+            <>
+              {/* Supplier + Location side by side */}
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 10 }}>
+                <div>
+                  <label style={{ display: "block", fontSize: 12, fontWeight: 500, color: "#6b7280", marginBottom: 4 }}>Supplier</label>
+                  <select
+                    value={showNewSupplierForm ? NEW_SUPPLIER : supplierId}
+                    onChange={(e) => handleSupplierChange(e.target.value)}
+                    style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "7px 10px", fontSize: 13, boxSizing: "border-box" }}
+                  >
+                    <option value="">Select a supplier…</option>
+                    {supplierList.map((s) => (
+                      <option key={s.id} value={s.id}>{s.name}</option>
+                    ))}
+                    <option value={NEW_SUPPLIER}>+ New Supplier…</option>
+                  </select>
+                </div>
+                <div>
+                  <label style={{ display: "block", fontSize: 12, fontWeight: 500, color: "#6b7280", marginBottom: 4 }}>Location</label>
+                  <select
+                    value={locationId}
+                    onChange={(e) => setLocationIdOverride(e.target.value)}
+                    disabled={locations.length === 0}
+                    style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "7px 10px", fontSize: 13, boxSizing: "border-box" }}
+                  >
+                    <option value="">Select a location…</option>
+                    {locations.map((loc) => (
+                      <option key={loc.id} value={loc.id}>{loc.name}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
 
-          {showNewSupplierForm && (
-            <div style={{ marginBottom: 20, padding: 12, background: "#f9fafb", borderRadius: 8, border: "1px solid #e5e7eb" }}>
-              {supplierError && (
-                <p style={{ margin: "0 0 8px", fontSize: 12, color: "#991b1b" }}>{supplierError}</p>
+              <ShipToSection
+                defaultLocationName={locations.find((l) => l.id === locationId)?.name ?? null}
+                value={shipTo}
+                onChange={setShipTo}
+              />
+
+              {showNewSupplierForm && (
+                <div style={{ marginBottom: 20, padding: 12, background: "#f9fafb", borderRadius: 8, border: "1px solid #e5e7eb" }}>
+                  {supplierError && (
+                    <p style={{ margin: "0 0 8px", fontSize: 12, color: "#991b1b" }}>{supplierError}</p>
+                  )}
+                  <div style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
+                    <input
+                      type="text" placeholder="Company *" value={newSupplierName} onChange={(e) => setNewSupplierName(e.target.value)}
+                      style={{ flex: "1 1 160px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
+                    />
+                    <input
+                      type="text" placeholder="Contact name" value={newSupplierContactName} onChange={(e) => setNewSupplierContactName(e.target.value)}
+                      style={{ flex: "1 1 160px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
+                    />
+                  </div>
+                  <div style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
+                    <input
+                      type="email" required placeholder="Email *" value={newSupplierEmail} onChange={(e) => setNewSupplierEmail(e.target.value)}
+                      style={{ flex: "1 1 160px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
+                    />
+                    <input
+                      type="tel" required placeholder="Phone *" value={newSupplierPhone} onChange={(e) => setNewSupplierPhone(e.target.value)}
+                      style={{ flex: "1 1 160px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
+                    />
+                    <input
+                      type="url" placeholder="Website" value={newSupplierWebsite} onChange={(e) => setNewSupplierWebsite(e.target.value)}
+                      style={{ flex: "1 1 160px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
+                    />
+                  </div>
+                  <div style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
+                    <input
+                      type="text" placeholder="Address" value={newSupplierAddress1} onChange={(e) => setNewSupplierAddress1(e.target.value)}
+                      style={{ flex: "1 1 220px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
+                    />
+                    <input
+                      type="text" placeholder="Apartment, suite, etc" value={newSupplierAddress2} onChange={(e) => setNewSupplierAddress2(e.target.value)}
+                      style={{ flex: "1 1 180px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
+                    />
+                  </div>
+                  <div style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
+                    <input
+                      type="text" placeholder="City" value={newSupplierCity} onChange={(e) => setNewSupplierCity(e.target.value)}
+                      style={{ flex: "1 1 130px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
+                    />
+                    <input
+                      type="text" placeholder="State/Province" value={newSupplierProvince} onChange={(e) => setNewSupplierProvince(e.target.value)}
+                      style={{ flex: "1 1 130px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
+                    />
+                    <input
+                      type="text" placeholder="ZIP code" value={newSupplierZip} onChange={(e) => setNewSupplierZip(e.target.value)}
+                      style={{ flex: "1 1 110px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
+                    />
+                    <input
+                      type="text" placeholder="Country/region" value={newSupplierCountry} onChange={(e) => setNewSupplierCountry(e.target.value)}
+                      style={{ flex: "1 1 150px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
+                    />
+                  </div>
+                  <div style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
+                    <select
+                      value={newSupplierPaymentTerms} onChange={(e) => setNewSupplierPaymentTerms(e.target.value)}
+                      style={{ flex: "1 1 180px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
+                    >
+                      {PAYMENT_TERMS_OPTIONS.map((o) => (
+                        <option key={o.value} value={o.value}>{o.value ? o.label : "Payment terms"}</option>
+                      ))}
+                    </select>
+                    <select
+                      value={newSupplierCurrency} onChange={(e) => setNewSupplierCurrency(e.target.value)}
+                      style={{ flex: "1 1 140px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
+                    >
+                      <option value="">Currency</option>
+                      {CURRENCY_OPTIONS.map((o) => (
+                        <option key={o.value} value={o.value}>{o.label}</option>
+                      ))}
+                    </select>
+                    <input
+                      type="number" min={1} placeholder="Lead time (days)" value={newSupplierLeadTime} onChange={(e) => setNewSupplierLeadTime(e.target.value)}
+                      style={{ flex: "1 1 120px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
+                    />
+                  </div>
+                  <button
+                    type="button" onClick={createNewSupplier} disabled={!newSupplierName.trim() || !newSupplierEmail.trim() || !newSupplierPhone.trim() || creatingSupplier}
+                    style={{ padding: "6px 14px", borderRadius: 6, border: "none", background: "#111827", color: "#fff", fontSize: 13, fontWeight: 600, cursor: !newSupplierName.trim() || !newSupplierEmail.trim() || !newSupplierPhone.trim() ? "not-allowed" : "pointer" }}
+                  >
+                    {creatingSupplier ? "Creating…" : "Create Supplier"}
+                  </button>
+                </div>
               )}
-              <div style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
-                <input
-                  type="text" placeholder="Company *" value={newSupplierName} onChange={(e) => setNewSupplierName(e.target.value)}
-                  style={{ flex: "1 1 160px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
-                />
-                <input
-                  type="text" placeholder="Contact name" value={newSupplierContactName} onChange={(e) => setNewSupplierContactName(e.target.value)}
-                  style={{ flex: "1 1 160px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
-                />
+            </>
+          ) : (
+            <>
+              {/* Platform Selector + Location */}
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 10 }}>
+                <div>
+                  <label style={{ display: "block", fontSize: 12, fontWeight: 500, color: "#6b7280", marginBottom: 4 }}>
+                    Online Platform / Marketplace
+                  </label>
+                  <select
+                    value={platformName}
+                    onChange={(e) => setPlatformName(e.target.value)}
+                    style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "7px 10px", fontSize: 13, boxSizing: "border-box" }}
+                  >
+                    {PLATFORM_OPTIONS.map((p) => (
+                      <option key={p} value={p}>{p}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label style={{ display: "block", fontSize: 12, fontWeight: 500, color: "#6b7280", marginBottom: 4 }}>
+                    Destination Location
+                  </label>
+                  <select
+                    value={locationId}
+                    onChange={(e) => setLocationIdOverride(e.target.value)}
+                    disabled={locations.length === 0}
+                    style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "7px 10px", fontSize: 13, boxSizing: "border-box" }}
+                  >
+                    <option value="">Select a location…</option>
+                    {locations.map((loc) => (
+                      <option key={loc.id} value={loc.id}>{loc.name}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
-              <div style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
-                <input
-                  type="email" required placeholder="Email *" value={newSupplierEmail} onChange={(e) => setNewSupplierEmail(e.target.value)}
-                  style={{ flex: "1 1 160px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
-                />
-                <input
-                  type="tel" required placeholder="Phone *" value={newSupplierPhone} onChange={(e) => setNewSupplierPhone(e.target.value)}
-                  style={{ flex: "1 1 160px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
-                />
-                <input
-                  type="url" placeholder="Website" value={newSupplierWebsite} onChange={(e) => setNewSupplierWebsite(e.target.value)}
-                  style={{ flex: "1 1 160px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
-                />
+
+              {/* Platform Product / Order URL */}
+              <div style={{ marginBottom: 10 }}>
+                <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 500, color: "#6b7280", marginBottom: 4 }}>
+                  <span>Product / Platform URL</span>
+                  {urlWasCleaned && (
+                    <span style={{ fontSize: 11, color: "#059669", fontWeight: 600 }}>
+                      ✓ Clean canonical URL (tracking params removed)
+                    </span>
+                  )}
+                </label>
+                <div style={{ position: "relative" }}>
+                  <input
+                    type="url"
+                    placeholder="Paste product link (e.g. https://www.aliexpress.com/item/...)"
+                    value={platformUrl}
+                    onChange={(e) => handlePlatformUrlChange(e.target.value)}
+                    style={{
+                      width: "100%",
+                      border: "1px solid #d1d5db",
+                      borderRadius: 6,
+                      padding: "7px 10px",
+                      fontSize: 13,
+                      boxSizing: "border-box",
+                      paddingRight: platformUrl ? 80 : 10,
+                    }}
+                  />
+                  {platformUrl && (
+                    <a
+                      href={platformUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        position: "absolute",
+                        right: 8,
+                        top: "50%",
+                        transform: "translateY(-50%)",
+                        fontSize: 11,
+                        color: "#2563eb",
+                        fontWeight: 600,
+                        textDecoration: "none",
+                        background: "#eff6ff",
+                        padding: "2px 8px",
+                        borderRadius: 4,
+                      }}
+                    >
+                      Open ↗
+                    </a>
+                  )}
+                </div>
+                <p style={{ margin: "4px 0 0", fontSize: 11, color: "#9ca3af" }}>
+                  Tracking queries (e.g. spm, pdp_npi, tracelog) are automatically stripped to keep records clean.
+                </p>
               </div>
-              <div style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
-                <input
-                  type="text" placeholder="Address" value={newSupplierAddress1} onChange={(e) => setNewSupplierAddress1(e.target.value)}
-                  style={{ flex: "1 1 220px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
-                />
-                <input
-                  type="text" placeholder="Apartment, suite, etc" value={newSupplierAddress2} onChange={(e) => setNewSupplierAddress2(e.target.value)}
-                  style={{ flex: "1 1 180px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
-                />
-              </div>
-              <div style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
-                <input
-                  type="text" placeholder="City" value={newSupplierCity} onChange={(e) => setNewSupplierCity(e.target.value)}
-                  style={{ flex: "1 1 130px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
-                />
-                <input
-                  type="text" placeholder="State/Province" value={newSupplierProvince} onChange={(e) => setNewSupplierProvince(e.target.value)}
-                  style={{ flex: "1 1 130px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
-                />
-                <input
-                  type="text" placeholder="ZIP code" value={newSupplierZip} onChange={(e) => setNewSupplierZip(e.target.value)}
-                  style={{ flex: "1 1 110px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
-                />
-                <input
-                  type="text" placeholder="Country/region" value={newSupplierCountry} onChange={(e) => setNewSupplierCountry(e.target.value)}
-                  style={{ flex: "1 1 150px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
-                />
-              </div>
-              <div style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
-                <select
-                  value={newSupplierPaymentTerms} onChange={(e) => setNewSupplierPaymentTerms(e.target.value)}
-                  style={{ flex: "1 1 180px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
-                >
-                  {PAYMENT_TERMS_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>{o.value ? o.label : "Payment terms"}</option>
-                  ))}
-                </select>
-                <select
-                  value={newSupplierCurrency} onChange={(e) => setNewSupplierCurrency(e.target.value)}
-                  style={{ flex: "1 1 140px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
-                >
-                  <option value="">Currency</option>
-                  {CURRENCY_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
-                  ))}
-                </select>
-                <input
-                  type="number" min={1} placeholder="Lead time (days)" value={newSupplierLeadTime} onChange={(e) => setNewSupplierLeadTime(e.target.value)}
-                  style={{ flex: "1 1 120px", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13 }}
-                />
-              </div>
-              <button
-                type="button" onClick={createNewSupplier} disabled={!newSupplierName.trim() || !newSupplierEmail.trim() || !newSupplierPhone.trim() || creatingSupplier}
-                style={{ padding: "6px 14px", borderRadius: 6, border: "none", background: "#111827", color: "#fff", fontSize: 13, fontWeight: 600, cursor: !newSupplierName.trim() || !newSupplierEmail.trim() || !newSupplierPhone.trim() ? "not-allowed" : "pointer" }}
-              >
-                {creatingSupplier ? "Creating…" : "Create Supplier"}
-              </button>
-            </div>
+
+              <ShipToSection
+                defaultLocationName={locations.find((l) => l.id === locationId)?.name ?? null}
+                value={shipTo}
+                onChange={setShipTo}
+              />
+            </>
           )}
 
           <div style={{ marginBottom: 8 }}>

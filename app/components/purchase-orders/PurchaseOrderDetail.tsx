@@ -7,11 +7,16 @@ import { paymentTermsLabel } from "../../lib/supplier-options";
 import type { PurchaseOrderStatusValue } from "../../lib/purchase-order-status";
 import { canReceive as canReceiveStatus, canSendToSupplier } from "../../lib/purchase-order-status";
 import { PurchaseOrderTimeline } from "./PurchaseOrderTimeline";
+import { PLATFORM_THEME } from "../../lib/platform-orders";
 
 export type PurchaseOrderDetailData = {
   id: string;
   poNumber: number;
   status: PurchaseOrderStatusValue;
+  orderType?: string;
+  platformName?: string | null;
+  platformUrl?: string | null;
+  platformOrderId?: string | null;
   totalCost: number | null;
   referenceNumber: string | null;
   supplierNote: string | null;
@@ -52,7 +57,7 @@ export type PurchaseOrderDetailData = {
     country: string | null;
     paymentTerms: string | null;
     currency: string | null;
-  };
+  } | null;
   lineItems: {
     id: string;
     variantId: string;
@@ -166,6 +171,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
   const actionFetcher = useFetcher<ActionResult>();
   const navigate = useNavigate();
 
+  const isPlatform = po.orderType === "platform";
   const isDraft = po.status === "draft";
   const canReceive = canReceiveStatus(po.status);
   // Draft sending now goes through "Order Now" below (save + order + email
@@ -175,13 +181,13 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
   // a portal or catalogue page, and for those the old UI offered a "Send to
   // Supplier" button that could only ever fail with "Supplier has no email on
   // file" — a dead end with no way forward.
-  const supplierEmail = po.supplier.email?.trim() || null;
-  const supplierWebsite = po.supplier.website?.trim() || null;
-  const sendable = canSendToSupplier(po.status) && po.status !== "draft";
+  const supplierEmail = po.supplier?.email?.trim() || null;
+  const supplierWebsite = po.supplier?.website?.trim() || null;
+  const sendable = !isPlatform && canSendToSupplier(po.status) && po.status !== "draft";
   const canSend = sendable && !!supplierEmail;
   const canOrderOnSite = sendable && !supplierEmail && !!supplierWebsite;
   const noSupplierChannel = sendable && !supplierEmail && !supplierWebsite;
-  const canConfirm = po.status === "ordered" && po.confirmationState !== "confirmed";
+  const canConfirm = !isPlatform && po.status === "ordered" && po.confirmationState !== "confirmed";
 
   // Older purchase orders predate the ship-to columns, but their line items
   // still record the location the stock was ordered for — which is where it
@@ -243,6 +249,18 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
       { method: "post" },
     );
   }
+  function markPlatformOrdered() {
+    actionFetcher.submit(
+      {
+        intent: "mark_ordered",
+        lineItems: JSON.stringify(currentLineItems()),
+        referenceNumber,
+        supplierNote,
+        tags: JSON.stringify(currentTags()),
+      },
+      { method: "post" },
+    );
+  }
   // Blocks submission client-side when a multi-location variant has a
   // pending receive quantity but no location chosen yet — the server
   // enforces this too (receivePurchaseOrderItems), this just avoids a
@@ -251,13 +269,31 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
 
   return (
     <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: 10, padding: 18 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16, flexWrap: "wrap" }}>
         <StatusPill label={s.label} bg={s.bg} color={s.color} size="md" />
+        {isPlatform && (
+          <span
+            style={{
+              fontSize: 12,
+              fontWeight: 600,
+              padding: "3px 10px",
+              borderRadius: 14,
+              background: PLATFORM_THEME[po.platformName ?? ""]?.bg ?? "#f3f4f6",
+              color: PLATFORM_THEME[po.platformName ?? ""]?.color ?? "#4b5563",
+              border: `1px solid ${PLATFORM_THEME[po.platformName ?? ""]?.border ?? "#e5e7eb"}`,
+            }}
+          >
+            🌐 {po.platformName ?? "Platform Order"}
+          </span>
+        )}
         {po.sentToSupplierAt && <span style={{ fontSize: 13, color: "#6b7280" }}>Sent to supplier {new Date(po.sentToSupplierAt).toLocaleDateString()}</span>}
+        {po.orderedAt && !po.sentToSupplierAt && <span style={{ fontSize: 13, color: "#6b7280" }}>Ordered {new Date(po.orderedAt).toLocaleDateString()}</span>}
         {po.receivedAt && <span style={{ fontSize: 13, color: "#6b7280" }}>Received {new Date(po.receivedAt).toLocaleDateString()}</span>}
       </div>
 
-      <ConfirmationBanner po={po} busy={busy} onUndo={() => actionFetcher.submit({ intent: "unconfirm" }, { method: "post" })} />
+      {!isPlatform && (
+        <ConfirmationBanner po={po} busy={busy} onUndo={() => actionFetcher.submit({ intent: "unconfirm" }, { method: "post" })} />
+      )}
 
       <div style={{ margin: "14px 0 18px", padding: "12px 14px", background: "#fff", border: "1px solid #e5e7eb", borderRadius: 10 }}>
         <PurchaseOrderTimeline
@@ -276,39 +312,67 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
         </div>
       ) : null}
 
-      {/* Supplier carries the most detail, so it gets the full width with its
-          address and contact side by side. Buyer and Ship To pair underneath:
-          together they answer "who ordered this, and where does it go". */}
+      {/* Supplier / Platform party card */}
       <div style={{ marginBottom: 12 }}>
-        <PartyCard title="Supplier" icon="🏢">
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
-            <div>
-              <strong style={{ color: "#0f172a", fontSize: 14 }}>{po.supplier.name}</strong>
-              {addressLine(po.supplier) && <div style={{ marginTop: 4 }}>{addressLine(po.supplier)}</div>}
+        {isPlatform ? (
+          <PartyCard title={`Sourcing Platform (${po.platformName ?? "Marketplace"})`} icon="🌐">
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
+              <div>
+                <strong style={{ color: "#0f172a", fontSize: 14 }}>{po.platformName ?? "Platform Order"}</strong>
+                {po.platformOrderId && (
+                  <div style={{ marginTop: 4, fontSize: 13, color: "#374151" }}>
+                    Platform Order ID: <strong>{po.platformOrderId}</strong>
+                  </div>
+                )}
+              </div>
+              <div>
+                {po.platformUrl && (
+                  <ContactLine label="Product Link">
+                    <a
+                      href={po.platformUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ color: "#2563eb", fontWeight: 600, textDecoration: "none", wordBreak: "break-all" }}
+                    >
+                      Open on {po.platformName ?? "Platform"} ↗
+                    </a>
+                  </ContactLine>
+                )}
+                {po.terms && <ContactLine label="Terms">{po.terms}</ContactLine>}
+              </div>
             </div>
-            <div>
-              {po.supplier.contactName && <ContactLine label="Contact">{po.supplier.contactName}</ContactLine>}
-              <ContactLine label="Email">
-                {po.supplier.email
-                  ? <a href={`mailto:${po.supplier.email}`}>{po.supplier.email}</a>
-                  : <span style={{ color: "#9ca3af" }}>none on file</span>}
-              </ContactLine>
-              {po.supplier.phone && <ContactLine label="Phone">{po.supplier.phone}</ContactLine>}
-              {po.supplier.website && (
-                <ContactLine label="Website">
-                  <a href={po.supplier.website} target="_blank" rel="noreferrer">{po.supplier.website}</a>
+          </PartyCard>
+        ) : po.supplier ? (
+          <PartyCard title="Supplier" icon="🏢">
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
+              <div>
+                <strong style={{ color: "#0f172a", fontSize: 14 }}>{po.supplier.name}</strong>
+                {addressLine(po.supplier) && <div style={{ marginTop: 4 }}>{addressLine(po.supplier)}</div>}
+              </div>
+              <div>
+                {po.supplier.contactName && <ContactLine label="Contact">{po.supplier.contactName}</ContactLine>}
+                <ContactLine label="Email">
+                  {po.supplier.email
+                    ? <a href={`mailto:${po.supplier.email}`}>{po.supplier.email}</a>
+                    : <span style={{ color: "#9ca3af" }}>none on file</span>}
                 </ContactLine>
-              )}
-              {(po.supplier.paymentTerms || po.supplier.currency) && (
-                <ContactLine label="Terms">
-                  {po.supplier.paymentTerms && paymentTermsLabel(po.supplier.paymentTerms)}
-                  {po.supplier.paymentTerms && po.supplier.currency ? " · " : ""}
-                  {po.supplier.currency}
-                </ContactLine>
-              )}
+                {po.supplier.phone && <ContactLine label="Phone">{po.supplier.phone}</ContactLine>}
+                {po.supplier.website && (
+                  <ContactLine label="Website">
+                    <a href={po.supplier.website} target="_blank" rel="noreferrer">{po.supplier.website}</a>
+                  </ContactLine>
+                )}
+                {(po.supplier.paymentTerms || po.supplier.currency) && (
+                  <ContactLine label="Terms">
+                    {po.supplier.paymentTerms && paymentTermsLabel(po.supplier.paymentTerms)}
+                    {po.supplier.paymentTerms && po.supplier.currency ? " · " : ""}
+                    {po.supplier.currency}
+                  </ContactLine>
+                )}
+              </div>
             </div>
-          </div>
-        </PartyCard>
+          </PartyCard>
+        ) : null}
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12, marginBottom: 16 }}>
@@ -507,13 +571,45 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
           </button>
         )}
         {isDraft && (
-          <button
-            type="button" onClick={orderNow} disabled={busy || !hasValidLine}
-            title={!hasValidLine ? "Set a quantity greater than zero on at least one item." : undefined}
-            style={btnStyle(busy || !hasValidLine, "#111827", "#fff")}
+          isPlatform ? (
+            <>
+              {po.platformUrl && (
+                <a
+                  href={po.platformUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ ...btnStyle(false, "#eff6ff", "#1d4ed8", "1px solid #bfdbfe"), textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6 }}
+                >
+                  Open on {po.platformName ?? "Platform"} ↗
+                </a>
+              )}
+              <button
+                type="button" onClick={markPlatformOrdered} disabled={busy || !hasValidLine}
+                title={!hasValidLine ? "Set a quantity greater than zero on at least one item." : undefined}
+                style={btnStyle(busy || !hasValidLine, "#2563eb", "#fff")}
+              >
+                {busy && lastActionIntent === "mark_ordered" ? "Updating…" : "Mark as Ordered"}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button" onClick={orderNow} disabled={busy || !hasValidLine}
+              title={!hasValidLine ? "Set a quantity greater than zero on at least one item." : undefined}
+              style={btnStyle(busy || !hasValidLine, "#111827", "#fff")}
+            >
+              {busy && lastActionIntent === "order_now" ? "Ordering…" : "Order Now"}
+            </button>
+          )
+        )}
+        {!isDraft && isPlatform && po.platformUrl && (
+          <a
+            href={po.platformUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ ...btnStyle(false, "#fff", "#111827", "1px solid #d1d5db"), textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6 }}
           >
-            {busy && lastActionIntent === "order_now" ? "Ordering…" : "Order Now"}
-          </button>
+            Open on {po.platformName ?? "Platform"} ↗
+          </a>
         )}
         {canSend && (
           <button

@@ -108,8 +108,8 @@ export async function loadConfirmablePurchaseOrder(id: string): Promise<Confirma
     state: confirmationState(po),
     confirmedAt: po.confirmedAt,
     confirmationExpiresAt: po.confirmationExpiresAt,
-    supplierName: po.supplier.name,
-    supplierEmail: po.supplier.email,
+    supplierName: po.supplier?.name ?? po.platformName ?? "Platform Order",
+    supplierEmail: po.supplier?.email ?? null,
     storeName: po.shop.replace(".myshopify.com", ""),
     lineCount: po._count.lineItems,
   };
@@ -143,8 +143,8 @@ export async function issueConfirmCode(id: string): Promise<IssueCodeResult> {
   if (confirmationState(po) === "expired") {
     return { ok: false, error: "This confirmation link has expired. Please ask the buyer to resend the order." };
   }
-  const email = po.supplier.email?.trim();
-  if (!email) return { ok: false, error: "This supplier has no email address on file." };
+  const email = po.supplier?.email?.trim();
+  if (!email) return { ok: false, error: "This purchase order has no supplier email address on file." };
 
   // randomInt is the CSPRNG — Math.random would make codes predictable.
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
@@ -205,7 +205,7 @@ export async function confirmPurchaseOrderWithCode(id: string, code: string): Pr
     where: { id, confirmedAt: null },
     data: {
       confirmedAt: new Date(),
-      confirmedByEmail: po.supplier.email ?? null,
+      confirmedByEmail: po.supplier?.email ?? null,
       // Burn the code so the same one can't be replayed.
       confirmCodeHash: null,
       confirmCodeExpiresAt: null,

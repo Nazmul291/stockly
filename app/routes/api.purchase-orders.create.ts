@@ -58,8 +58,19 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   }
 
   if (intent === "create_po") {
-    const supplierId = form.get("supplierId") as string;
-    if (!supplierId) return Response.json({ success: false, error: "Select a supplier first." });
+    const orderType = ((form.get("orderType") as string) ?? "direct").trim() as "direct" | "platform";
+    const supplierId = ((form.get("supplierId") as string) ?? "").trim() || null;
+    const platformName = ((form.get("platformName") as string) ?? "").trim() || null;
+    const platformUrl = ((form.get("platformUrl") as string) ?? "").trim() || null;
+    const platformOrderId = ((form.get("platformOrderId") as string) ?? "").trim() || null;
+
+    if (orderType === "direct" && !supplierId) {
+      return Response.json({ success: false, error: "Select a supplier first." });
+    }
+    if (orderType === "platform" && !platformUrl && !platformName) {
+      return Response.json({ success: false, error: "Please enter a product/platform URL or platform name." });
+    }
+
     const locationId = ((form.get("locationId") as string) ?? "").trim() || null;
     const locationName = ((form.get("locationName") as string) ?? "").trim() || null;
     // Only sent by the product-detail page's Create Purchase Order flow —
@@ -111,6 +122,10 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       };
 
       const po = await createPurchaseOrder(shop, supplierId, lines, admin, {
+        orderType,
+        platformName,
+        platformUrl,
+        platformOrderId,
         referenceNumber: (form.get("referenceNumber") as string) ?? "",
         supplierNote: (form.get("supplierNote") as string) ?? "",
         terms: (form.get("terms") as string) ?? "",
@@ -130,12 +145,18 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       let supplierOfRecordWarning: string | null = null;
       if (productId) {
         try {
-          await prisma.inventoryTracking.updateMany({
-            where: { shop, productId: BigInt(productId) },
-            data: { supplierId },
-          });
+          const updatePayload: { supplierId?: string | null; supplierUrl?: string | null } = {};
+          if (supplierId) updatePayload.supplierId = supplierId;
+          if (po.platformUrl) updatePayload.supplierUrl = po.platformUrl;
+
+          if (Object.keys(updatePayload).length > 0) {
+            await prisma.inventoryTracking.updateMany({
+              where: { shop, productId: BigInt(productId) },
+              data: updatePayload,
+            });
+          }
         } catch (err) {
-          supplierOfRecordWarning = `Purchase order created, but this product's supplier wasn't updated: ${err instanceof Error ? err.message : String(err)}`;
+          supplierOfRecordWarning = `Purchase order created, but product sourcing data wasn't updated: ${err instanceof Error ? err.message : String(err)}`;
         }
       }
 

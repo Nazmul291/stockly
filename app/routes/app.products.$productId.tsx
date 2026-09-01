@@ -420,6 +420,7 @@ function ProductDetailContent({ plan }: { plan: string }) {
       unitCost: v.unitCost,
       price: v.price,
       compareAtPrice: v.compareAtPrice,
+      supplierUrl: data!.product.supplierUrl ?? null,
     })),
     [data],
   );
@@ -471,7 +472,13 @@ function ProductDetailContent({ plan }: { plan: string }) {
                 // page had it at all.
                 suppliers={suppliers.map((s) => ({ ...s, paymentTerms: null }))}
                 locations={poLocations}
-                preselect={{ productId: product.productId, rows: poRows, defaultSupplierId: product.supplierId ?? null }}
+                preselect={{
+                  productId: product.productId,
+                  rows: poRows,
+                  defaultSupplierId: product.supplierId ?? null,
+                  defaultOrderType: product.supplierUrl ? "platform" : "direct",
+                  defaultPlatformUrl: product.supplierUrl ?? undefined,
+                }}
                 onCreated={({ purchaseOrder, supplierId }) => {
                   // Patches the new PO straight into this page's store so the
                   // pending list above shows it immediately, instead of
@@ -482,8 +489,12 @@ function ProductDetailContent({ plan }: { plan: string }) {
                     id: purchaseOrder.purchaseOrderId,
                     poNumber: purchaseOrder.poNumber,
                     status: "draft",
+                    orderType: purchaseOrder.orderType ?? "direct",
+                    platformName: purchaseOrder.platformName,
+                    platformUrl: purchaseOrder.platformUrl,
+                    platformOrderId: purchaseOrder.platformOrderId,
                     supplierId,
-                    supplierName: purchaseOrder.supplierName,
+                    supplierName: purchaseOrder.supplierName ?? purchaseOrder.platformName ?? "Platform Order",
                     quantityOrdered: purchaseOrder.lineItems.reduce((sum, li) => sum + li.quantityOrdered, 0),
                     quantityReceived: 0,
                     createdAt: purchaseOrder.createdAt,

@@ -6,6 +6,7 @@ import { getPricingRuleConfigs, applyPricingRule } from "./pricing-rules.server"
 import { storeForecastParams, computeReorderTargets, maxTriggerQuantity } from "./forecast-mode";
 import { getForecastContext, resolveForRow } from "./forecast-context.server";
 import { canReceive as canReceiveStatus } from "./purchase-order-status";
+import { cleanPlatformUrl } from "./platform-orders";
 
 export type PreviewLine = {
   productId: string;
@@ -195,6 +196,7 @@ export type ProductPickerRow = {
   price: string | null;
   compareAtPrice: string | null;
   supplierId: string | null;
+  supplierUrl?: string | null;
   suggestedQuantity: number;
 };
 
@@ -252,6 +254,7 @@ export async function searchTrackedProducts(shop: string, opts: { search?: strin
     price: null,
     compareAtPrice: null,
     supplierId: row.supplierId,
+    supplierUrl: row.supplierUrl ?? null,
     suggestedQuantity: computeReorderTargets(forecastParams, {
       currentQuantity: row.currentQuantity,
       avgDailySales: row.avgDailySales,
@@ -307,7 +310,11 @@ export type CreatedPurchaseOrder = {
   purchaseOrderId: string;
   poNumber: number;
   createdAt: string;
-  supplierName: string;
+  orderType: string;
+  platformName: string | null;
+  platformUrl: string | null;
+  platformOrderId: string | null;
+  supplierName: string | null;
   referenceNumber: string | null;
   supplierNote: string | null;
   terms: string | null;
@@ -322,6 +329,10 @@ export type CreatedPurchaseOrder = {
 // order" screen — see the matching comment on the Prisma model. All optional;
 // `terms` falls back to the supplier's own paymentTerms when left blank.
 export type CreatePurchaseOrderDetails = {
+  orderType?: "direct" | "platform";
+  platformName?: string | null;
+  platformUrl?: string | null;
+  platformOrderId?: string | null;
   referenceNumber?: string | null;
   supplierNote?: string | null;
   terms?: string | null;
@@ -404,7 +415,7 @@ async function syncLineCostsToShopify(
 
 export async function createPurchaseOrder(
   shop: string,
-  supplierId: string,
+  supplierId: string | null,
   lines: CreatePurchaseOrderLine[],
   admin?: AdminApiContext,
   details?: CreatePurchaseOrderDetails,
@@ -419,14 +430,20 @@ export async function createPurchaseOrder(
     throw new Error("Add at least one product with a quantity greater than zero.");
   }
 
+  const isPlatform = details?.orderType === "platform";
   // Unlike the old forecast-only generatePurchaseOrder (which only ever saw
   // supplier IDs that previewPurchaseOrders itself had already scoped to
   // `shop`), supplierId here comes straight from the client — verify it's
   // actually this shop's supplier before attaching it to a new PO.
-  const supplier = await prisma.supplier.findFirst({ where: { id: supplierId, shop } });
-  if (!supplier) {
-    throw new Error("Supplier not found.");
+  const supplier = supplierId ? await prisma.supplier.findFirst({ where: { id: supplierId, shop } }) : null;
+  if (!isPlatform && !supplier) {
+    throw new Error("Select a supplier first.");
   }
+
+  const cleanUrlInfo = details?.platformUrl ? cleanPlatformUrl(details.platformUrl) : null;
+  const platformUrl = cleanUrlInfo?.cleanUrl || null;
+  const platformName = details?.platformName?.trim() || cleanUrlInfo?.detectedPlatform || (isPlatform ? "Platform Order" : null);
+  const platformOrderId = details?.platformOrderId?.trim() || null;
 
   const variantIds = positiveLines.map((l) => BigInt(l.variantId));
   const rows = await prisma.inventoryTracking.findMany({ where: { shop, variantId: { in: variantIds } } });
@@ -476,7 +493,7 @@ export async function createPurchaseOrder(
   // Falls back to the supplier's own paymentTerms, same as Shopify's own
   // supplier form promising this ("This will auto populate the payment
   // information on the purchase order.") — still fully editable per-PO.
-  const terms = details?.terms?.trim() || supplier.paymentTerms || null;
+  const terms = details?.terms?.trim() || supplier?.paymentTerms || null;
   const tags = (details?.tags ?? []).map((t) => t.trim()).filter(Boolean);
 
   // When the caller named a Shopify location but gave no address, fill the
@@ -507,7 +524,11 @@ export async function createPurchaseOrder(
         return tx.purchaseOrder.create({
           data: {
             shop,
-            supplierId,
+            supplierId: supplier?.id ?? null,
+            orderType: isPlatform ? "platform" : "direct",
+            platformName,
+            platformUrl,
+            platformOrderId,
             poNumber,
             totalCost,
             generatedFromForecast: false,
@@ -542,11 +563,17 @@ export async function createPurchaseOrder(
       // session to push it through.
       const costSyncWarning = admin ? await syncLineCostsToShopify(admin, purchaseOrder.lineItems) : null;
 
+      const supplierDisplayName = supplier?.name ?? platformName ?? "Platform Order";
+
       return {
         purchaseOrderId: purchaseOrder.id,
         poNumber: purchaseOrder.poNumber,
         createdAt: purchaseOrder.createdAt.toISOString(),
-        supplierName: supplier.name,
+        orderType: purchaseOrder.orderType,
+        platformName: purchaseOrder.platformName,
+        platformUrl: purchaseOrder.platformUrl,
+        platformOrderId: purchaseOrder.platformOrderId,
+        supplierName: supplierDisplayName,
         referenceNumber: purchaseOrder.referenceNumber,
         supplierNote: purchaseOrder.supplierNote,
         terms: purchaseOrder.terms,
@@ -571,8 +598,7 @@ export async function createPurchaseOrder(
     }
   }
 
-  // Unreachable — the loop above either returns or throws.
-  throw new Error("Failed to create purchase order.");
+  throw new Error("Failed to allocate a purchase order number after multiple attempts.");
 }
 
 export function nextStatus(lineItems: { quantityOrdered: number; quantityReceived: number }[]): PurchaseOrderStatus {

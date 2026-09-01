@@ -208,6 +208,7 @@ model InventoryTracking {
   manualDailySales    Float?          @map("manual_daily_sales")
   expectedRestockDate DateTime?       @map("expected_restock_date") @db.Timestamptz
   supplierId          String?         @map("supplier_id") @db.Uuid
+  supplierUrl         String?         @map("supplier_url") @db.VarChar(2000)
   unitCost            Float?          @map("unit_cost")
   tags                String?         @db.VarChar(1000)
   // Shopify's product.vendor, mirrored locally so a vendor-scoped
@@ -449,7 +450,11 @@ model Supplier {
 model PurchaseOrder {
   id                    String              @id @default(uuid()) @db.Uuid
   shop                  String
-  supplierId            String              @map("supplier_id") @db.Uuid
+  supplierId            String?             @map("supplier_id") @db.Uuid
+  orderType             String              @default("direct") @map("order_type") @db.VarChar(20)
+  platformName          String?             @map("platform_name") @db.VarChar(100)
+  platformUrl           String?             @map("platform_url") @db.VarChar(2000)
+  platformOrderId       String?             @map("platform_order_id") @db.VarChar(100)
   poNumber              Int                 @map("po_number")
   status                PurchaseOrderStatus @default(draft)
   totalCost             Float?              @map("total_cost")
@@ -514,7 +519,7 @@ model PurchaseOrder {
   updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
   session   Session                 @relation(fields: [shop], references: [shop], onDelete: Cascade)
-  supplier  Supplier                @relation(fields: [supplierId], references: [id])
+  supplier  Supplier?               @relation(fields: [supplierId], references: [id], onDelete: SetNull)
   lineItems PurchaseOrderLineItem[]
 
   @@unique([shop, poNumber])

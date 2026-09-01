@@ -31,7 +31,11 @@ export type CreateSupplierFields = {
 };
 
 export type CreatePurchaseOrderFields = {
-  supplierId: string;
+  orderType?: "direct" | "platform";
+  platformName?: string;
+  platformUrl?: string;
+  platformOrderId?: string;
+  supplierId?: string;
   locationId: string;
   locationName: string;
   lines: { variantId: string; quantityOrdered: number; unitCost: number | null; sku: string | null }[];
@@ -134,7 +138,11 @@ export const usePurchaseOrderActionsStore = create<PurchaseOrderActionsStore>()(
       | { success: false; error: string }
     >({
       intent: "create_po",
-      supplierId: fields.supplierId,
+      orderType: fields.orderType ?? "direct",
+      ...(fields.platformName ? { platformName: fields.platformName } : {}),
+      ...(fields.platformUrl ? { platformUrl: fields.platformUrl } : {}),
+      ...(fields.platformOrderId ? { platformOrderId: fields.platformOrderId } : {}),
+      ...(fields.supplierId ? { supplierId: fields.supplierId } : {}),
       locationId: fields.locationId,
       locationName: fields.locationName,
       lines: JSON.stringify(fields.lines),

@@ -136,6 +136,7 @@ export function buildTrackedProductRow(
     expectedRestockDate: first.expectedRestockDate?.toISOString().slice(0, 10) ?? null,
     supplierId: first.supplierId,
     supplierName: first.supplierId ? suppliersById?.get(first.supplierId) ?? null : null,
+    supplierUrl: first.supplierUrl ?? null,
     unitCost: first.unitCost ?? null,
     variants,
     variantCount: rows.length,
