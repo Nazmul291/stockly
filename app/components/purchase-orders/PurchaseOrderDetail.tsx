@@ -193,6 +193,9 @@ export type PurchaseOrderDetailData = {
     productTitle: string | null;
     variantTitle: string | null;
     sku: string | null;
+    price?: string | null;
+    compareAtPrice?: string | null;
+    imageUrl?: string | null;
     quantityOrdered: number;
     quantityReceived: number;
     unitCost: number | null;
@@ -862,56 +865,133 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
           <thead>
             <tr style={{ borderBottom: "2px solid #e5e7eb" }}>
-              {["Product", "SKU", "Qty Ordered", `Unit Cost (${po.currency ?? "USD"}${isForeignCurrency ? ` ⇄ ${po.shopCurrency}` : ""})`, "Received", ...(canReceive ? ["Receive Now"] : [])].map((label) => (
-                <th key={label} style={{ textAlign: "left", padding: "8px 12px", fontWeight: 600, color: "#374151" }}>{label}</th>
-              ))}
+              <th style={{ textAlign: "left", padding: "8px 12px", fontWeight: 600, color: "#374151" }}>Product</th>
+              <th style={{ textAlign: "left", padding: "8px 12px", fontWeight: 600, color: "#374151" }}>SKU</th>
+              <th style={{ textAlign: "right", padding: "8px 12px", fontWeight: 600, color: "#374151" }}>
+                Price ({po.shopCurrency ?? "USD"})
+                {isForeignCurrency && (
+                  <span style={{ display: "block", fontSize: 10, color: "#4f46e5", fontWeight: 600 }}>
+                    (⇄ {po.currency})
+                  </span>
+                )}
+              </th>
+              <th style={{ textAlign: "right", padding: "8px 12px", fontWeight: 600, color: "#374151" }}>
+                Unit Cost ({po.currency ?? "USD"})
+                {isForeignCurrency && (
+                  <span style={{ display: "block", fontSize: 10, color: "#059669", fontWeight: 600 }}>
+                    (⇄ {po.shopCurrency})
+                  </span>
+                )}
+              </th>
+              <th style={{ textAlign: "center", padding: "8px 12px", fontWeight: 600, color: "#374151" }}>Qty Ordered</th>
+              <th style={{ textAlign: "center", padding: "8px 12px", fontWeight: 600, color: "#374151" }}>Received</th>
+              {canReceive && (
+                <th style={{ textAlign: "left", padding: "8px 12px", fontWeight: 600, color: "#374151" }}>Receive Now</th>
+              )}
             </tr>
           </thead>
           <tbody>
             {po.lineItems.map((li) => (
               <tr key={li.id} style={{ borderBottom: "1px solid #f3f4f6" }}>
                 <td style={{ padding: "8px 12px" }}>
-                  {li.productTitle ?? "—"}{li.variantTitle && li.variantTitle !== "Default Title" ? ` — ${li.variantTitle}` : ""}
-                  {li.locationName && <span style={{ display: "block", fontSize: 11, color: "#9ca3af" }}>{li.locationName}</span>}
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    {li.imageUrl ? (
+                      <img
+                        src={li.imageUrl}
+                        alt={li.productTitle ?? ""}
+                        style={{ width: 36, height: 36, borderRadius: 6, objectFit: "cover", flexShrink: 0, border: "1px solid #e5e7eb", background: "#f9fafb" }}
+                      />
+                    ) : (
+                      <div
+                        style={{
+                          width: 36,
+                          height: 36,
+                          borderRadius: 6,
+                          background: "#f1f5f9",
+                          border: "1px solid #e2e8f0",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          fontSize: 16,
+                          flexShrink: 0,
+                        }}
+                      >
+                        📦
+                      </div>
+                    )}
+                    <div>
+                      <span style={{ fontWeight: 600, color: "#111827", fontSize: 13 }}>
+                        {li.productTitle ?? "—"}{li.variantTitle && li.variantTitle !== "Default Title" ? ` — ${li.variantTitle}` : ""}
+                      </span>
+                      {li.locationName && <span style={{ display: "block", fontSize: 11, color: "#9ca3af" }}>{li.locationName}</span>}
+                    </div>
+                  </div>
                 </td>
                 <td style={{ padding: "8px 12px", color: "#6b7280" }}>{li.sku ?? "—"}</td>
-                <td style={{ padding: "8px 12px" }}>
-                  {isDraft ? (
-                    <input
-                      type="number" min={0}
-                      value={lineEdits[li.id]?.quantityOrdered ?? "0"}
-                      onChange={(e) => setLineEdits((prev) => ({ ...prev, [li.id]: { ...prev[li.id], quantityOrdered: e.target.value } }))}
-                      style={{ width: 70, border: "1px solid #d1d5db", borderRadius: 6, padding: "3px 8px", fontSize: 13 }}
-                    />
-                  ) : li.quantityOrdered}
+                <td style={{ padding: "8px 12px", textAlign: "right" }}>
+                  {li.price != null && !isNaN(parseFloat(li.price)) ? (
+                    <>
+                      <div style={{ fontSize: 13, color: "#111827", fontWeight: 500 }}>
+                        {formatMoney(parseFloat(li.price), po.shopCurrency ?? "USD")}
+                      </div>
+                      {isForeignCurrency && (
+                        <div style={{ fontSize: 11, color: "#4f46e5", fontWeight: 600, marginTop: 2, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3 }}>
+                          <span>⇄</span>
+                          <span>{formatMoney(parseFloat(li.price) / (po.fxRate || 1), po.currency ?? "USD")}</span>
+                        </div>
+                      )}
+                      {li.compareAtPrice != null && !isNaN(parseFloat(li.compareAtPrice)) && (
+                        <div style={{ fontSize: 11, color: "#9ca3af", textDecoration: "line-through", marginTop: 1 }}>
+                          {formatMoney(parseFloat(li.compareAtPrice), po.shopCurrency ?? "USD")}
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <span style={{ color: "#9ca3af" }}>—</span>
+                  )}
                 </td>
-                <td style={{ padding: "8px 12px" }}>
+                <td style={{ padding: "8px 12px", textAlign: "right" }}>
                   {isDraft ? (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                    <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
                       <input
                         type="number" min={0} step={0.01}
+                        placeholder={`0.00 ${po.currency ?? "USD"}`}
                         value={lineEdits[li.id]?.unitCost ?? ""}
                         onChange={(e) => setLineEdits((prev) => ({ ...prev, [li.id]: { ...prev[li.id], unitCost: e.target.value } }))}
-                        style={{ width: 85, border: "1px solid #d1d5db", borderRadius: 6, padding: "3px 8px", fontSize: 13 }}
+                        style={{ width: 85, border: "1px solid #d1d5db", borderRadius: 6, padding: "3px 8px", fontSize: 13, textAlign: "right" }}
                       />
                       {isForeignCurrency && lineEdits[li.id]?.unitCost && !isNaN(parseFloat(lineEdits[li.id].unitCost)) && (
-                        <span style={{ fontSize: 11, color: "#059669", fontWeight: 600 }}>
-                          ⇄ {formatMoney(Math.ceil(parseFloat(lineEdits[li.id].unitCost) * (po.fxRate || 1) * 100) / 100, po.shopCurrency ?? "USD")}
-                        </span>
+                        <div style={{ fontSize: 11, color: "#059669", fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3 }}>
+                          <span>⇄</span>
+                          <span>{formatMoney(Math.ceil(parseFloat(lineEdits[li.id].unitCost) * (po.fxRate || 1) * 100) / 100, po.shopCurrency ?? "USD")}</span>
+                        </div>
                       )}
                     </div>
                   ) : (
                     <div>
-                      <div>{li.unitCost != null ? formatMoney(li.unitCost, po.currency ?? "USD") : "—"}</div>
+                      <div style={{ fontSize: 13, color: "#111827", fontWeight: 500 }}>
+                        {li.unitCost != null ? formatMoney(li.unitCost, po.currency ?? "USD") : "—"}
+                      </div>
                       {isForeignCurrency && li.unitCost != null && (
-                        <div style={{ fontSize: 11, color: "#059669", fontWeight: 600, marginTop: 1 }}>
-                          ⇄ {formatMoney(Math.ceil(li.unitCost * (po.fxRate || 1) * 100) / 100, po.shopCurrency ?? "USD")}
+                        <div style={{ fontSize: 11, color: "#059669", fontWeight: 600, marginTop: 2, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3 }}>
+                          <span>⇄</span>
+                          <span>{formatMoney(Math.ceil(li.unitCost * (po.fxRate || 1) * 100) / 100, po.shopCurrency ?? "USD")}</span>
                         </div>
                       )}
                     </div>
                   )}
                 </td>
-                <td style={{ padding: "8px 12px" }}>{li.quantityReceived} / {li.quantityOrdered}</td>
+                <td style={{ padding: "8px 12px", textAlign: "center" }}>
+                  {isDraft ? (
+                    <input
+                      type="number" min={0}
+                      value={lineEdits[li.id]?.quantityOrdered ?? "0"}
+                      onChange={(e) => setLineEdits((prev) => ({ ...prev, [li.id]: { ...prev[li.id], quantityOrdered: e.target.value } }))}
+                      style={{ width: 70, border: "1px solid #d1d5db", borderRadius: 6, padding: "3px 8px", fontSize: 13, textAlign: "center" }}
+                    />
+                  ) : li.quantityOrdered}
+                </td>
+                <td style={{ padding: "8px 12px", textAlign: "center" }}>{li.quantityReceived} / {li.quantityOrdered}</td>
                 {canReceive && (
                   <td style={{ padding: "8px 12px" }}>
                     {isLineFullyReceived(li) ? (

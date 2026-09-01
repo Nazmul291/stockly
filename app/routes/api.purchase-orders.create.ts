@@ -182,7 +182,18 @@ export const action = async ({ request }: ActionFunctionArgs) => {
             where: { shop, productId: BigInt(pId) },
             data: updatePayload,
           });
+        }
 
+        for (const item of po.lineItems) {
+          if (item.unitCost != null) {
+            await prisma.inventoryTracking.updateMany({
+              where: { shop, variantId: BigInt(item.variantId) },
+              data: { unitCost: item.unitCost },
+            });
+          }
+        }
+
+        for (const pId of distinctProductIds) {
           // Sync to Shopify Product Metafields if admin context is active
           if (admin) {
             try {

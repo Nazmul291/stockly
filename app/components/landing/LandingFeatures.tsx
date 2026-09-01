@@ -87,13 +87,45 @@ const FEATURES = [
     ),
   },
   {
-    title: "Klaviyo integration",
-    body: "Send low-stock and back-in-stock events straight into Klaviyo to power real marketing flows and segments.",
+    title: "Multi-currency purchase orders",
+    body: "Order in CNY, USD, EUR, BDT, GBP, or any global supplier currency with live exchange rates, automated margin ceiling, and store currency sync.",
     icon: (
       <Icon>
-        <circle cx="6" cy="12" r="3" />
-        <circle cx="18" cy="12" r="3" />
-        <path d="M9 12h6" />
+        <circle cx="12" cy="12" r="9" />
+        <path d="M14.5 9h-4a2 2 0 0 0 0 4h3a2 2 0 0 1 0 4h-4.5" />
+        <path d="M12 7v10" />
+      </Icon>
+    ),
+  },
+  {
+    title: "Sourcing platform & marketplace orders",
+    body: "Manage direct orders from AliExpress, Alibaba, 1688, Taobao, or private vendors with single-product variant ordering and 1-click links.",
+    icon: (
+      <Icon>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M3.6 9h16.8" />
+        <path d="M3.6 15h16.8" />
+        <path d="M11.5 3a17 17 0 0 0 0 18" />
+        <path d="M12.5 3a17 17 0 0 1 0 18" />
+      </Icon>
+    ),
+  },
+  {
+    title: "Universal shipment tracking (2,400+ carriers)",
+    body: "Track purchase order shipments with 17TRACK, ParcelsApp, Ship24, DHL, FedEx, UPS, USPS, YunExpress, Royal Mail, or custom links.",
+    icon: (
+      <Icon>
+        <rect x="2" y="7" width="20" height="14" rx="2" />
+        <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+      </Icon>
+    ),
+  },
+  {
+    title: "AI supplier & URL extractor",
+    body: "Extract supplier contacts, platform URLs, and marketplace listings straight from product metafields with Google Gemini AI.",
+    icon: (
+      <Icon>
+        <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
       </Icon>
     ),
   },
@@ -111,8 +143,8 @@ const FEATURES = [
     ),
   },
   {
-    title: "Outbound webhooks",
-    body: "Pipe every alert into Zapier, Make, or your own ERP the moment stock changes.",
+    title: "Outbound webhooks & integrations",
+    body: "Pipe stock events into Klaviyo, Asana, Zapier, Make, or your own ERP the moment stock changes.",
     icon: (
       <Icon>
         <rect x="3" y="6" width="8" height="12" rx="1.4" />

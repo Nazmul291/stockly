@@ -52,6 +52,10 @@ const SECTIONS = [
   { id: "predictions", label: "Predictions & analytics" },
   { id: "integrations", label: "Integrations" },
   { id: "suppliers", label: "Suppliers & purchase orders" },
+  { id: "multi-currency", label: "Multi-currency & exchange rates" },
+  { id: "sourcing-platforms", label: "Marketplace sourcing (AliExpress, Alibaba)" },
+  { id: "shipment-tracking", label: "Shipment tracking (2,400+ carriers)" },
+  { id: "ai-extractor", label: "AI supplier & URL extractor" },
   { id: "faq", label: "FAQ" },
 ];
 
@@ -150,10 +154,47 @@ export default function Docs() {
 
             <h2 id="suppliers">Suppliers & purchase orders</h2>
             <p>
-              Enterprise adds supplier management: record vendor lead times, get reorder-point
-              recommendations calculated from those lead times, and generate purchase orders directly from
-              a low-stock alert. Enterprise also unlocks dead stock alerts and Core vs. Limited-Edition
-              report sections in analytics.
+              Enterprise adds end-to-end supplier and purchase order management:
+            </p>
+            <ul>
+              <li><strong>Vendor Lead Times & Reorder Planner</strong>: Set custom lead times per supplier and receive intelligent reorder recommendations before running out of stock.</li>
+              <li><strong>Direct Vendor & Platform Orders</strong>: Manage both traditional suppliers with automated email confirmation loops and online sourcing platforms (AliExpress, Alibaba, 1688, Taobao).</li>
+              <li><strong>Automated Cost Sync & Pricing Rules</strong>: When a purchase order is created or received, unit costs automatically sync to Shopify inventory items, and dynamic pricing rules (e.g. 2x markup) update store selling prices automatically.</li>
+            </ul>
+
+            <h2 id="multi-currency">Multi-currency & real-time exchange rates</h2>
+            <p>
+              Stockly connects to live currency exchange rate APIs covering 160+ world currencies (USD, CNY, BDT, EUR, GBP, CAD, AUD, INR, etc.):
+            </p>
+            <ul>
+              <li><strong>Global Sourcing Flexibility</strong>: Create purchase orders in the supplier's native currency (e.g. Chinese Yuan ¥ or Bangladeshi Taka ৳) regardless of your store's primary base currency.</li>
+              <li><strong>Margin-Safe Ceiling Rounding</strong>: Foreign currency unit costs are converted to your Shopify base currency using margin-safe ceiling calculations (<code>Math.ceil</code>), ensuring exchange rate fluctuations never erode your profit margins.</li>
+              <li><strong>Dual-Currency Live Previews</strong>: Line item tables and pricing summaries display dual-currency breakdowns with live conversion ratios (<code>1 CNY ⇄ 0.1485 USD</code>) in real time.</li>
+            </ul>
+
+            <h2 id="sourcing-platforms">Marketplace sourcing (AliExpress, Alibaba, 1688)</h2>
+            <p>
+              For merchants who dropship or source from online marketplaces:
+            </p>
+            <ul>
+              <li><strong>Single-Product Sourcing Mode</strong>: Easily order all variants of a product from a specific AliExpress or Alibaba listing.</li>
+              <li><strong>1-Click Platform Access</strong>: Direct product links and platform order IDs are stored on each purchase order and synced to Shopify metafields.</li>
+              <li><strong>Auto-Confirmation Workflow</strong>: Platform orders bypass supplier email confirmation loops and automatically progress straight to confirmed and trackable status.</li>
+            </ul>
+
+            <h2 id="shipment-tracking">Shipment tracking (2,400+ carriers)</h2>
+            <p>
+              Keep your entire logistics pipeline visible from dispatch to warehouse delivery:
+            </p>
+            <ul>
+              <li><strong>Universal Tracker Support</strong>: Choose from universal multi-carrier trackers including 17TRACK, ParcelsApp, Ship24, AfterShip, and Postal Ninja.</li>
+              <li><strong>Direct Express & Postal Couriers</strong>: Dedicated 1-click tracking for DHL Express, FedEx, UPS, USPS, Royal Mail, YunExpress, Cainiao, and 4PX.</li>
+              <li><strong>Custom Carrier URLs</strong>: Enter proprietary courier links or private logistics tracking numbers with 1-click clipboard copy.</li>
+            </ul>
+
+            <h2 id="ai-extractor">AI supplier & metadata extractor</h2>
+            <p>
+              Powered by Google Gemini AI, Stockly can automatically parse product metafields, descriptions, and variant data to identify supplier names, platform URLs, and sourcing contacts in one click.
             </p>
 
             <h2 id="faq">FAQ</h2>

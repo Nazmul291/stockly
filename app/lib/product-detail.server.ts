@@ -19,6 +19,8 @@ export type ProductDetailVariantForPo = {
   currentQuantity: number;
   suggestedQuantity: number;
   unitCost: number | null;
+  lastUnitCost?: number | null;
+  lastCurrency?: string | null;
   // Live from Shopify (see getVariantPricing) — null only if that lookup
   // failed, in which case the Create Purchase Order card's Price column is
   // just left blank for that variant.
@@ -326,32 +328,48 @@ export async function getProductDetail(shop: string, productId: string, plan: st
     safetyStockDays: settings?.safetyStockDays ?? 0,
     minStockLevel: settings?.minStockLevel ?? null,
   });
-  // Both best-effort and run in parallel — a Shopify API hiccup on either
-  // shouldn't break the whole page (locations falls back to one plain
-  // quantity field per variant with no location choice; pricing just leaves
-  // the Price column blank). Skipped entirely on plans that can't manage
-  // suppliers/POs — this data is never rendered there (the section shows
-  // SuppliersUpsellCard instead), so there's no reason to pay for the extra
-  // Shopify API round trips.
-  const [locationsByVariant, pricingByVariant] = canManageSupplier && rows.length > 0
-    ? await Promise.all([
-        getVariantLocationsForPicker(admin, rows.map((r) => r.variantId)).catch(() => new Map<string, VariantLocationLevel[]>()),
-        getVariantPricing(admin, rows.map((r) => r.variantId)).catch(() => new Map<string, VariantPricing>()),
-      ])
-    : [new Map<string, VariantLocationLevel[]>(), new Map<string, VariantPricing>()];
+  // Query Shopify locations & pricing alongside database purchase order line items & alert history
+  const [locationsByVariant, pricingByVariant, lineItems, alerts] = await Promise.all([
+    canManageSupplier && rows.length > 0
+      ? getVariantLocationsForPicker(admin, rows.map((r) => r.variantId)).catch(() => new Map<string, VariantLocationLevel[]>())
+      : Promise.resolve(new Map<string, VariantLocationLevel[]>()),
+    canManageSupplier && rows.length > 0
+      ? getVariantPricing(admin, rows.map((r) => r.variantId)).catch(() => new Map<string, VariantPricing>())
+      : Promise.resolve(new Map<string, VariantPricing>()),
+    prisma.purchaseOrderLineItem.findMany({
+      where: { productId: productIdBigInt, purchaseOrder: { shop } },
+      include: { purchaseOrder: { include: { supplier: true } } },
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.alertHistory.findMany({
+      where: { shop, productId: productIdBigInt },
+      orderBy: { sentAt: "desc" },
+      take: HISTORY_LIMIT,
+    }),
+  ]);
+
+  // Extract most recent historical purchase order line item per variant to preserve exact supplier currency & cost
+  const latestPoLineByVariant = new Map<string, { unitCost: number; currency: string }>();
+  for (const li of lineItems) {
+    const vId = li.variantId.toString();
+    if (!latestPoLineByVariant.has(vId) && li.unitCost != null && li.unitCost > 0) {
+      latestPoLineByVariant.set(vId, {
+        unitCost: li.unitCost,
+        currency: li.purchaseOrder.currency || "USD",
+      });
+    }
+  }
+
   const variantsForPo: ProductDetailVariantForPo[] = rows.map((r) => {
-    // Shopify's own "Cost per item" is preferred over our InventoryTracking.unitCost
-    // column, which nothing ever writes to — every PO with a cost pushes it
-    // to Shopify (syncLineCostsToShopify), so Shopify's copy is the one
-    // that's actually kept current, and the Create Purchase Order card's
-    // Unit Cost field should default to it rather than going blank again.
-    const liveUnitCost = parseFloat(pricingByVariant.get(r.variantId.toString())?.unitCost ?? "");
+    const vId = r.variantId.toString();
+    const liveUnitCost = parseFloat(pricingByVariant.get(vId)?.unitCost ?? "");
+    const pastPo = latestPoLineByVariant.get(vId);
     return {
-      variantId: r.variantId.toString(),
+      variantId: vId,
       variantTitle: r.variantTitle,
       // Same live-Shopify-first pattern as unitCost/price below —
       // InventoryTracking.sku is only as fresh as the last product webhook.
-      sku: pricingByVariant.get(r.variantId.toString())?.sku ?? r.sku,
+      sku: pricingByVariant.get(vId)?.sku ?? r.sku,
       currentQuantity: r.currentQuantity,
       suggestedQuantity: computeReorderTargets(forecastParams, {
         currentQuantity: r.currentQuantity,
@@ -359,10 +377,12 @@ export async function getProductDetail(shop: string, productId: string, plan: st
         stockOutDays: r.stockOutDays,
         effectiveThreshold,
       }).suggestedQuantity,
-      unitCost: !isNaN(liveUnitCost) ? liveUnitCost : r.unitCost,
-      price: pricingByVariant.get(r.variantId.toString())?.price ?? null,
-      compareAtPrice: pricingByVariant.get(r.variantId.toString())?.compareAtPrice ?? null,
-      locations: (locationsByVariant.get(r.variantId.toString()) ?? []).map((l) => ({
+      unitCost: !isNaN(liveUnitCost) ? liveUnitCost : (pastPo ? pastPo.unitCost : r.unitCost),
+      lastUnitCost: pastPo ? pastPo.unitCost : null,
+      lastCurrency: pastPo ? pastPo.currency : r.lastCurrency ?? null,
+      price: pricingByVariant.get(vId)?.price ?? null,
+      compareAtPrice: pricingByVariant.get(vId)?.compareAtPrice ?? null,
+      locations: (locationsByVariant.get(vId) ?? []).map((l) => ({
         locationId: l.locationId,
         locationName: l.locationName,
         available: l.available,
@@ -375,18 +395,6 @@ export async function getProductDetail(shop: string, productId: string, plan: st
   const demandForecast = canUseFeature(plan, "demandForecast")
     ? computeDemandForecast(rows, { params: forecastParams, effectiveThreshold })
     : null;
-
-  const [alerts, lineItems] = await Promise.all([
-    prisma.alertHistory.findMany({
-      where: { shop, productId: productIdBigInt },
-      orderBy: { sentAt: "desc" },
-      take: HISTORY_LIMIT,
-    }),
-    prisma.purchaseOrderLineItem.findMany({
-      where: { productId: productIdBigInt, purchaseOrder: { shop } },
-      include: { purchaseOrder: { include: { supplier: true } } },
-    }),
-  ]);
 
   const alertEvents: ProductHistoryEntry[] = alerts.map((a) => ({
     type: "alert",

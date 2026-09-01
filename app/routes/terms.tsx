@@ -11,7 +11,7 @@ const APP_STORE_URL = "https://apps.shopify.com/stock-alert-4";
 const TITLE = "Terms of Service — Stockly";
 const DESCRIPTION = "The terms that govern your use of the Stockly Shopify app.";
 const contactEmail = "nazmul291@gmail.com";
-const lastUpdated = "July 6, 2026";
+const lastUpdated = "September 1, 2026";
 const pageCss = `${chromeCss}\n${blogCss}`;
 
 // Static content — cache aggressively, same rationale as the landing page.
@@ -64,13 +64,13 @@ export default function TermsOfService() {
 
             <h2>1. Description of Service</h2>
             <p>
-              Stockly monitors your Shopify store's inventory levels and sends notifications
-              (email or Slack, with WhatsApp coming soon) when products reach low-stock or
-              out-of-stock thresholds. You may also connect Asana (to create tasks per stock event), Klaviyo (to send events
-              into your marketing flows), Shopify Flow (to trigger your own workflows), or your own
-              outbound webhook endpoint. Additional features include digest emails, back-in-stock
-              customer signups, stock-out predictions, and analytics. Features vary by plan
-              (Basic / Professional / Enterprise).
+              Stockly monitors your Shopify store's inventory levels, automates purchase orders,
+              calculates supplier reorder points, tracks shipments across international couriers,
+              and sends notifications (email or Slack, with WhatsApp coming soon) when products reach
+              low-stock or out-of-stock thresholds. You may also connect Asana, Klaviyo, Shopify Flow,
+              AI metadata extractors, or your own outbound webhook endpoint. Multi-currency purchase order
+              cost conversions and automated inventory cost sync are provided for operational convenience.
+              Features vary by plan (Basic / Professional / Enterprise).
             </p>
 
             <h2>2. Eligibility</h2>
@@ -103,14 +103,14 @@ export default function TermsOfService() {
               revoke access at any time by uninstalling the app.
             </p>
 
-            <h2>6. Third-Party Integrations</h2>
+            <h2>6. Third-Party Integrations, Currency Rates & Tracking</h2>
             <p>
               Stockly lets you optionally connect third-party services — Slack, WhatsApp, Asana,
-              Klaviyo, Shopify Flow, and outbound webhook endpoints you configure. Connecting these is
-              your choice, and your use of each is also subject to that provider's own terms. We are
-              not responsible for the availability, security, or handling of data by any third-party
-              service you connect, or for how a destination you configure (such as your own webhook
-              endpoint) uses data sent to it.
+              Klaviyo, Shopify Flow, external courier trackers (e.g. 17TRACK, DHL, FedEx, USPS), and
+              outbound webhook endpoints. Currency exchange rates are retrieved from public financial
+              feeds and are intended for operational estimation; actual bank or credit card FX rates may vary.
+              We are not responsible for the availability, courier accuracy, or handling of data by third-party
+              services you connect.
             </p>
 
             <h2>7. Data and Privacy</h2>
