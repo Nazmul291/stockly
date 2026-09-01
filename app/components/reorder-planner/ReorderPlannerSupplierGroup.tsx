@@ -60,13 +60,29 @@ export function ReorderPlannerSupplierGroup({
     unitCost: l.unitCost,
     price: l.price,
     compareAtPrice: l.compareAtPrice,
+    supplierUrl: l.supplierUrl ?? null,
+    lastOrderType: l.lastOrderType ?? (group.isPlatform ? "platform" : "direct"),
+    lastPlatformName: l.lastPlatformName ?? group.platformName ?? null,
+    lastCurrency: l.lastCurrency ?? group.currency ?? null,
   }));
 
   return (
     <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: 10, marginBottom: 16, overflow: "hidden" }}>
-      <div style={{ padding: "14px 16px", borderBottom: "1px solid #f3f4f6" }}>
-        <span style={{ fontWeight: 600, fontSize: 15, color: "#111827" }}>{group.supplierName}</span>
-        <span style={{ marginLeft: 10, fontSize: 13, color: "#6b7280" }}>Lead time: {group.leadTimeDays} days</span>
+      <div style={{ padding: "14px 16px", borderBottom: "1px solid #f3f4f6", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <span style={{ fontWeight: 600, fontSize: 15, color: "#111827" }}>{group.supplierName}</span>
+          {group.isPlatform && (
+            <span style={{ fontSize: 11, fontWeight: 600, color: "#4f46e5", background: "#e0e7ff", padding: "2px 8px", borderRadius: 12 }}>
+              🌐 Platform Group
+            </span>
+          )}
+          {group.currency && (
+            <span style={{ fontSize: 11, fontWeight: 600, color: "#059669", background: "#ecfdf5", padding: "2px 8px", borderRadius: 12 }}>
+              {group.currency}
+            </span>
+          )}
+        </div>
+        <span style={{ fontSize: 13, color: "#6b7280" }}>Lead time: {group.leadTimeDays} days</span>
       </div>
 
       <div style={{ overflowX: "auto" }}>
@@ -116,10 +132,6 @@ export function ReorderPlannerSupplierGroup({
                         </Link>
                         {!isDefaultVariant && <div style={{ fontSize: 12, color: "#6b7280" }}>{line.variantTitle}</div>}
                         {line.sku && <div style={{ fontSize: 12, color: "#9ca3af" }}>{line.sku}</div>}
-                        {/* Explains *why* this row's numbers are what they
-                            are — far more useful to a merchant than any
-                            precedence scheme they'd otherwise have to
-                            reason about. Only present in custom mode. */}
                         {line.matchedRuleName && (
                           <div style={{ marginTop: 3, display: "inline-block", fontSize: 11, fontWeight: 600, color: "#c97d10", background: "#fdf1dd", borderRadius: 6, padding: "2px 7px" }}>
                             Rule: {line.matchedRuleName}
@@ -169,7 +181,7 @@ export function ReorderPlannerSupplierGroup({
             cursor: checkedLines.length === 0 ? "not-allowed" : "pointer", fontSize: 13, fontWeight: 600,
           }}
         >
-          Create Purchase Order
+          {group.isPlatform ? "Create Platform Purchase Order" : "Create Purchase Order"}
         </button>
       </div>
 
@@ -177,7 +189,14 @@ export function ReorderPlannerSupplierGroup({
         <CreatePurchaseOrderModal
           suppliers={suppliers}
           locations={locations}
-          preselect={{ rows: candidateRows, defaultSupplierId: group.supplierId }}
+          preselect={{
+            rows: candidateRows,
+            defaultSupplierId: group.isPlatform ? null : group.supplierId,
+            defaultOrderType: group.isPlatform ? "platform" : "direct",
+            defaultPlatformName: group.platformName ?? null,
+            defaultPlatformUrl: group.platformUrl ?? null,
+            defaultCurrency: group.currency ?? null,
+          }}
           onClose={() => setShowCreateModal(false)}
         />
       )}

@@ -28,12 +28,20 @@ export type PreviewLine = {
   // Planner so a merchant can see *why* a quantity is what it is. null in
   // smart/classic, or in custom when no rule matched.
   matchedRuleName: string | null;
+  supplierUrl?: string | null;
+  lastOrderType?: string | null;
+  lastPlatformName?: string | null;
+  lastCurrency?: string | null;
 };
 
 export type SupplierPreview = {
   supplierId: string;
   supplierName: string;
   leadTimeDays: number;
+  isPlatform?: boolean;
+  platformName?: string | null;
+  platformUrl?: string | null;
+  currency?: string | null;
   lines: PreviewLine[];
 };
 
@@ -64,7 +72,7 @@ export function sanitizeUnitCost(value: number | null | undefined): number | nul
   return value;
 }
 
-// Groups a shop's at-risk InventoryTracking rows by their assigned supplier,
+// Groups a shop's at-risk InventoryTracking rows by their assigned supplier or sourcing platform,
 // using each supplier's own leadTimeDays (falling back to the shop's global
 // StoreSettings.supplierLeadTimeDays) as the "at risk" cutoff. Does not
 // persist anything — this is a preview for the merchant to review/edit
@@ -86,21 +94,20 @@ export async function previewPurchaseOrders(shop: string, supplierIds?: string[]
     prisma.inventoryTracking.findMany({
       where: {
         shop,
-        supplierId: { not: null, ...(supplierIds ? { in: supplierIds } : {}) },
         monitoringEnabled: true,
-        // stockOutDays is null whenever there's no recent (30-day) sales to
-        // compute a rate from (computeStockOutDays, velocity.server.ts) —
-        // which is exactly the situation a product that's already out of
-        // stock is most likely to be in (it can't sell what it doesn't
-        // have). Without the currentQuantity branch, the products a
-        // merchant most needs to see here were the ones most likely to be
-        // silently excluded. The third branch is what makes "classic" mode
-        // work at all: a fixed reorder point triggers on quantity alone,
-        // with no velocity and no stockOutDays involved.
         OR: [
-          { stockOutDays: { not: null } },
-          { currentQuantity: { lte: 0 } },
-          ...(maxQty !== null ? [{ currentQuantity: { lte: maxQty } }] : []),
+          { supplierId: { not: null, ...(supplierIds ? { in: supplierIds } : {}) } },
+          { supplierUrl: { not: null } },
+          { lastOrderType: "platform" },
+        ],
+        AND: [
+          {
+            OR: [
+              { stockOutDays: { not: null } },
+              { currentQuantity: { lte: 0 } },
+              ...(maxQty !== null ? [{ currentQuantity: { lte: maxQty } }] : []),
+            ],
+          },
         ],
       },
     }),
@@ -109,33 +116,70 @@ export async function previewPurchaseOrders(shop: string, supplierIds?: string[]
   const defaultLeadTime = ctx.defaults.leadTimeDays;
   const suppliersById = new Map(suppliers.map((s) => [s.id, s]));
 
-  const bySupplier = new Map<string, PreviewLine[]>();
+  type GroupMeta = {
+    supplierId: string;
+    supplierName: string;
+    leadTimeDays: number;
+    isPlatform: boolean;
+    platformName: string | null;
+    platformUrl: string | null;
+    currency: string | null;
+  };
+
+  const groupMetaById = new Map<string, GroupMeta>();
+  const byGroup = new Map<string, PreviewLine[]>();
+
   for (const row of rows) {
-    const supplierId = row.supplierId as string;
-    const supplier = suppliersById.get(supplierId);
-    if (!supplier) continue; // filtered out by supplierIds, or deleted between queries
+    const isPlatformRow = row.lastOrderType === "platform" || (!row.supplierId && !!row.supplierUrl);
+    let groupKey: string;
+    let groupLeadTime = defaultLeadTime;
+    let groupCurrency: string | null = row.lastCurrency ?? null;
+
+    if (isPlatformRow) {
+      const detectedName = row.lastPlatformName || (row.supplierUrl ? cleanPlatformUrl(row.supplierUrl).detectedPlatform : null) || "Platform";
+      groupKey = `platform:${detectedName}`;
+      if (!groupMetaById.has(groupKey)) {
+        groupMetaById.set(groupKey, {
+          supplierId: groupKey,
+          supplierName: `${detectedName} (Platform)`,
+          leadTimeDays: defaultLeadTime,
+          isPlatform: true,
+          platformName: detectedName,
+          platformUrl: row.supplierUrl ?? null,
+          currency: groupCurrency,
+        });
+      }
+    } else {
+      const supplierId = row.supplierId as string;
+      const supplier = suppliersById.get(supplierId);
+      if (!supplier) continue; // filtered out by supplierIds or deleted
+      groupKey = supplierId;
+      groupLeadTime = supplier.leadTimeDays ?? defaultLeadTime;
+      groupCurrency = row.lastCurrency ?? supplier.currency ?? null;
+
+      if (!groupMetaById.has(groupKey)) {
+        groupMetaById.set(groupKey, {
+          supplierId,
+          supplierName: supplier.name,
+          leadTimeDays: groupLeadTime,
+          isPlatform: false,
+          platformName: null,
+          platformUrl: null,
+          currency: groupCurrency,
+        });
+      }
+    }
 
     // Per-row rule resolution (custom mode only — a no-op otherwise).
     const resolved = resolveForRow(ctx, row);
-    // Precedence for lead time, most specific first: an explicit rule
-    // override, then the supplier's own lead time, then the store default.
-    // The supplier's value beats the store default because it's real
-    // per-supplier data; a rule beats both because the merchant set it for
-    // exactly this slice of the catalog.
     const leadTimeDays = resolved.matchedRule && resolved.params.leadTimeDays !== ctx.defaults.leadTimeDays
       ? resolved.params.leadTimeDays
-      : supplier.leadTimeDays ?? defaultLeadTime;
+      : groupLeadTime;
+
     const targets = computeReorderTargets(
       { ...resolved.params, leadTimeDays },
       {
         currentQuantity: row.currentQuantity,
-        // avgDailySales only, deliberately — NOT `manualDailySales ??
-        // avgDailySales`. stockOutDays is itself computed from avgDailySales
-        // alone (velocity.server.ts), so mixing a manual rate in here would
-        // compare a manual-rate quantity against a market-rate runway. The
-        // preview still *displays* manualDailySales; that display-vs-compute
-        // split predates this change and is left as-is rather than silently
-        // altering existing suggestions.
         avgDailySales: row.avgDailySales,
         stockOutDays: row.stockOutDays,
         effectiveThreshold,
@@ -160,17 +204,26 @@ export async function previewPurchaseOrders(shop: string, supplierIds?: string[]
       compareAtPrice: null,
       suggestedQuantity: targets.suggestedQuantity,
       matchedRuleName: resolved.matchedRule?.name ?? null,
+      supplierUrl: row.supplierUrl ?? null,
+      lastOrderType: row.lastOrderType ?? (isPlatformRow ? "platform" : "direct"),
+      lastPlatformName: row.lastPlatformName ?? null,
+      lastCurrency: row.lastCurrency ?? groupCurrency,
     };
-    const list = bySupplier.get(supplierId);
-    if (list) list.push(line); else bySupplier.set(supplierId, [line]);
+
+    const list = byGroup.get(groupKey);
+    if (list) list.push(line); else byGroup.set(groupKey, [line]);
   }
 
-  return Array.from(bySupplier.entries()).map(([supplierId, lines]) => {
-    const supplier = suppliersById.get(supplierId)!;
+  return Array.from(byGroup.entries()).map(([groupId, lines]) => {
+    const meta = groupMetaById.get(groupId)!;
     return {
-      supplierId,
-      supplierName: supplier.name,
-      leadTimeDays: supplier.leadTimeDays ?? defaultLeadTime,
+      supplierId: meta.supplierId,
+      supplierName: meta.supplierName,
+      leadTimeDays: meta.leadTimeDays,
+      isPlatform: meta.isPlatform,
+      platformName: meta.platformName,
+      platformUrl: meta.platformUrl,
+      currency: meta.currency,
       lines,
     };
   });
@@ -197,6 +250,9 @@ export type ProductPickerRow = {
   compareAtPrice: string | null;
   supplierId: string | null;
   supplierUrl?: string | null;
+  lastOrderType?: string | null;
+  lastPlatformName?: string | null;
+  lastCurrency?: string | null;
   suggestedQuantity: number;
 };
 
@@ -255,6 +311,9 @@ export async function searchTrackedProducts(shop: string, opts: { search?: strin
     compareAtPrice: null,
     supplierId: row.supplierId,
     supplierUrl: row.supplierUrl ?? null,
+    lastOrderType: row.lastOrderType ?? (row.supplierUrl ? "platform" : "direct"),
+    lastPlatformName: row.lastPlatformName ?? null,
+    lastCurrency: row.lastCurrency ?? null,
     suggestedQuantity: computeReorderTargets(forecastParams, {
       currentQuantity: row.currentQuantity,
       avgDailySales: row.avgDailySales,
@@ -311,6 +370,7 @@ export type CreatedPurchaseOrder = {
   poNumber: number;
   createdAt: string;
   orderType: string;
+  currency: string | null;
   platformName: string | null;
   platformUrl: string | null;
   platformOrderId: string | null;
@@ -330,6 +390,7 @@ export type CreatedPurchaseOrder = {
 // `terms` falls back to the supplier's own paymentTerms when left blank.
 export type CreatePurchaseOrderDetails = {
   orderType?: "direct" | "platform";
+  currency?: string | null;
   platformName?: string | null;
   platformUrl?: string | null;
   platformOrderId?: string | null;
@@ -528,6 +589,7 @@ export async function createPurchaseOrder(
             shop,
             supplierId: supplier?.id ?? null,
             orderType: isPlatform ? "platform" : "direct",
+            currency: details?.currency?.trim() || supplier?.currency || "USD",
             platformName,
             platformUrl,
             platformOrderId,
@@ -572,6 +634,7 @@ export async function createPurchaseOrder(
         poNumber: purchaseOrder.poNumber,
         createdAt: purchaseOrder.createdAt.toISOString(),
         orderType: purchaseOrder.orderType,
+        currency: purchaseOrder.currency,
         platformName: purchaseOrder.platformName,
         platformUrl: purchaseOrder.platformUrl,
         platformOrderId: purchaseOrder.platformOrderId,

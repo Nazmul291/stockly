@@ -211,6 +211,9 @@ model InventoryTracking {
   expectedRestockDate DateTime?       @map("expected_restock_date") @db.Timestamptz
   supplierId          String?         @map("supplier_id") @db.Uuid
   supplierUrl         String?         @map("supplier_url") @db.VarChar(2000)
+  lastOrderType       String?         @map("last_order_type") @db.VarChar(20)
+  lastPlatformName    String?         @map("last_platform_name") @db.VarChar(100)
+  lastCurrency        String?         @map("last_currency") @db.VarChar(10)
   unitCost            Float?          @map("unit_cost")
   tags                String?         @db.VarChar(1000)
   // Shopify's product.vendor, mirrored locally so a vendor-scoped
@@ -457,6 +460,7 @@ model PurchaseOrder {
   platformName          String?             @map("platform_name") @db.VarChar(100)
   platformUrl           String?             @map("platform_url") @db.VarChar(2000)
   platformOrderId       String?             @map("platform_order_id") @db.VarChar(100)
+  currency              String?             @default("USD") @db.VarChar(10)
   poNumber              Int                 @map("po_number")
   status                PurchaseOrderStatus @default(draft)
   totalCost             Float?              @map("total_cost")

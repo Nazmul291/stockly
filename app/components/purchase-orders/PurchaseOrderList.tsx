@@ -3,10 +3,16 @@ import { StatusPill } from "../StatusPill";
 import { PO_STATUSES, PO_STATUS_LABELS, type PurchaseOrderStatusValue } from "../../lib/purchase-order-status";
 import { PLATFORM_THEME } from "../../lib/platform-orders";
 
+function formatMoney(n: number, curr = "USD"): string {
+  const sym = curr === "EUR" ? "€" : curr === "GBP" ? "£" : curr === "JPY" || curr === "CNY" ? "¥" : curr === "BDT" ? "৳" : curr === "INR" ? "₹" : "$";
+  return `${sym}${n.toFixed(2)}`;
+}
+
 export type PurchaseOrderRow = {
   id: string;
   poNumber: number;
   orderType?: string;
+  currency?: string | null;
   platformName?: string | null;
   platformUrl?: string | null;
   supplierName: string;
@@ -115,7 +121,7 @@ export function PurchaseOrderList({ orders, activeStatus }: { orders: PurchaseOr
                       <StatusPill label={s.label} bg={s.bg} color={s.color} />
                     </td>
                     <td style={{ padding: "10px 12px", color: "#374151" }}>{po.lineItemCount}</td>
-                    <td style={{ padding: "10px 12px", color: "#374151" }}>{po.totalCost != null ? `$${po.totalCost.toFixed(2)}` : "—"}</td>
+                    <td style={{ padding: "10px 12px", color: "#374151" }}>{po.totalCost != null ? formatMoney(po.totalCost, po.currency ?? "USD") : "—"}</td>
                     <td style={{ padding: "10px 12px", color: "#6b7280" }}>{new Date(po.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</td>
                     <td style={{ padding: "10px 12px" }}>
                       <div style={{ display: "flex", gap: 8 }}>

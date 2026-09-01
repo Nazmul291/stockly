@@ -421,6 +421,9 @@ function ProductDetailContent({ plan }: { plan: string }) {
       price: v.price,
       compareAtPrice: v.compareAtPrice,
       supplierUrl: data!.product.supplierUrl ?? null,
+      lastOrderType: data!.product.lastOrderType ?? (data!.product.supplierUrl ? "platform" : "direct"),
+      lastPlatformName: data!.product.lastPlatformName ?? null,
+      lastCurrency: data!.product.lastCurrency ?? null,
     })),
     [data],
   );
@@ -545,8 +548,10 @@ function ProductDetailContent({ plan }: { plan: string }) {
                   productId: product.productId,
                   rows: poRows,
                   defaultSupplierId: product.supplierId ?? null,
-                  defaultOrderType: product.supplierUrl ? "platform" : "direct",
+                  defaultOrderType: product.lastOrderType === "platform" || product.supplierUrl ? "platform" : "direct",
                   defaultPlatformUrl: product.supplierUrl ?? undefined,
+                  defaultPlatformName: product.lastPlatformName ?? undefined,
+                  defaultCurrency: product.lastCurrency ?? undefined,
                 }}
                 onCreated={({ purchaseOrder, supplierId }) => {
                   // Patches the new PO straight into this page's store so the

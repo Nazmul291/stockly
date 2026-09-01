@@ -48,6 +48,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     id: po.id,
     poNumber: po.poNumber,
     orderType: po.orderType ?? "direct",
+    currency: po.currency || "USD",
     platformName: po.platformName,
     platformUrl: po.platformUrl,
     supplierName: po.supplier?.name ?? po.platformName ?? "Platform Order",

@@ -36,6 +36,9 @@ export type ProductRow = {
   supplierId?: string | null;
   supplierName?: string | null;
   supplierUrl?: string | null;
+  lastOrderType?: string | null;
+  lastPlatformName?: string | null;
+  lastCurrency?: string | null;
   unitCost?: number | null;
   variants?: VariantStatusRow[];
   variantCount?: number;

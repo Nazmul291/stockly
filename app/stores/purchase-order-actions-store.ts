@@ -32,6 +32,7 @@ export type CreateSupplierFields = {
 
 export type CreatePurchaseOrderFields = {
   orderType?: "direct" | "platform";
+  currency?: string;
   platformName?: string;
   platformUrl?: string;
   platformOrderId?: string;
@@ -140,6 +141,7 @@ export const usePurchaseOrderActionsStore = create<PurchaseOrderActionsStore>()(
     >({
       intent: "create_po",
       orderType: fields.orderType ?? "direct",
+      ...(fields.currency ? { currency: fields.currency } : {}),
       ...(fields.platformName ? { platformName: fields.platformName } : {}),
       ...(fields.platformUrl ? { platformUrl: fields.platformUrl } : {}),
       ...(fields.platformOrderId ? { platformOrderId: fields.platformOrderId } : {}),

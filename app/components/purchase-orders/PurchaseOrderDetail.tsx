@@ -9,11 +9,17 @@ import { canReceive as canReceiveStatus, canSendToSupplier } from "../../lib/pur
 import { PurchaseOrderTimeline } from "./PurchaseOrderTimeline";
 import { PLATFORM_THEME } from "../../lib/platform-orders";
 
+function formatMoney(n: number, curr = "USD"): string {
+  const sym = curr === "EUR" ? "€" : curr === "GBP" ? "£" : curr === "JPY" || curr === "CNY" ? "¥" : curr === "BDT" ? "৳" : curr === "INR" ? "₹" : "$";
+  return `${sym}${n.toFixed(2)}`;
+}
+
 export type PurchaseOrderDetailData = {
   id: string;
   poNumber: number;
   status: PurchaseOrderStatusValue;
   orderType?: string;
+  currency?: string | null;
   platformName?: string | null;
   platformUrl?: string | null;
   platformOrderId?: string | null;
@@ -286,6 +292,21 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
             🌐 {po.platformName ?? "Platform Order"}
           </span>
         )}
+        {po.currency && (
+          <span
+            style={{
+              fontSize: 12,
+              fontWeight: 600,
+              padding: "3px 10px",
+              borderRadius: 14,
+              background: "#ecfdf5",
+              color: "#059669",
+              border: "1px solid #a7f3d0",
+            }}
+          >
+            {po.currency}
+          </span>
+        )}
         {po.sentToSupplierAt && <span style={{ fontSize: 13, color: "#6b7280" }}>Sent to supplier {new Date(po.sentToSupplierAt).toLocaleDateString()}</span>}
         {po.orderedAt && !po.sentToSupplierAt && <span style={{ fontSize: 13, color: "#6b7280" }}>Ordered {new Date(po.orderedAt).toLocaleDateString()}</span>}
         {po.receivedAt && <span style={{ fontSize: 13, color: "#6b7280" }}>Received {new Date(po.receivedAt).toLocaleDateString()}</span>}
@@ -487,7 +508,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                       onChange={(e) => setLineEdits((prev) => ({ ...prev, [li.id]: { ...prev[li.id], unitCost: e.target.value } }))}
                       style={{ width: 80, border: "1px solid #d1d5db", borderRadius: 6, padding: "3px 8px", fontSize: 13 }}
                     />
-                  ) : li.unitCost != null ? `$${li.unitCost.toFixed(2)}` : "—"}
+                  ) : li.unitCost != null ? formatMoney(li.unitCost, po.currency ?? "USD") : "—"}
                 </td>
                 <td style={{ padding: "8px 12px" }}>{li.quantityReceived} / {li.quantityOrdered}</td>
                 {canReceive && (

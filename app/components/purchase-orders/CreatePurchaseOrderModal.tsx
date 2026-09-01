@@ -39,13 +39,17 @@ export type CandidateRow = {
   price: string | null;
   compareAtPrice: string | null;
   supplierUrl?: string | null;
+  lastOrderType?: string | null;
+  lastPlatformName?: string | null;
+  lastCurrency?: string | null;
 };
 
-type SupplierOption = { id: string; name: string; paymentTerms: string | null };
+type SupplierOption = { id: string; name: string; paymentTerms: string | null; currency?: string | null };
 type LocationOption = { id: string; name: string };
 
-function formatMoney(n: number): string {
-  return n.toFixed(2);
+function formatMoney(n: number, curr = "USD"): string {
+  const sym = curr === "EUR" ? "€" : curr === "GBP" ? "£" : curr === "JPY" || curr === "CNY" ? "¥" : curr === "BDT" ? "৳" : curr === "INR" ? "₹" : "$";
+  return `${sym}${n.toFixed(2)}`;
 }
 
 function rowToLine(row: CandidateRow): LineState {
@@ -93,6 +97,7 @@ export function CreatePurchaseOrderModal({
     defaultOrderType?: "direct" | "platform";
     defaultPlatformUrl?: string | null;
     defaultPlatformName?: string | null;
+    defaultCurrency?: string | null;
   };
   // When provided, the modal stays open on success and shows an inline
   // confirmation instead of navigating to the new PO — the product-detail
@@ -120,14 +125,23 @@ export function CreatePurchaseOrderModal({
   const initialPlatformUrl = preselect?.defaultPlatformUrl || preselect?.rows.find((r) => r.supplierUrl)?.supplierUrl || "";
   const initialPlatformDetected = initialPlatformUrl ? cleanPlatformUrl(initialPlatformUrl).detectedPlatform : null;
 
-  const [orderType, setOrderType] = useState<"direct" | "platform">(
-    preselect?.defaultOrderType ?? (initialPlatformUrl ? "platform" : "direct")
-  );
+  const initialOrderType =
+    preselect?.defaultOrderType ??
+    (preselect?.rows.some((r) => r.lastOrderType === "platform") || initialPlatformUrl ? "platform" : "direct");
+
+  const [orderType, setOrderType] = useState<"direct" | "platform">(initialOrderType);
   const [platformName, setPlatformName] = useState<string>(
     preselect?.defaultPlatformName ?? initialPlatformDetected ?? "AliExpress"
   );
   const [platformUrl, setPlatformUrl] = useState<string>(initialPlatformUrl);
   const [urlWasCleaned, setUrlWasCleaned] = useState(false);
+
+  const initialCurrency =
+    preselect?.defaultCurrency ||
+    preselect?.rows.find((r) => r.lastCurrency)?.lastCurrency ||
+    (preselect?.defaultSupplierId ? suppliers.find((s) => s.id === preselect.defaultSupplierId)?.currency : null) ||
+    "USD";
+  const [currency, setCurrency] = useState<string>(initialCurrency);
 
   // Suppliers created inline this session, merged on top of the `suppliers`
   // prop rather than a useState(suppliers) snapshot — a prop that arrives
@@ -277,13 +291,12 @@ export function CreatePurchaseOrderModal({
     }
     setSupplierIdOverride(value);
     setShowNewSupplierForm(false);
-    // Auto-populates from the supplier's own payment terms, same as
-    // Shopify's own supplier form promises ("This will auto populate the
-    // payment information on the purchase order.") — only when the
-    // merchant hasn't already typed something of their own in here.
+    const picked = supplierList.find((s) => s.id === value);
     if (value && !terms.trim()) {
-      const picked = supplierList.find((s) => s.id === value);
       if (picked?.paymentTerms) setTerms(paymentTermsLabel(picked.paymentTerms) ?? picked.paymentTerms);
+    }
+    if (picked?.currency && !preselect?.defaultCurrency) {
+      setCurrency(picked.currency);
     }
   }
 
@@ -324,10 +337,11 @@ export function CreatePurchaseOrderModal({
     });
     if (!result.success) return; // supplierError already set in the store
     const paymentTerms = newSupplierPaymentTerms.trim() || null;
-    setExtraSuppliers((prev) => [...prev, { ...result.supplier, paymentTerms }]);
+    setExtraSuppliers((prev) => [...prev, { ...result.supplier, paymentTerms, currency: newSupplierCurrency || null }]);
     setSupplierIdOverride(result.supplier.id);
     setShowNewSupplierForm(false);
     if (!terms.trim() && paymentTerms) setTerms(paymentTermsLabel(paymentTerms) ?? paymentTerms);
+    if (newSupplierCurrency && !preselect?.defaultCurrency) setCurrency(newSupplierCurrency);
     resetNewSupplierForm();
   }
 
@@ -345,10 +359,16 @@ export function CreatePurchaseOrderModal({
           if (row.supplierUrl && !platformUrl) {
             handlePlatformUrlChange(row.supplierUrl);
           }
+          if (row.lastCurrency && !preselect?.defaultCurrency) {
+            setCurrency(row.lastCurrency);
+          }
           return { [row.variantId]: rowToLine(row) };
         }
         if (row.supplierUrl && !platformUrl) {
           handlePlatformUrlChange(row.supplierUrl);
+        }
+        if (row.lastCurrency && !preselect?.defaultCurrency) {
+          setCurrency(row.lastCurrency);
         }
         return { ...prev, [row.variantId]: rowToLine(row) };
       }
@@ -398,6 +418,7 @@ export function CreatePurchaseOrderModal({
     const tags = tagsInput.split(",").map((t) => t.trim()).filter(Boolean);
     const result = await submitCreatePurchaseOrder({
       orderType,
+      currency,
       ...(isDirect ? { supplierId } : { platformName: platformName.trim(), platformUrl: platformUrl.trim() }),
       locationId: chosenLocation?.id ?? "",
       locationName: chosenLocation?.name ?? "",
@@ -525,8 +546,8 @@ export function CreatePurchaseOrderModal({
 
           {orderType === "direct" ? (
             <>
-              {/* Supplier + Location side by side */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 10 }}>
+              {/* Supplier + Location + Currency */}
+              <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr 0.9fr", gap: 10, marginBottom: 10 }}>
                 <div>
                   <label style={{ display: "block", fontSize: 12, fontWeight: 500, color: "#6b7280", marginBottom: 4 }}>Supplier</label>
                   <select
@@ -552,6 +573,18 @@ export function CreatePurchaseOrderModal({
                     <option value="">Select a location…</option>
                     {locations.map((loc) => (
                       <option key={loc.id} value={loc.id}>{loc.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label style={{ display: "block", fontSize: 12, fontWeight: 500, color: "#6b7280", marginBottom: 4 }}>Currency</label>
+                  <select
+                    value={currency}
+                    onChange={(e) => setCurrency(e.target.value)}
+                    style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "7px 10px", fontSize: 13, boxSizing: "border-box" }}
+                  >
+                    {CURRENCY_OPTIONS.map((c) => (
+                      <option key={c.value} value={c.value}>{c.label}</option>
                     ))}
                   </select>
                 </div>
@@ -665,8 +698,8 @@ export function CreatePurchaseOrderModal({
             </>
           ) : (
             <>
-              {/* Platform Details + Location */}
-              <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr", gap: 12, marginBottom: 10 }}>
+              {/* Platform Details + Location + Currency */}
+              <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr 0.9fr", gap: 10, marginBottom: 10 }}>
                 <div>
                   <label style={{ display: "block", fontSize: 12, fontWeight: 500, color: "#6b7280", marginBottom: 4 }}>Platform Name</label>
                   <div style={{ display: "flex", gap: 6 }}>
@@ -704,6 +737,18 @@ export function CreatePurchaseOrderModal({
                     <option value="">Select a location…</option>
                     {locations.map((loc) => (
                       <option key={loc.id} value={loc.id}>{loc.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label style={{ display: "block", fontSize: 12, fontWeight: 500, color: "#6b7280", marginBottom: 4 }}>Currency</label>
+                  <select
+                    value={currency}
+                    onChange={(e) => setCurrency(e.target.value)}
+                    style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "7px 10px", fontSize: 13, boxSizing: "border-box" }}
+                  >
+                    {CURRENCY_OPTIONS.map((c) => (
+                      <option key={c.value} value={c.value}>{c.label}</option>
                     ))}
                   </select>
                 </div>
@@ -934,12 +979,12 @@ export function CreatePurchaseOrderModal({
               <span style={{ fontSize: 13, color: "#4b5563" }}>
                 Subtotal ({lineEntries.length} {orderType === "platform" ? "variant" : "item"}{lineEntries.length !== 1 ? "s" : ""}):
               </span>
-              <span style={{ fontSize: 13, fontWeight: 600, color: "#111827" }}>${formatMoney(subtotal)}</span>
+              <span style={{ fontSize: 13, fontWeight: 600, color: "#111827" }}>{formatMoney(subtotal, currency)}</span>
             </div>
 
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, gap: 12 }}>
               <label style={{ fontSize: 13, color: "#4b5563", display: "flex", alignItems: "center", gap: 4 }}>
-                Discount Amount ($):
+                Discount Amount ({currency}):
               </label>
               <input
                 type="number"
@@ -955,13 +1000,13 @@ export function CreatePurchaseOrderModal({
             {parsedDiscount > 0 && (
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, color: "#059669", fontSize: 12 }}>
                 <span>Discount Applied:</span>
-                <span>-${formatMoney(parsedDiscount)}</span>
+                <span>-{formatMoney(parsedDiscount, currency)}</span>
               </div>
             )}
 
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: 8, borderTop: "1px solid #e5e7eb", fontWeight: 700, fontSize: 14, color: "#111827" }}>
-              <span>Total Estimated Cost:</span>
-              <span style={{ color: "#1e40af", fontSize: 15 }}>${formatMoney(netTotal)}</span>
+              <span>Total Estimated Cost ({currency}):</span>
+              <span style={{ color: "#1e40af", fontSize: 15 }}>{formatMoney(netTotal, currency)}</span>
             </div>
           </div>
 
