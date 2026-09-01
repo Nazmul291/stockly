@@ -270,6 +270,9 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   }
 
   if (intent === "update_tracking") {
+    if (po.status === "received" || po.status === "cancelled") {
+      return { success: false as const, error: "Tracking details cannot be modified once the purchase order is received or cancelled." };
+    }
     const trackingNumber = ((form.get("trackingNumber") as string) ?? "").trim() || null;
     const trackingUrl = ((form.get("trackingUrl") as string) ?? "").trim() || null;
     const carrier = ((form.get("carrier") as string) ?? "").trim() || null;

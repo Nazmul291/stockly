@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { Link } from "react-router";
 import type { TransferStatus } from "@prisma/client";
 import { TransferStatusBadge } from "./TransferList";
@@ -83,6 +83,21 @@ export function TransferDetail({
   const [shipCarrier, setShipCarrier] = useState(transfer.carrier || "17TRACK");
   const [shipTrackingNumber, setShipTrackingNumber] = useState(transfer.trackingNumber || "");
   const [shipExpectedDate, setShipExpectedDate] = useState(transfer.expectedArrivalAt ? transfer.expectedArrivalAt.split("T")[0] : "");
+  
+  // Tracking edit states
+  const [editTrackingOpen, setEditTrackingOpen] = useState(false);
+  const [trackingCarrier, setTrackingCarrier] = useState(transfer.carrier || "17TRACK");
+  const [trackingNum, setTrackingNum] = useState(transfer.trackingNumber || "");
+  const [trackingUrl, setTrackingUrl] = useState(transfer.trackingUrl || "");
+  const [expectedDate, setExpectedDate] = useState(transfer.expectedArrivalAt ? transfer.expectedArrivalAt.split("T")[0] : "");
+
+  useEffect(() => {
+    setTrackingCarrier(transfer.carrier || "17TRACK");
+    setTrackingNum(transfer.trackingNumber || "");
+    setTrackingUrl(transfer.trackingUrl || "");
+    setExpectedDate(transfer.expectedArrivalAt ? transfer.expectedArrivalAt.split("T")[0] : "");
+  }, [transfer.carrier, transfer.trackingNumber, transfer.trackingUrl, transfer.expectedArrivalAt]);
+
   const [groupView, setGroupView] = useState<"by_order" | "by_product">("by_order");
 
   const [loadingAction, setLoadingAction] = useState<string | null>(null);
@@ -107,9 +122,16 @@ export function TransferDetail({
     return Array.from(map.entries()).map(([orderId, data]) => ({ orderId, ...data }));
   }, [transfer.lineItems]);
 
-  const canShip = transfer.status === "draft";
-  const canReceive = transfer.status === "in_transit" || transfer.status === "partially_received";
-  const canCancel = transfer.status !== "completed" && transfer.status !== "cancelled";
+  const isTransferReceived =
+    transfer.status?.toLowerCase() === "completed" ||
+    transfer.status?.toLowerCase() === "received" ||
+    transfer.status?.toLowerCase() === "cancelled" ||
+    transfer.status?.toLowerCase() === "canceled";
+  const canEditTracking = !isTransferReceived;
+
+  const canShip = transfer.status?.toLowerCase() === "draft";
+  const canReceive = transfer.status?.toLowerCase() === "in_transit" || transfer.status?.toLowerCase() === "partially_received";
+  const canCancel = !isTransferReceived;
 
   async function handleShipSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -133,6 +155,35 @@ export function TransferDetail({
       onRefresh();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to ship transfer");
+    } finally {
+      setLoadingAction(null);
+    }
+  }
+
+  async function handleUpdateTracking(e: React.FormEvent) {
+    e.preventDefault();
+    if (!canEditTracking) return;
+    setLoadingAction("update_tracking");
+    setErrorMsg(null);
+
+    try {
+      const res = await fetch(`/api/transfers/${encodeURIComponent(transfer.id)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update_tracking",
+          carrier: trackingCarrier.trim() || null,
+          trackingNumber: trackingNum.trim() || null,
+          trackingUrl: trackingUrl.trim() || null,
+          expectedArrivalAt: expectedDate ? new Date(expectedDate).toISOString() : null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "Failed to update tracking");
+      setEditTrackingOpen(false);
+      onRefresh();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to update tracking");
     } finally {
       setLoadingAction(null);
     }
@@ -381,12 +432,40 @@ export function TransferDetail({
           }}
         >
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-            <h3 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: "#1e293b" }}>
-              🚚 Shipment & Tracking
-            </h3>
-            {transfer.carrier && (
-              <span style={{ fontSize: 11, fontWeight: 600, background: "#f1f5f9", color: "#475569", padding: "2px 8px", borderRadius: 12 }}>
-                {transfer.carrier}
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <h3 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: "#1e293b" }}>
+                🚚 Shipment & Tracking
+              </h3>
+              {transfer.carrier && (
+                <span style={{ fontSize: 11, fontWeight: 600, background: "#f1f5f9", color: "#475569", padding: "2px 8px", borderRadius: 12 }}>
+                  {transfer.carrier}
+                </span>
+              )}
+            </div>
+
+            {canEditTracking ? (
+              <button
+                type="button"
+                onClick={() => setEditTrackingOpen(true)}
+                style={{
+                  background: "#fff",
+                  border: "1px solid #cbd5e1",
+                  borderRadius: 6,
+                  padding: "4px 10px",
+                  fontSize: 12,
+                  fontWeight: 600,
+                  color: "#2563eb",
+                  cursor: "pointer",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 4,
+                }}
+              >
+                ✏️ {transfer.trackingNumber ? "Edit Tracking" : "+ Add Tracking"}
+              </button>
+            ) : (
+              <span style={{ fontSize: 11, fontWeight: 600, color: "#64748b", background: "#f1f5f9", border: "1px solid #e2e8f0", padding: "2px 8px", borderRadius: 12 }}>
+                👁️ View Tracking (Locked)
               </span>
             )}
           </div>
@@ -416,7 +495,7 @@ export function TransferDetail({
                       textDecoration: "none",
                     }}
                   >
-                    Track via 17TRACK ↗
+                    Track via {transfer.carrier || "17TRACK"} ↗
                   </a>
                 )}
               </div>
@@ -428,7 +507,9 @@ export function TransferDetail({
             </div>
           ) : (
             <div style={{ color: "#94a3b8", fontSize: 13 }}>
-              No tracking information provided yet.
+              {isTransferReceived
+                ? "No tracking information was added for this transfer."
+                : "No tracking information provided yet. Click \"+ Add Tracking\" to add tracking details."}
             </div>
           )}
         </div>
@@ -813,6 +894,117 @@ export function TransferDetail({
                   style={{ padding: "8px 20px", borderRadius: 6, border: "none", background: "#2563eb", color: "#fff", fontSize: 13, fontWeight: 600, cursor: "pointer" }}
                 >
                   {loadingAction === "ship" ? "Dispatching…" : "Dispatch Transfer"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Tracking Information Modal */}
+      {editTrackingOpen && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            backgroundColor: "rgba(0, 0, 0, 0.5)",
+            zIndex: 9999,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 16,
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: "#fff",
+              borderRadius: 12,
+              boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)",
+              width: "100%",
+              maxWidth: 480,
+              padding: 24,
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: "#111827" }}>
+                ✏️ Update Shipment & Tracking
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditTrackingOpen(false)}
+                style={{ background: "none", border: "none", cursor: "pointer", fontSize: 18, color: "#9ca3af" }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleUpdateTracking} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              <div>
+                <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#374151", marginBottom: 4 }}>
+                  Carrier / Tracking Service
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. 17TRACK, DHL, FedEx, YunExpress, 4PX"
+                  value={trackingCarrier}
+                  onChange={(e) => setTrackingCarrier(e.target.value)}
+                  style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "8px 12px", fontSize: 13, boxSizing: "border-box" }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#374151", marginBottom: 4 }}>
+                  Tracking Number
+                </label>
+                <input
+                  type="text"
+                  placeholder="Enter tracking number"
+                  value={trackingNum}
+                  onChange={(e) => setTrackingNum(e.target.value)}
+                  style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "8px 12px", fontSize: 13, boxSizing: "border-box" }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#374151", marginBottom: 4 }}>
+                  Custom Tracking URL (Optional)
+                </label>
+                <input
+                  type="url"
+                  placeholder="Leave empty to use automatic 17TRACK URL"
+                  value={trackingUrl}
+                  onChange={(e) => setTrackingUrl(e.target.value)}
+                  style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "8px 12px", fontSize: 13, boxSizing: "border-box" }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#374151", marginBottom: 4 }}>
+                  Estimated Arrival Date
+                </label>
+                <input
+                  type="date"
+                  value={expectedDate}
+                  onChange={(e) => setExpectedDate(e.target.value)}
+                  style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "8px 12px", fontSize: 13, boxSizing: "border-box" }}
+                />
+              </div>
+
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 10 }}>
+                <button
+                  type="button"
+                  onClick={() => setEditTrackingOpen(false)}
+                  disabled={loadingAction === "update_tracking"}
+                  style={{ padding: "8px 16px", borderRadius: 6, border: "1px solid #cbd5e1", background: "#fff", color: "#475569", fontSize: 13, fontWeight: 500, cursor: "pointer" }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={loadingAction === "update_tracking"}
+                  style={{ padding: "8px 18px", borderRadius: 6, border: "none", background: "#2563eb", color: "#fff", fontSize: 13, fontWeight: 600, cursor: "pointer" }}
+                >
+                  {loadingAction === "update_tracking" ? "Saving…" : "Save Tracking"}
                 </button>
               </div>
             </form>

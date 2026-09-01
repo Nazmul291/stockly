@@ -84,6 +84,13 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
         return Response.json({ success: false, error: "Transfer not found" }, { status: 404 });
       }
 
+      if (existing.status === "completed" || existing.status === "cancelled") {
+        return Response.json(
+          { success: false, error: "Tracking details cannot be modified once the transfer is received or canceled." },
+          { status: 400 },
+        );
+      }
+
       const updated = await prisma.inventoryTransfer.update({
         where: { id: existing.id },
         data: {
