@@ -67,8 +67,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     if (orderType === "direct" && !supplierId) {
       return Response.json({ success: false, error: "Select a supplier first." });
     }
-    if (orderType === "platform" && !platformUrl && !platformName) {
-      return Response.json({ success: false, error: "Please enter a product/platform URL or platform name." });
+    if (orderType === "platform" && !platformUrl) {
+      return Response.json({ success: false, error: "Product / Platform URL is required for platform orders." });
     }
 
     const locationId = ((form.get("locationId") as string) ?? "").trim() || null;
