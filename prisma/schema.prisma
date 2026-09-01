@@ -39,6 +39,7 @@ model Session {
   dashboardSnapshots        DashboardSnapshot[]
   suppliers                 Supplier[]
   purchaseOrders            PurchaseOrder[]
+  inventoryTransfers        InventoryTransfer[]
   forecastRules             ForecastRule[]
   forecastCollectionMembers ForecastCollectionMember[]
   shippingLocations         ShippingLocation[]
@@ -567,6 +568,77 @@ model PurchaseOrderLineItem {
   @@unique([purchaseOrderId, variantId, locationId])
   @@index([purchaseOrderId])
   @@map("purchase_order_line_items")
+}
+
+enum TransferStatus {
+  draft
+  in_transit
+  partially_received
+  completed
+  cancelled
+}
+
+model InventoryTransfer {
+  id                      String                      @id @default(uuid()) @db.Uuid
+  shop                    String
+  transferNumber          String                      @map("transfer_number") @db.VarChar(50)
+  status                  TransferStatus              @default(draft)
+  transferType            String                      @default("product_based") @map("transfer_type") @db.VarChar(50)
+  
+  originLocationId        String                      @map("origin_location_id") @db.VarChar(50)
+  originLocationName      String                      @map("origin_location_name") @db.VarChar(200)
+  
+  destinationLocationId   String                      @map("destination_location_id") @db.VarChar(50)
+  destinationLocationName String                      @map("destination_location_name") @db.VarChar(200)
+  
+  carrier                 String?                     @db.VarChar(100)
+  trackingNumber          String?                     @map("tracking_number") @db.VarChar(255)
+  trackingUrl             String?                     @map("tracking_url") @db.VarChar(1000)
+  
+  expectedArrivalAt       DateTime?                   @map("expected_arrival_at") @db.Timestamptz
+  shippedAt               DateTime?                   @map("shipped_at") @db.Timestamptz
+  receivedAt              DateTime?                   @map("received_at") @db.Timestamptz
+  
+  note                    String?                     @db.VarChar(5000)
+  referenceNumber         String?                     @map("reference_number") @db.VarChar(255)
+  tags                    String[]                    @default([])
+  
+  createdAt               DateTime                    @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt               DateTime                    @updatedAt @map("updated_at") @db.Timestamptz
+
+  session                 Session                     @relation(fields: [shop], references: [shop], onDelete: Cascade)
+  lineItems               InventoryTransferLineItem[]
+
+  @@unique([shop, transferNumber])
+  @@index([shop])
+  @@index([shop, status])
+  @@map("inventory_transfers")
+}
+
+model InventoryTransferLineItem {
+  id               String            @id @default(uuid()) @db.Uuid
+  transferId       String            @map("transfer_id") @db.Uuid
+  productId        BigInt            @map("product_id")
+  variantId        BigInt            @map("variant_id")
+  productTitle     String?           @map("product_title") @db.VarChar(500)
+  variantTitle     String?           @map("variant_title") @db.VarChar(500)
+  sku              String?           @db.VarChar(255)
+  imageUrl         String?           @map("image_url") @db.VarChar(1000)
+  
+  orderId          String?           @map("order_id") @db.VarChar(100)
+  orderName        String?           @map("order_name") @db.VarChar(100)
+  customerName     String?           @map("customer_name") @db.VarChar(255)
+
+  quantityTransfer Int               @map("quantity_transfer")
+  quantityReceived Int               @default(0) @map("quantity_received")
+  
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz
+
+  transfer         InventoryTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+
+  @@index([transferId])
+  @@index([transferId, variantId])
+  @@map("inventory_transfer_line_items")
 }
 
 model SetupProgress {

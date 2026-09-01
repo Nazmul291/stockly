@@ -19,6 +19,8 @@ import { ProductPurchaseOrdersList } from "../components/products/ProductPurchas
 import { ProductHistoryTimeline } from "../components/products/ProductHistoryTimeline";
 import { SuppliersUpsellCard } from "../components/suppliers/SuppliersUpsellCard";
 import { CreatePurchaseOrderModal, type CandidateRow } from "../components/purchase-orders/CreatePurchaseOrderModal";
+import { ProductTransfersSection } from "../components/products/ProductTransfersSection";
+import { CreateTransferModal, type ProductCandidate } from "../components/transfers/CreateTransferModal";
 import { AiSupplierExtractorModal } from "../components/suppliers/AiSupplierExtractorModal";
 import { DemandForecastSection, formatShortDate } from "../components/products/DemandForecastSection";
 import type { ProductRow } from "../components/products/ProductEditModal";
@@ -379,6 +381,7 @@ function ProductDetailContent({ plan }: { plan: string }) {
 
   const product = data?.product ?? PLACEHOLDER_PRODUCT;
   const purchaseOrders = data?.purchaseOrders ?? [];
+  const transfers = data?.transfers ?? [];
   const suppliers = data?.suppliers ?? [];
   const history = data?.history ?? [];
 
@@ -388,6 +391,7 @@ function ProductDetailContent({ plan }: { plan: string }) {
   // merchant then has to find the button on again.
   const [searchParams] = useSearchParams();
   const [showCreatePoModal, setShowCreatePoModal] = useState(() => searchParams.get("openPO") === "1");
+  const [showCreateTransferModal, setShowCreateTransferModal] = useState(false);
   const [showAiSupplierModal, setShowAiSupplierModal] = useState(false);
   const addPurchaseOrder = useProductDetailStore((s) => s.addPurchaseOrder);
   const bumpLiveEvents = useLiveEventsStore((s) => s.bump);
@@ -429,181 +433,219 @@ function ProductDetailContent({ plan }: { plan: string }) {
     [data],
   );
 
+  const transferCandidates: ProductCandidate[] = useMemo(
+    () => (data?.variantsForPo ?? []).map((v) => ({
+      productId: data!.product.productId,
+      variantId: v.variantId,
+      productTitle: data!.product.productTitle,
+      variantTitle: v.variantTitle,
+      sku: v.sku,
+      imageUrl: data!.product.imageUrl,
+      imageAlt: data!.product.imageAlt,
+      currentQuantity: v.currentQuantity,
+      locations: v.locations,
+    })),
+    [data],
+  );
+
   return (
     <>
-      {/* Main (left) column — overview, purchase orders, and activity history. */}
-      <s-section heading="Overview">
-        <ProductDetailHeader
-          product={product}
-          loading={loading}
-          onOpenAiSupplierModal={canManageSupplier ? () => setShowAiSupplierModal(true) : undefined}
+      {/* Main (left) column — overview, purchase orders, transfers, and activity history. */}
+      <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
+        <s-section heading="Overview">
+          <ProductDetailHeader
+            product={product}
+            loading={loading}
+            onOpenAiSupplierModal={canManageSupplier ? () => setShowAiSupplierModal(true) : undefined}
+          />
+        </s-section>
+
+        {/* Demand forecast chart and velocity metrics */}
+        <DemandForecastSection
+          productId={product.productId}
+          demandForecast={data?.demandForecast ?? null}
         />
-      </s-section>
 
-      {/* Demand forecast chart and velocity metrics */}
-      <DemandForecastSection
-        productId={product.productId}
-        demandForecast={data?.demandForecast ?? null}
-      />
-
-      {canManageSupplier ? (
-        <s-section heading="Purchase Orders">
-          <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-            {data?.demandForecast && data.demandForecast.recommendedQuantity > 0 && (
-              <div
-                style={{
-                  background: "linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%)",
-                  border: "1px solid #bfdbfe",
-                  borderRadius: 10,
-                  padding: "14px 18px",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 16,
-                  flexWrap: "wrap",
-                  boxShadow: "0 1px 3px rgba(0,0,0,0.03)",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                  <div
+        {canManageSupplier ? (
+          <s-section heading="Purchase Orders">
+            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              {data?.demandForecast && data.demandForecast.recommendedQuantity > 0 && (
+                <div
+                  style={{
+                    background: "linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%)",
+                    border: "1px solid #bfdbfe",
+                    borderRadius: 10,
+                    padding: "14px 18px",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 16,
+                    flexWrap: "wrap",
+                    boxShadow: "0 1px 3px rgba(0,0,0,0.03)",
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                    <div
+                      style={{
+                        width: 36,
+                        height: 36,
+                        borderRadius: 8,
+                        background: "#2563eb",
+                        color: "#fff",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        fontSize: 18,
+                        flexShrink: 0,
+                      }}
+                    >
+                      📦
+                    </div>
+                    <div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <span style={{ fontWeight: 700, color: "#1e3a8a", fontSize: 14 }}>Recommended Reorder</span>
+                        <span style={{ fontSize: 11, fontWeight: 600, background: "#dbeafe", color: "#1d4ed8", padding: "1px 8px", borderRadius: 12 }}>
+                          Smart Suggestion
+                        </span>
+                      </div>
+                      <p style={{ margin: "2px 0 0", fontSize: 13, color: "#1e40af", lineHeight: 1.4 }}>
+                        Place a purchase order for <strong>{data.demandForecast.recommendedQuantity} unit{data.demandForecast.recommendedQuantity === 1 ? "" : "s"}</strong>
+                        {data.demandForecast.orderByDate ? <> by <strong>{formatShortDate(data.demandForecast.orderByDate)}</strong></> : ""} to avoid a stockout.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => setShowCreatePoModal(true)}
                     style={{
-                      width: 36,
-                      height: 36,
+                      padding: "8px 16px",
                       borderRadius: 8,
-                      background: "#2563eb",
+                      border: "none",
+                      background: loading ? "#9ca3af" : "#2563eb",
                       color: "#fff",
-                      display: "flex",
+                      cursor: loading ? "not-allowed" : "pointer",
+                      fontSize: 13,
+                      fontWeight: 600,
+                      whiteSpace: "nowrap",
+                      display: "inline-flex",
                       alignItems: "center",
-                      justifyContent: "center",
-                      fontSize: 18,
-                      flexShrink: 0,
+                      gap: 6,
+                      boxShadow: "0 1px 2px rgba(37,99,235,0.2)",
                     }}
                   >
-                    📦
-                  </div>
-                  <div>
-                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                      <span style={{ fontWeight: 700, color: "#1e3a8a", fontSize: 14 }}>Recommended Reorder</span>
-                      <span style={{ fontSize: 11, fontWeight: 600, background: "#dbeafe", color: "#1d4ed8", padding: "1px 8px", borderRadius: 12 }}>
-                        Smart Suggestion
-                      </span>
-                    </div>
-                    <p style={{ margin: "2px 0 0", fontSize: 13, color: "#1e40af", lineHeight: 1.4 }}>
-                      Place a purchase order for <strong>{data.demandForecast.recommendedQuantity} unit{data.demandForecast.recommendedQuantity === 1 ? "" : "s"}</strong>
-                      {data.demandForecast.orderByDate ? <> by <strong>{formatShortDate(data.demandForecast.orderByDate)}</strong></> : ""} to avoid a stockout.
-                    </p>
-                  </div>
+                    Create Purchase Order →
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={() => setShowCreatePoModal(true)}
-                  style={{
-                    padding: "8px 16px",
-                    borderRadius: 8,
-                    border: "none",
-                    background: loading ? "#9ca3af" : "#2563eb",
-                    color: "#fff",
-                    cursor: loading ? "not-allowed" : "pointer",
-                    fontSize: 13,
-                    fontWeight: 600,
-                    whiteSpace: "nowrap",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 6,
-                    boxShadow: "0 1px 2px rgba(37,99,235,0.2)",
-                  }}
-                >
-                  Create Purchase Order →
-                </button>
-              </div>
-            )}
+              )}
 
-            <ProductPurchaseOrdersList purchaseOrders={purchaseOrders} suppliers={suppliers} productTitle={product.productTitle} loading={loading} />
+              <ProductPurchaseOrdersList purchaseOrders={purchaseOrders} suppliers={suppliers} productTitle={product.productTitle} loading={loading} />
 
-            {(!data?.demandForecast || data.demandForecast.recommendedQuantity <= 0) && (
-              <div>
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={() => setShowCreatePoModal(true)}
-                  style={{
-                    padding: "8px 16px", borderRadius: 8, border: "none",
-                    background: loading ? "#9ca3af" : "#111827", color: "#fff",
-                    cursor: loading ? "not-allowed" : "pointer", fontSize: 13, fontWeight: 600,
+              {(!data?.demandForecast || data.demandForecast.recommendedQuantity <= 0) && (
+                <div>
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => setShowCreatePoModal(true)}
+                    style={{
+                      padding: "8px 16px", borderRadius: 8, border: "none",
+                      background: loading ? "#9ca3af" : "#111827", color: "#fff",
+                      cursor: loading ? "not-allowed" : "pointer", fontSize: 13, fontWeight: 600,
+                    }}
+                  >
+                    Create Purchase Order
+                  </button>
+                </div>
+              )}
+              {showCreatePoModal && data && (
+                <CreatePurchaseOrderModal
+                  // This page's supplier list doesn't carry paymentTerms (see
+                  // ProductDetailData) — the modal's "auto-fill terms from the
+                  // supplier" feature just no-ops here, same as before this
+                  // page had it at all.
+                  suppliers={suppliers.map((s) => ({ ...s, paymentTerms: null }))}
+                  locations={poLocations}
+                  preselect={{
+                    productId: product.productId,
+                    rows: poRows,
+                    defaultSupplierId: product.supplierId ?? null,
+                    defaultOrderType: product.lastOrderType === "platform" || product.supplierUrl ? "platform" : "direct",
+                    defaultPlatformUrl: product.supplierUrl ?? undefined,
+                    defaultPlatformName: product.lastPlatformName ?? undefined,
+                    defaultCurrency: product.lastCurrency ?? undefined,
                   }}
-                >
-                  Create Purchase Order
-                </button>
-              </div>
-            )}
-            {showCreatePoModal && data && (
-              <CreatePurchaseOrderModal
-                // This page's supplier list doesn't carry paymentTerms (see
-                // ProductDetailData) — the modal's "auto-fill terms from the
-                // supplier" feature just no-ops here, same as before this
-                // page had it at all.
-                suppliers={suppliers.map((s) => ({ ...s, paymentTerms: null }))}
-                locations={poLocations}
-                preselect={{
-                  productId: product.productId,
-                  rows: poRows,
-                  defaultSupplierId: product.supplierId ?? null,
-                  defaultOrderType: product.lastOrderType === "platform" || product.supplierUrl ? "platform" : "direct",
-                  defaultPlatformUrl: product.supplierUrl ?? undefined,
-                  defaultPlatformName: product.lastPlatformName ?? undefined,
-                  defaultCurrency: product.lastCurrency ?? undefined,
-                }}
-                onCreated={({ purchaseOrder, supplierId }) => {
-                  // Patches the new PO straight into this page's store so the
-                  // pending list above shows it immediately, instead of
-                  // waiting on the background SSE refetch the bump below
-                  // triggers (that refetch still happens and reconciles
-                  // this).
-                  addPurchaseOrder({
-                    id: purchaseOrder.purchaseOrderId,
-                    poNumber: purchaseOrder.poNumber,
-                    status: "draft",
-                    orderType: purchaseOrder.orderType ?? "direct",
-                    platformName: purchaseOrder.platformName,
-                    platformUrl: purchaseOrder.platformUrl,
-                    platformOrderId: purchaseOrder.platformOrderId,
-                    supplierId,
-                    supplierName: purchaseOrder.supplierName ?? purchaseOrder.platformName ?? "Platform Order",
-                    quantityOrdered: purchaseOrder.lineItems.reduce((sum, li) => sum + li.quantityOrdered, 0),
-                    quantityReceived: 0,
-                    createdAt: purchaseOrder.createdAt,
-                    referenceNumber: purchaseOrder.referenceNumber,
-                    supplierNote: purchaseOrder.supplierNote,
-                    terms: purchaseOrder.terms,
-                    tags: purchaseOrder.tags,
-                    lineItems: purchaseOrder.lineItems.map((li) => ({ ...li, locations: [] })),
-                  });
-                  bumpLiveEvents(["product-detail"]);
-                }}
-                onClose={() => setShowCreatePoModal(false)}
-              />
-            )}
-            {showAiSupplierModal && data && (
-              <AiSupplierExtractorModal
-                productId={product.productId}
-                productTitle={product.productTitle}
-                currentSupplierName={product.supplierName}
-                onSuccess={() => {
-                  bumpLiveEvents(["product-detail", "products", "purchase-orders"]);
-                }}
-                onClose={() => setShowAiSupplierModal(false)}
-              />
-            )}
-          </div>
+                  onCreated={({ purchaseOrder, supplierId }) => {
+                    // Patches the new PO straight into this page's store so the
+                    // pending list above shows it immediately, instead of
+                    // waiting on the background SSE refetch the bump below
+                    // triggers (that refetch still happens and reconciles
+                    // this).
+                    addPurchaseOrder({
+                      id: purchaseOrder.purchaseOrderId,
+                      poNumber: purchaseOrder.poNumber,
+                      status: "draft",
+                      orderType: purchaseOrder.orderType ?? "direct",
+                      platformName: purchaseOrder.platformName,
+                      platformUrl: purchaseOrder.platformUrl,
+                      platformOrderId: purchaseOrder.platformOrderId,
+                      supplierId,
+                      supplierName: purchaseOrder.supplierName ?? purchaseOrder.platformName ?? "Platform Order",
+                      quantityOrdered: purchaseOrder.lineItems.reduce((sum, li) => sum + li.quantityOrdered, 0),
+                      quantityReceived: 0,
+                      createdAt: purchaseOrder.createdAt,
+                      referenceNumber: purchaseOrder.referenceNumber,
+                      supplierNote: purchaseOrder.supplierNote,
+                      terms: purchaseOrder.terms,
+                      tags: purchaseOrder.tags,
+                      lineItems: purchaseOrder.lineItems.map((li) => ({ ...li, locations: [] })),
+                    });
+                    bumpLiveEvents(["product-detail"]);
+                  }}
+                  onClose={() => setShowCreatePoModal(false)}
+                />
+              )}
+              {showAiSupplierModal && data && (
+                <AiSupplierExtractorModal
+                  productId={product.productId}
+                  productTitle={product.productTitle}
+                  currentSupplierName={product.supplierName}
+                  onSuccess={() => {
+                    bumpLiveEvents(["product-detail", "products", "purchase-orders"]);
+                  }}
+                  onClose={() => setShowAiSupplierModal(false)}
+                />
+              )}
+            </div>
+          </s-section>
+        ) : (
+          <SuppliersUpsellCard />
+        )}
+
+        {/* Inventory Transfers Section */}
+        <s-section heading="Inventory Transfers">
+          <ProductTransfersSection
+            transfers={transfers}
+            loading={loading}
+            onOpenTransferModal={() => setShowCreateTransferModal(true)}
+          />
         </s-section>
-      ) : (
-        <SuppliersUpsellCard />
-      )}
 
-      <s-section heading="History">
-        <ProductHistoryTimeline history={history} loading={loading} />
-      </s-section>
+        {showCreateTransferModal && data && (
+          <CreateTransferModal
+            locations={poLocations}
+            preselectRows={transferCandidates}
+            onClose={() => setShowCreateTransferModal(false)}
+            onSuccess={() => {
+              setShowCreateTransferModal(false);
+              bumpLiveEvents(["product-detail", "transfers"]);
+            }}
+          />
+        )}
+
+        <s-section heading="History">
+          <ProductHistoryTimeline history={history} loading={loading} />
+        </s-section>
+      </div>
 
       {/* Aside (right) column — same two-column layout the dashboard uses
           (plain <s-section>s vs slot="aside"). A plain div (not <s-section>)

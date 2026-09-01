@@ -1,6 +1,6 @@
 import type { LoaderFunctionArgs } from "react-router";
 import { authenticatedSingleShotJSON } from "../lib/sse.server";
-import { previewPurchaseOrders, searchTrackedProducts, withLiveUnitCost, getShopLocations } from "../lib/purchase-order.server";
+import { previewPurchaseOrders, searchTrackedProducts, withLiveUnitCost, getShopLocations, getVariantLocationsForPicker } from "../lib/purchase-order.server";
 import prisma from "../db.server";
 import { getCachedSession } from "../lib/shop-cache.server";
 import { canUseFeature } from "../lib/plan-limits";
@@ -35,9 +35,117 @@ export const loader = ({ request }: LoaderFunctionArgs) =>
     }
 
     if (intent === "search_products") {
-      const search = url.searchParams.get("search") ?? "";
+      const search = (url.searchParams.get("search") ?? "").trim();
       const products = await searchTrackedProducts(shop, { search });
-      return { products: await withLiveUnitCost(admin, products) };
+
+      if (products.length > 0) {
+        const variantIds = products.map((p) => BigInt(p.variantId));
+        const [pricing, variantLocations] = await Promise.all([
+          withLiveUnitCost(admin, products),
+          getVariantLocationsForPicker(admin, variantIds).catch(() => new Map()),
+        ]);
+
+        const withLocations = pricing.map((p) => ({
+          ...p,
+          locations: variantLocations.get(p.variantId) || [],
+        }));
+
+        return { products: withLocations };
+      }
+
+      // Fallback to direct Shopify GraphQL catalog search if DB has no tracked items matching
+      const gqlQuery = search ? `title:*${search}* OR sku:*${search}*` : "status:active";
+      const CATALOG_QUERY = `
+        query SearchShopifyCatalog($query: String!) {
+          products(first: 25, query: $query) {
+            edges {
+              node {
+                id
+                title
+                featuredMedia { preview { image { url altText } } }
+                variants(first: 50) {
+                  edges {
+                    node {
+                      id
+                      title
+                      sku
+                      price
+                      compareAtPrice
+                      image { url }
+                      inventoryQuantity
+                      inventoryItem {
+                        id
+                        unitCost { amount }
+                        inventoryLevels(first: 25) {
+                          edges {
+                            node {
+                              location { id name }
+                              quantities(names: ["available"]) { quantity }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      `;
+
+      try {
+        const res = await admin.graphql(CATALOG_QUERY, { variables: { query: gqlQuery } });
+        const json = await res.json();
+        const catalogProducts: any[] = [];
+
+        for (const pEdge of json.data?.products?.edges ?? []) {
+          const p = pEdge.node;
+          const productId = p.id.split("/").pop() || "";
+          const pImage = p.featuredMedia?.preview?.image?.url || null;
+          const pAlt = p.featuredMedia?.preview?.image?.altText || null;
+
+          for (const vEdge of p.variants?.edges ?? []) {
+            const v = vEdge.node;
+            const variantId = v.id.split("/").pop() || "";
+            const vImage = v.image?.url || pImage;
+
+            const locations = (v.inventoryItem?.inventoryLevels?.edges ?? []).map((lEdge: any) => ({
+              inventoryItemId: v.inventoryItem?.id || "",
+              locationId: lEdge.node.location.id,
+              locationName: lEdge.node.location.name,
+              available: lEdge.node.quantities?.[0]?.quantity ?? 0,
+            }));
+
+            const unitCostNum = parseFloat(v.inventoryItem?.unitCost?.amount ?? "");
+
+            catalogProducts.push({
+              productId,
+              variantId,
+              productTitle: p.title,
+              variantTitle: v.title !== "Default Title" ? v.title : null,
+              sku: v.sku || null,
+              imageUrl: vImage,
+              imageAlt: pAlt,
+              currentQuantity: v.inventoryQuantity ?? 0,
+              stockOutDays: null,
+              avgDailySales: null,
+              unitCost: isNaN(unitCostNum) ? null : unitCostNum,
+              lastUnitCost: isNaN(unitCostNum) ? null : unitCostNum,
+              price: v.price || null,
+              compareAtPrice: v.compareAtPrice || null,
+              supplierId: null,
+              suggestedQuantity: 10,
+              locations,
+            });
+          }
+        }
+
+        return { products: catalogProducts };
+      } catch (err) {
+        console.warn("Shopify catalog fallback query error:", err);
+        return { products: [] };
+      }
     }
 
     // Default: suggested_lines.

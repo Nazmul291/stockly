@@ -594,11 +594,15 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
             <span style={{ fontSize: 13, fontWeight: 700, color: "#1e293b" }}>Shipment Tracking</span>
             {po.trackingNumber && (
               <span style={{ fontSize: 11, fontWeight: 600, color: "#059669", background: "#ecfdf5", border: "1px solid #a7f3d0", padding: "1px 8px", borderRadius: 12 }}>
-                Active
+                {po.status === "received" ? "Delivered / Received" : "Active"}
               </span>
             )}
           </div>
-          {!isEditingTracking && (
+          {po.status === "received" || po.status === "cancelled" ? (
+            <span style={{ fontSize: 11, fontWeight: 600, color: "#64748b", background: "#f1f5f9", border: "1px solid #e2e8f0", padding: "2px 8px", borderRadius: 12 }}>
+              👁️ View Tracking (Order Completed)
+            </span>
+          ) : !isEditingTracking ? (
             <button
               type="button"
               onClick={() => setIsEditingTracking(true)}
@@ -606,10 +610,10 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
             >
               {po.trackingNumber ? "Edit Tracking" : "+ Add Tracking Number"}
             </button>
-          )}
+          ) : null}
         </div>
 
-        {isEditingTracking ? (
+        {isEditingTracking && !(po.status === "received" || po.status === "cancelled") ? (
           <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: 8, padding: 12, marginTop: 8 }}>
             <div style={{ marginBottom: 10 }}>
               <label style={{ display: "block", fontSize: 11, fontWeight: 600, color: "#64748b", marginBottom: 4 }}>

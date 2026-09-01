@@ -10,7 +10,7 @@ import { buildTrackedProductRow } from "./products-data.server";
 import { PRODUCT_INVENTORY_QUERY, PRODUCT_METAFIELDS_QUERY } from "./graphql";
 import { realVariantTitle } from "./variant-display";
 import type { ProductRow, VariantStatusRow } from "../components/products/ProductEditModal";
-import type { PurchaseOrderStatus } from "@prisma/client";
+import { Prisma, type PurchaseOrderStatus, type TransferStatus } from "@prisma/client";
 
 export type ProductDetailVariantForPo = {
   variantId: string;
@@ -53,7 +53,34 @@ export type ProductHistoryEntry =
       quantityOrdered: number;
       quantityReceived: number;
       variantTitle: string | null;
+    }
+  | {
+      type: "transfer";
+      at: string;
+      event: "created" | "shipped" | "received";
+      transferId: string;
+      transferNumber: string;
+      status: TransferStatus;
+      originLocationName: string;
+      destinationLocationName: string;
+      quantityTransfer: number;
+      quantityReceived: number;
+      variantTitle: string | null;
     };
+
+export type ProductTransferRow = {
+  id: string;
+  transferNumber: string;
+  status: TransferStatus;
+  originLocationName: string;
+  destinationLocationName: string;
+  carrier: string | null;
+  trackingNumber: string | null;
+  trackingUrl: string | null;
+  quantityTransfer: number;
+  quantityReceived: number;
+  createdAt: string;
+};
 
 export type ProductPurchaseOrderLineItemRow = {
   id: string;
@@ -184,6 +211,7 @@ export type ProductDetailData = {
   suppliers: { id: string; name: string }[];
   variantsForPo: ProductDetailVariantForPo[];
   purchaseOrders: ProductPurchaseOrderRow[];
+  transfers: ProductTransferRow[];
   history: ProductHistoryEntry[];
   // null when not entitled (see plan-limits.ts's demandForecast flag) or
   // when there's no sales history to project from — never a zero-filled
@@ -328,8 +356,8 @@ export async function getProductDetail(shop: string, productId: string, plan: st
     safetyStockDays: settings?.safetyStockDays ?? 0,
     minStockLevel: settings?.minStockLevel ?? null,
   });
-  // Query Shopify locations & pricing alongside database purchase order line items & alert history
-  const [locationsByVariant, pricingByVariant, lineItems, alerts] = await Promise.all([
+  // Query Shopify locations & pricing alongside database purchase order line items, transfer items & alert history
+  const [locationsByVariant, pricingByVariant, lineItems, transferLineItems, alerts] = await Promise.all([
     canManageSupplier && rows.length > 0
       ? getVariantLocationsForPicker(admin, rows.map((r) => r.variantId)).catch(() => new Map<string, VariantLocationLevel[]>())
       : Promise.resolve(new Map<string, VariantLocationLevel[]>()),
@@ -339,6 +367,11 @@ export async function getProductDetail(shop: string, productId: string, plan: st
     prisma.purchaseOrderLineItem.findMany({
       where: { productId: productIdBigInt, purchaseOrder: { shop } },
       include: { purchaseOrder: { include: { supplier: true } } },
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.inventoryTransferLineItem.findMany({
+      where: { productId: productIdBigInt, transfer: { shop } },
+      include: { transfer: true },
       orderBy: { createdAt: "desc" },
     }),
     prisma.alertHistory.findMany({
@@ -477,7 +510,51 @@ export async function getProductDetail(shop: string, productId: string, plan: st
   }
   purchaseOrders.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
 
-  const history = [...alertEvents, ...poEvents]
+  // Transfers grouping and history
+  const lineItemsByTransfer = new Map<string, typeof transferLineItems>();
+  for (const tli of transferLineItems) {
+    const list = lineItemsByTransfer.get(tli.transferId);
+    if (list) list.push(tli); else lineItemsByTransfer.set(tli.transferId, [tli]);
+  }
+
+  const transferEvents: ProductHistoryEntry[] = [];
+  const transfers: ProductTransferRow[] = [];
+  for (const [tId, items] of lineItemsByTransfer) {
+    const tr = items[0].transfer;
+    const quantityTransfer = items.reduce((sum, i) => sum + i.quantityTransfer, 0);
+    const quantityReceived = items.reduce((sum, i) => sum + i.quantityReceived, 0);
+    const variantTitle = items.map((i) => realVariantTitle(i.variantTitle)).filter(Boolean).join(", ") || null;
+    const base = {
+      transferId: tId,
+      transferNumber: tr.transferNumber,
+      status: tr.status,
+      originLocationName: tr.originLocationName,
+      destinationLocationName: tr.destinationLocationName,
+      quantityTransfer,
+      quantityReceived,
+      variantTitle,
+    };
+    transferEvents.push({ type: "transfer", event: "created", at: tr.createdAt.toISOString(), ...base });
+    if (tr.shippedAt) transferEvents.push({ type: "transfer", event: "shipped", at: tr.shippedAt.toISOString(), ...base });
+    if (tr.receivedAt) transferEvents.push({ type: "transfer", event: "received", at: tr.receivedAt.toISOString(), ...base });
+
+    transfers.push({
+      id: tId,
+      transferNumber: tr.transferNumber,
+      status: tr.status,
+      originLocationName: tr.originLocationName,
+      destinationLocationName: tr.destinationLocationName,
+      carrier: tr.carrier,
+      trackingNumber: tr.trackingNumber,
+      trackingUrl: tr.trackingUrl,
+      quantityTransfer,
+      quantityReceived,
+      createdAt: tr.createdAt.toISOString(),
+    });
+  }
+  transfers.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+
+  const history = [...alertEvents, ...poEvents, ...transferEvents]
     .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
     .slice(0, HISTORY_LIMIT);
 
@@ -493,6 +570,7 @@ export async function getProductDetail(shop: string, productId: string, plan: st
     suppliers: supplierRows,
     variantsForPo,
     purchaseOrders,
+    transfers,
     history,
     demandForecast,
   };

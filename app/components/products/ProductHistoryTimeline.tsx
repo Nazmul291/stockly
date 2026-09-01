@@ -60,6 +60,39 @@ export function ProductHistoryTimeline({ history, loading = false }: { history: 
           );
         }
 
+        if (entry.type === "transfer") {
+          const statusStyle = {
+            draft: { bg: "#f1f5f9", color: "#475569" },
+            in_transit: { bg: "#eff6ff", color: "#1d4ed8" },
+            partially_received: { bg: "#fffbeb", color: "#b45309" },
+            completed: { bg: "#ecfdf5", color: "#047857" },
+            cancelled: { bg: "#fef2f2", color: "#b91c1c" },
+          }[entry.status] || { bg: "#f1f5f9", color: "#475569" };
+
+          const eventLabel = {
+            created: "Transfer created",
+            shipped: "Transfer dispatched (in transit)",
+            received: "Transfer stock received",
+          }[entry.event] || "Transfer update";
+
+          return (
+            <div key={`transfer-${entry.transferId}-${entry.event}`} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#f9fafb", border: "1px solid #e5e7eb", borderRadius: 6, padding: "10px 14px" }}>
+              <div>
+                <p style={{ margin: 0, fontWeight: 600, fontSize: 13, color: "#111827" }}>
+                  🚚 {eventLabel} — <Link to={`/app/transfers/${entry.transferId}`} style={{ color: "#2563eb", textDecoration: "none", fontWeight: 700 }}>{entry.transferNumber}</Link>
+                </p>
+                <p style={{ margin: "2px 0 0", fontSize: 12, color: "#6b7280" }}>
+                  {entry.originLocationName} ➔ {entry.destinationLocationName} · {entry.quantityTransfer} units
+                  {entry.quantityReceived > 0 ? ` (${entry.quantityReceived} received)` : ""}
+                </p>
+              </div>
+              <span style={{ fontSize: 12, padding: "2px 8px", borderRadius: 12, fontWeight: 500, background: statusStyle.bg, color: statusStyle.color, whiteSpace: "nowrap" }}>
+                {format(new Date(entry.at), "MMM d, h:mm a")}
+              </span>
+            </div>
+          );
+        }
+
         const poStyle = PO_STATUS_STYLE[entry.status];
         return (
           <div key={`po-${entry.poId}-${entry.event}`} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#f9fafb", border: "1px solid #e5e7eb", borderRadius: 6, padding: "10px 14px" }}>
