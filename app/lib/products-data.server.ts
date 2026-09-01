@@ -112,6 +112,8 @@ export function buildTrackedProductRow(
     sku: r.sku,
     currentQuantity: r.currentQuantity,
     inventoryStatus: r.inventoryStatus as string,
+    stockOutDays: r.stockOutDays,
+    expectedRestockDate: r.expectedRestockDate?.toISOString().slice(0, 10) ?? null,
   }));
 
   return {

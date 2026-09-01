@@ -11,6 +11,8 @@ export type VariantStatusRow = {
   sku: string | null;
   currentQuantity: number;
   inventoryStatus: string;
+  stockOutDays?: number | null;
+  expectedRestockDate?: string | null;
 };
 
 export type ProductRow = {

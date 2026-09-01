@@ -44,6 +44,26 @@ const PLACEHOLDER_ROWS: ProductRow[] = Array.from({ length: 5 }, (_, i) => ({
   variantsAtRiskCount: 0,
 }));
 
+function formatUpcomingRestockDate(dateStr?: string | null): string | null {
+  if (!dateStr) return null;
+  const target = new Date(dateStr + "T00:00:00");
+  if (isNaN(target.getTime())) return null;
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  // If date is in the past, do not display it as an upcoming restock promise
+  if (target < today) return null;
+
+  const currentYear = today.getFullYear();
+  const targetYear = target.getFullYear();
+
+  if (targetYear !== currentYear) {
+    return target.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  }
+  return target.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
 export function ProductsTable({
   selectedIds,
   toggleSelect,
@@ -128,6 +148,7 @@ export function ProductsTable({
             const hasVariants = (p.variantCount ?? 0) > 1;
             const isExpanded = expandedProductIds.has(p.productId);
             const mixedVariants = hasVariants && (p.variantsAtRiskCount ?? 0) > 0 && (p.variantsAtRiskCount ?? 0) < (p.variantCount ?? 0);
+            const formattedRestockDate = formatUpcomingRestockDate(p.expectedRestockDate);
             return (
               <Fragment key={p.id}>
               <tr style={{ borderBottom: isExpanded ? "none" : "1px solid #f3f4f6", opacity: isNotTracked ? 0.8 : 1 }}>
@@ -142,7 +163,7 @@ export function ProductsTable({
                   />
                 </td>
                 <td style={{ padding: "10px 12px" }}>
-                  <div style={{ display: "flex", justifyContent: "flex-start", alignItems: "center", gap: 10 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                     {hasVariants ? (
                       <button
                         type="button"
@@ -193,9 +214,9 @@ export function ProductsTable({
                   <span className={loading ? "skeleton-text" : undefined}>
                     <StockOutBadge days={p.isTracked ? (p.stockOutDays ?? null) : null} isManual={!!p.manualDailySales} />
                   </span>
-                  {p.expectedRestockDate && (
-                    <div style={{ fontSize: 11, color: "#6b7280", marginTop: 3 }}>
-                      Back: {new Date(p.expectedRestockDate + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                  {formattedRestockDate && (
+                    <div style={{ fontSize: 11, color: "#059669", fontWeight: 500, marginTop: 3 }}>
+                      Back: {formattedRestockDate}
                     </div>
                   )}
                 </td>
@@ -235,22 +256,66 @@ export function ProductsTable({
                 </td>
               </tr>
               {isExpanded && hasVariants && (
-                <tr style={{ borderBottom: "1px solid #f3f4f6", background: "#fafafa" }}>
+                <tr style={{ borderBottom: "1px solid #f3f4f6", background: "#f9fafb" }}>
                   <td />
-                  {/* Spans every column after the leading checkbox td above:
-                      7 label columns (Product…Action), or 8 with Supplier. */}
-                  <td colSpan={showSupplierColumn ? 8 : 7} style={{ padding: "4px 12px 12px 40px" }}>
-                    <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                  <td colSpan={showSupplierColumn ? 8 : 7} style={{ padding: "8px 16px 14px 20px" }}>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                      <div style={{ fontSize: 11, fontWeight: 600, color: "#6b7280", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 2 }}>
+                        Variants Breakdown ({p.variantCount})
+                      </div>
                       {(p.variants ?? []).map((v) => {
                         const vs = STATUS_STYLE[v.inventoryStatus] ?? STATUS_STYLE.not_tracked;
+                        const vRestock = formatUpcomingRestockDate(v.expectedRestockDate);
                         return (
-                          <div key={v.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "6px 10px", background: "#fff", borderRadius: 6, border: "1px solid #f0f0f0" }}>
-                            <span style={{ flex: 1, fontSize: 13, color: "#374151" }}>{v.variantTitle ?? "—"}</span>
-                            <span style={{ fontSize: 12, color: "#9ca3af" }}>{v.sku ?? "—"}</span>
-                            <span style={{ fontWeight: 600, fontSize: 13, width: 50, textAlign: "right", color: v.inventoryStatus === "out_of_stock" ? "#dc2626" : v.inventoryStatus === "low_stock" ? "#d97706" : "#059669" }}>
-                              {v.currentQuantity}
-                            </span>
-                            <StatusPill label={vs.label} bg={vs.bg} color={vs.color} size="xs" style={{ width: 90, textAlign: "center" }} />
+                          <div
+                            key={v.id}
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              gap: 16,
+                              padding: "8px 12px",
+                              background: "#ffffff",
+                              borderRadius: 6,
+                              border: "1px solid #e5e7eb",
+                              boxShadow: "0 1px 2px rgba(0, 0, 0, 0.03)",
+                            }}
+                          >
+                            <div style={{ flex: 1, minWidth: 160, display: "flex", alignItems: "baseline", gap: 8 }}>
+                              <span style={{ fontWeight: 500, fontSize: 13, color: "#111827" }}>
+                                {v.variantTitle ?? "Default Title"}
+                              </span>
+                              {v.sku && <span style={{ fontSize: 11, color: "#9ca3af" }}>SKU: {v.sku}</span>}
+                            </div>
+
+                            <div style={{ display: "flex", alignItems: "center", gap: 20, flexShrink: 0 }}>
+                              <div style={{ width: 80, textAlign: "right" }}>
+                                <span style={{ fontWeight: 600, fontSize: 13, color: v.inventoryStatus === "out_of_stock" ? "#dc2626" : v.inventoryStatus === "low_stock" ? "#d97706" : "#059669" }}>
+                                  {v.currentQuantity} in stock
+                                </span>
+                              </div>
+
+                              <div style={{ width: 90, textAlign: "center" }}>
+                                <StatusPill label={vs.label} bg={vs.bg} color={vs.color} size="xs" />
+                              </div>
+
+                              <div style={{ width: 90, textAlign: "center" }}>
+                                <StockOutBadge days={v.stockOutDays ?? null} isManual={!!p.manualDailySales} />
+                                {vRestock && (
+                                  <div style={{ fontSize: 10, color: "#059669", fontWeight: 500, marginTop: 2 }}>
+                                    Back: {vRestock}
+                                  </div>
+                                )}
+                              </div>
+
+                              <div style={{ width: 110, textAlign: "center" }}>
+                                <ReorderBadge
+                                  days={v.stockOutDays ?? null}
+                                  leadTime={supplierLeadTimeDays ?? 7}
+                                  isOutOfStock={v.inventoryStatus === "out_of_stock"}
+                                />
+                              </div>
+                            </div>
                           </div>
                         );
                       })}
