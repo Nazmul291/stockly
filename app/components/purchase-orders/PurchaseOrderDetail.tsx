@@ -868,10 +868,10 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
               <th style={{ textAlign: "left", padding: "8px 12px", fontWeight: 600, color: "#374151" }}>Product</th>
               <th style={{ textAlign: "left", padding: "8px 12px", fontWeight: 600, color: "#374151" }}>SKU</th>
               <th style={{ textAlign: "right", padding: "8px 12px", fontWeight: 600, color: "#374151" }}>
-                Price
+                Price ({po.shopCurrency ?? "USD"})
                 {isForeignCurrency && (
                   <span style={{ display: "block", fontSize: 10, color: "#4f46e5", fontWeight: 600 }}>
-                    ({po.shopCurrency} ⇄ {po.currency})
+                    (⇄ {po.currency})
                   </span>
                 )}
               </th>
@@ -914,12 +914,13 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                 <td style={{ padding: "8px 12px", textAlign: "right" }}>
                   {li.price != null && !isNaN(parseFloat(li.price)) ? (
                     <>
-                      <div style={{ fontSize: 13, color: "#374151", fontWeight: 500 }}>
+                      <div style={{ fontSize: 13, color: "#111827", fontWeight: 500 }}>
                         {formatMoney(parseFloat(li.price), po.shopCurrency ?? "USD")}
                       </div>
                       {isForeignCurrency && (
-                        <div style={{ fontSize: 10.5, color: "#4f46e5", fontWeight: 600, marginTop: 1 }}>
-                          ⇄ {formatMoney(parseFloat(li.price) / (po.fxRate || 1), po.currency ?? "USD")}
+                        <div style={{ fontSize: 11, color: "#4f46e5", fontWeight: 600, marginTop: 2, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3 }}>
+                          <span>⇄</span>
+                          <span>{formatMoney(parseFloat(li.price) / (po.fxRate || 1), po.currency ?? "USD")}</span>
                         </div>
                       )}
                       {li.compareAtPrice != null && !isNaN(parseFloat(li.compareAtPrice)) && (
@@ -943,19 +944,21 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                         style={{ width: 85, border: "1px solid #d1d5db", borderRadius: 6, padding: "3px 8px", fontSize: 13, textAlign: "right" }}
                       />
                       {isForeignCurrency && lineEdits[li.id]?.unitCost && !isNaN(parseFloat(lineEdits[li.id].unitCost)) && (
-                        <span style={{ fontSize: 11, color: "#059669", fontWeight: 600 }}>
-                          ⇄ {formatMoney(Math.ceil(parseFloat(lineEdits[li.id].unitCost) * (po.fxRate || 1) * 100) / 100, po.shopCurrency ?? "USD")}
-                        </span>
+                        <div style={{ fontSize: 11, color: "#059669", fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3 }}>
+                          <span>⇄</span>
+                          <span>{formatMoney(Math.ceil(parseFloat(lineEdits[li.id].unitCost) * (po.fxRate || 1) * 100) / 100, po.shopCurrency ?? "USD")}</span>
+                        </div>
                       )}
                     </div>
                   ) : (
                     <div>
-                      <div style={{ fontSize: 13, color: "#374151", fontWeight: 500 }}>
+                      <div style={{ fontSize: 13, color: "#111827", fontWeight: 500 }}>
                         {li.unitCost != null ? formatMoney(li.unitCost, po.currency ?? "USD") : "—"}
                       </div>
                       {isForeignCurrency && li.unitCost != null && (
-                        <div style={{ fontSize: 11, color: "#059669", fontWeight: 600, marginTop: 1 }}>
-                          ⇄ {formatMoney(Math.ceil(li.unitCost * (po.fxRate || 1) * 100) / 100, po.shopCurrency ?? "USD")}
+                        <div style={{ fontSize: 11, color: "#059669", fontWeight: 600, marginTop: 2, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3 }}>
+                          <span>⇄</span>
+                          <span>{formatMoney(Math.ceil(li.unitCost * (po.fxRate || 1) * 100) / 100, po.shopCurrency ?? "USD")}</span>
                         </div>
                       )}
                     </div>

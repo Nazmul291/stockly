@@ -939,9 +939,9 @@ export function CreatePurchaseOrderModal({
                 <span style={{ width: 24 }} />
                 <span style={{ flex: 1 }}>Product</span>
                 <span style={{ width: 80 }}>SKU</span>
-                <span style={{ width: 85, textAlign: "right" }}>
-                  Price
-                  {isForeignCurrency && <span style={{ display: "block", fontSize: 10, color: "#4f46e5", fontWeight: 600 }}>({shopCurrency} ⇄ {currency})</span>}
+                <span style={{ width: 95, textAlign: "right" }}>
+                  Price ({shopCurrency})
+                  {isForeignCurrency && <span style={{ display: "block", fontSize: 10, color: "#4f46e5", fontWeight: 600 }}>(⇄ {currency})</span>}
                 </span>
                 <span style={{ width: 105, textAlign: "right" }}>
                   Unit cost ({currency})
@@ -969,19 +969,26 @@ export function CreatePurchaseOrderModal({
                       aria-label={`SKU for ${l.productTitle ?? "product"}`}
                       style={{ width: 80, boxSizing: "border-box", border: "1px solid #d1d5db", borderRadius: 6, padding: "3px 8px", fontSize: 12 }}
                     />
-                    <div style={{ width: 85, textAlign: "right", flexShrink: 0 }}>
-                      {l.price != null && !isNaN(parseFloat(l.price)) && (
+                    <div style={{ width: 95, textAlign: "right", flexShrink: 0 }}>
+                      {l.price != null && !isNaN(parseFloat(l.price)) ? (
                         <>
-                          <div style={{ fontSize: 13, color: "#374151" }}>{formatMoney(parseFloat(l.price), shopCurrency)}</div>
+                          <div style={{ fontSize: 13, color: "#111827", fontWeight: 500 }}>
+                            {formatMoney(parseFloat(l.price), shopCurrency)}
+                          </div>
                           {isForeignCurrency && (
-                            <div style={{ fontSize: 10.5, color: "#4f46e5", fontWeight: 600, marginTop: 1 }}>
-                              ⇄ {formatMoney(parseFloat(l.price) / fxRate, currency)}
+                            <div style={{ fontSize: 11, color: "#4f46e5", fontWeight: 600, marginTop: 2, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3 }}>
+                              <span>⇄</span>
+                              <span>{formatMoney(parseFloat(l.price) / fxRate, currency)}</span>
+                            </div>
+                          )}
+                          {l.compareAtPrice != null && !isNaN(parseFloat(l.compareAtPrice)) && (
+                            <div style={{ fontSize: 11, color: "#9ca3af", textDecoration: "line-through", marginTop: 1 }}>
+                              {formatMoney(parseFloat(l.compareAtPrice), shopCurrency)}
                             </div>
                           )}
                         </>
-                      )}
-                      {l.compareAtPrice != null && !isNaN(parseFloat(l.compareAtPrice)) && (
-                        <div style={{ fontSize: 11, color: "#9ca3af", textDecoration: "line-through" }}>{formatMoney(parseFloat(l.compareAtPrice), shopCurrency)}</div>
+                      ) : (
+                        <span style={{ color: "#9ca3af" }}>—</span>
                       )}
                     </div>
                     <div style={{ width: 105, textAlign: "right", flexShrink: 0 }}>
