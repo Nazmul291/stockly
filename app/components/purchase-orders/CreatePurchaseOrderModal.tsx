@@ -350,7 +350,7 @@ export function CreatePurchaseOrderModal({
 
   async function handleAiDetectPlatformUrl() {
     if (!activeProductId) {
-      setAiDetectMsg({ type: "info", text: "Please select a product first to detect its platform URL." });
+      setAiDetectMsg({ type: "info", text: "Please select a product first to detect its product URL." });
       return;
     }
 
@@ -370,7 +370,7 @@ export function CreatePurchaseOrderModal({
         if (data.error === "AI_CREDITS_EXHAUSTED") {
           setAiDetectMsg({ type: "error", text: data.explanation || "AI credits exhausted. Upgrade plan or buy more credits." });
         } else {
-          setAiDetectMsg({ type: "error", text: data.explanation || data.error || "Failed to detect platform URL with AI." });
+          setAiDetectMsg({ type: "error", text: data.explanation || data.error || "Failed to detect product URL with AI." });
         }
         return;
       }
@@ -383,17 +383,17 @@ export function CreatePurchaseOrderModal({
         }
         setAiDetectMsg({
           type: "success",
-          text: `✨ Detected ${data.supplier?.platformName || "Platform"} URL from product metadata!`,
+          text: `✨ Detected product link (${data.supplier?.platformName || "Platform"}) from product metadata!`,
         });
       } else if (data.supplier?.name) {
         setAiDetectMsg({
           type: "info",
-          text: `AI identified supplier "${data.supplier.name}", but no direct platform link was found in metafields.`,
+          text: `AI identified supplier "${data.supplier.name}", but no direct product link was found in metafields.`,
         });
       } else {
         setAiDetectMsg({
           type: "info",
-          text: "No supplier or platform URL found in this product's metafields.",
+          text: "No supplier or product URL found in this product's metafields.",
         });
       }
     } catch (err) {
@@ -887,7 +887,7 @@ export function CreatePurchaseOrderModal({
               <div style={{ marginBottom: 10 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
                   <label style={{ fontSize: 12, fontWeight: 600, color: "#374151", margin: 0 }}>
-                    Product / Platform URL <span style={{ color: "#dc2626" }}>*</span>
+                    Product URL <span style={{ color: "#dc2626" }}>*</span>
                   </label>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     {aiCreditsLeft !== null && (

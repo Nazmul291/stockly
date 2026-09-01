@@ -68,7 +68,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       return Response.json({ success: false, error: "Select a supplier first." });
     }
     if (orderType === "platform" && !platformUrl) {
-      return Response.json({ success: false, error: "Product / Platform URL is required for platform orders." });
+      return Response.json({ success: false, error: "Product URL is required for platform orders." });
     }
 
     const locationId = ((form.get("locationId") as string) ?? "").trim() || null;
