@@ -242,6 +242,15 @@ export type SupervisedReorderGroup = {
   lines: PreviewLine[];
 };
 
+function isGiftCardOrVirtual(title?: string | null, productType?: string | null, isGiftCardFlag?: boolean): boolean {
+  if (isGiftCardFlag === true) return true;
+  const t = (title || "").toLowerCase();
+  const pt = (productType || "").toLowerCase();
+  if (pt.includes("gift card") || pt.includes("gift_card") || pt === "giftcard" || pt === "gift") return true;
+  if (t.includes("gift card") || t.includes("gift-card") || t.includes("giftcard") || t.includes("gift voucher") || t.includes("e-gift")) return true;
+  return false;
+}
+
 export async function getSupervisedReorderGroups(
   shop: string,
   admin?: AdminApiContext,
@@ -252,6 +261,7 @@ export async function getSupervisedReorderGroups(
       where: {
         shop,
         currentQuantity: { lt: 0 }, // Negative stock / oversold / backorders
+        inventoryStatus: { not: "deactivated" },
       },
       orderBy: { currentQuantity: "asc" }, // Most negative first
     }),
@@ -260,7 +270,10 @@ export async function getSupervisedReorderGroups(
 
   const defaultLeadTime = settings?.supplierLeadTimeDays ?? 7;
   const suppliersById = new Map(suppliers.map((s) => [s.id, s]));
-  const seenVariantIds = new Set(rows.map((r) => r.variantId.toString()));
+
+  // Pre-filter database rows that are obviously gift cards by title
+  const candidateDbRows = rows.filter((r) => !isGiftCardOrVirtual(r.productTitle));
+  const seenVariantIds = new Set<string>();
 
   const byGroup = new Map<string, { meta: SupervisedReorderGroup; lines: PreviewLine[] }>();
   const unassignedKey = "__unassigned__";
@@ -332,14 +345,67 @@ export async function getSupervisedReorderGroups(
     byGroup.get(groupKey)!.lines.push(line);
   }
 
-  // 1. Add tracked rows from DB
-  for (const row of rows) {
+  // If admin is available, verify tracking & physical status with Shopify
+  const untrackedVariantIds = new Set<string>();
+
+  if (admin && candidateDbRows.length > 0) {
+    const CHUNK_SIZE = 50;
+    for (let i = 0; i < candidateDbRows.length; i += CHUNK_SIZE) {
+      const chunk = candidateDbRows.slice(i, i + CHUNK_SIZE);
+      const gids = chunk.map((r) => `gid://shopify/ProductVariant/${r.variantId}`);
+      try {
+        const verifyRes = await admin.graphql(
+          `query VerifyVariants($ids: [ID!]!) {
+            nodes(ids: $ids) {
+              ... on ProductVariant {
+                id
+                product {
+                  id
+                  title
+                  isGiftCard
+                  productType
+                }
+                inventoryItem {
+                  id
+                  tracked
+                  requiresShipping
+                }
+              }
+            }
+          }`,
+          { variables: { ids: gids } },
+        );
+        const verifyJson = await verifyRes.json();
+        for (const node of verifyJson.data?.nodes ?? []) {
+          if (!node || !node.id) continue;
+          const vId = node.id.split("/").pop();
+          const isTracked = node.inventoryItem?.tracked === true;
+          const requiresShipping = node.inventoryItem?.requiresShipping === true;
+          const isGiftCard = isGiftCardOrVirtual(node.product?.title, node.product?.productType, node.product?.isGiftCard);
+
+          if (!isTracked || !requiresShipping || isGiftCard) {
+            untrackedVariantIds.add(String(vId));
+          }
+        }
+      } catch (err) {
+        console.warn("Failed to verify variant tracking status:", err);
+      }
+    }
+  }
+
+  // 1. Add valid tracked rows from DB
+  for (const row of candidateDbRows) {
+    const vIdStr = row.variantId.toString();
+    // Skip if untracked in Shopify, digital, or gift card
+    if (untrackedVariantIds.has(vIdStr)) continue;
+
+    seenVariantIds.add(vIdStr);
     const deficit = Math.abs(row.currentQuantity);
     const isPlatform = row.lastOrderType === "platform" || (!row.supplierId && !!row.supplierUrl);
 
     const line: PreviewLine = {
       productId: row.productId.toString(),
-      variantId: row.variantId.toString(),
+      variantId: vIdStr,
       productTitle: row.productTitle,
       variantTitle: row.variantTitle,
       sku: row.sku,
@@ -367,7 +433,7 @@ export async function getSupervisedReorderGroups(
   if (admin) {
     const SHOPIFY_NEGATIVE_QUERY = `
       query GetLiveNegativeProducts($first: Int!) {
-        products(first: $first, sortKey: UPDATED_AT, reverse: true) {
+        products(first: $first, query: "status:active", sortKey: UPDATED_AT, reverse: true) {
           edges {
             node {
               id
@@ -407,13 +473,13 @@ export async function getSupervisedReorderGroups(
     `;
 
     try {
-      const res = await admin.graphql(SHOPIFY_NEGATIVE_QUERY, { variables: { first: 25 } });
+      const res = await admin.graphql(SHOPIFY_NEGATIVE_QUERY, { variables: { first: 30 } });
       const json = await res.json();
 
       for (const pEdge of json.data?.products?.edges ?? []) {
         const p = pEdge.node;
-        const isGiftCard = p.isGiftCard === true || p.productType?.toLowerCase()?.includes("gift card") || p.title?.toLowerCase()?.includes("gift card");
-        if (isGiftCard) continue; // Exclude gift cards
+        // Strictly exclude gift cards or virtual items
+        if (isGiftCardOrVirtual(p.title, p.productType, p.isGiftCard)) continue;
 
         const productId = p.id.split("/").pop() || p.id;
         const featuredImage = p.featuredMedia?.preview?.image?.url || null;
@@ -422,8 +488,8 @@ export async function getSupervisedReorderGroups(
         for (const vEdge of p.variants?.edges ?? []) {
           const v = vEdge.node;
 
-          // Exclude untracked inventory or digital/virtual items
-          if (v.inventoryItem?.tracked === false || v.inventoryItem?.requiresShipping === false) {
+          // STRICT CHECK: MUST be tracked in Shopify AND MUST require shipping (physical product)
+          if (v.inventoryItem?.tracked !== true || v.inventoryItem?.requiresShipping !== true) {
             continue;
           }
 
