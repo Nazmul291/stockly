@@ -25,6 +25,9 @@ export type PurchaseOrderDetailData = {
   platformName?: string | null;
   platformUrl?: string | null;
   platformOrderId?: string | null;
+  trackingNumber?: string | null;
+  trackingUrl?: string | null;
+  carrier?: string | null;
   totalCost: number | null;
   referenceNumber: string | null;
   supplierNote: string | null;
@@ -220,6 +223,17 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
   const [supplierNote, setSupplierNote] = useState(po.supplierNote ?? "");
   const [terms, setTerms] = useState(po.terms ?? "");
   const [tagsInput, setTagsInput] = useState(po.tags.join(", "));
+
+  const [isEditingTracking, setIsEditingTracking] = useState(false);
+  const [trackingNum, setTrackingNum] = useState(po.trackingNumber ?? "");
+  const [carrier, setCarrier] = useState(po.carrier ?? "");
+  const [trackingUrl, setTrackingUrl] = useState(po.trackingUrl ?? "");
+
+  useEffect(() => {
+    setTrackingNum(po.trackingNumber ?? "");
+    setCarrier(po.carrier ?? "");
+    setTrackingUrl(po.trackingUrl ?? "");
+  }, [po.trackingNumber, po.carrier, po.trackingUrl]);
 
   useEffect(() => {
     if (actionFetcher.state === "idle" && actionFetcher.data?.success) {
@@ -449,6 +463,148 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
         </PartyCard>
       </div>
 
+      {/* Shipment Tracking Section */}
+      <div style={{ marginBottom: 16, padding: "12px 16px", background: "#f8fafc", borderRadius: 8, border: "1px solid #e2e8f0" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: isEditingTracking || po.trackingNumber ? 10 : 0 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <span style={{ fontSize: 16 }}>📦</span>
+            <span style={{ fontSize: 13, fontWeight: 700, color: "#1e293b" }}>Shipment Tracking</span>
+            {po.trackingNumber && (
+              <span style={{ fontSize: 11, fontWeight: 600, color: "#059669", background: "#ecfdf5", border: "1px solid #a7f3d0", padding: "1px 8px", borderRadius: 12 }}>
+                Active
+              </span>
+            )}
+          </div>
+          {!isEditingTracking && (
+            <button
+              type="button"
+              onClick={() => setIsEditingTracking(true)}
+              style={{ background: "#fff", border: "1px solid #cbd5e1", borderRadius: 6, padding: "3px 10px", fontSize: 12, fontWeight: 600, color: "#475569", cursor: "pointer" }}
+            >
+              {po.trackingNumber ? "Edit Tracking" : "+ Add Tracking Number"}
+            </button>
+          )}
+        </div>
+
+        {isEditingTracking ? (
+          <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: 8, padding: 12, marginTop: 8 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10, marginBottom: 10 }}>
+              <div>
+                <label style={{ display: "block", fontSize: 11, fontWeight: 600, color: "#64748b", marginBottom: 3 }}>
+                  Tracking Number *
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. LP005123456789, 1Z999999..."
+                  value={trackingNum}
+                  onChange={(e) => setTrackingNum(e.target.value)}
+                  style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box" }}
+                />
+              </div>
+              <div>
+                <label style={{ display: "block", fontSize: 11, fontWeight: 600, color: "#64748b", marginBottom: 3 }}>
+                  Carrier / Courier (Optional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. AliExpress Standard, DHL, FedEx, YunExpress"
+                  value={carrier}
+                  onChange={(e) => setCarrier(e.target.value)}
+                  style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box" }}
+                />
+              </div>
+            </div>
+            <div style={{ marginBottom: 12 }}>
+              <label style={{ display: "block", fontSize: 11, fontWeight: 600, color: "#64748b", marginBottom: 3 }}>
+                Custom Tracking Link (Optional)
+              </label>
+              <input
+                type="url"
+                placeholder="https://... (Leave blank to use universal tracker)"
+                value={trackingUrl}
+                onChange={(e) => setTrackingUrl(e.target.value)}
+                style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box" }}
+              />
+            </div>
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setTrackingNum(po.trackingNumber || "");
+                  setCarrier(po.carrier || "");
+                  setTrackingUrl(po.trackingUrl || "");
+                  setIsEditingTracking(false);
+                }}
+                style={{ background: "#f1f5f9", border: "1px solid #cbd5e1", borderRadius: 6, padding: "5px 12px", fontSize: 12, fontWeight: 600, color: "#475569", cursor: "pointer" }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  actionFetcher.submit(
+                    {
+                      intent: "update_tracking",
+                      trackingNumber: trackingNum.trim(),
+                      carrier: carrier.trim(),
+                      trackingUrl: trackingUrl.trim(),
+                    },
+                    { method: "post" }
+                  );
+                  setIsEditingTracking(false);
+                }}
+                style={{ background: "#059669", border: "none", borderRadius: 6, padding: "5px 14px", fontSize: 12, fontWeight: 600, color: "#fff", cursor: "pointer" }}
+              >
+                Save Tracking
+              </button>
+            </div>
+          </div>
+        ) : po.trackingNumber ? (
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, background: "#fff", border: "1px solid #e2e8f0", borderRadius: 8, padding: "10px 14px" }}>
+            <div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span style={{ fontSize: 14, fontWeight: 700, color: "#0f172a", fontFamily: "monospace", letterSpacing: "0.5px" }}>
+                  {po.trackingNumber}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (po.trackingNumber) {
+                      navigator.clipboard.writeText(po.trackingNumber);
+                      alert("Tracking number copied to clipboard!");
+                    }
+                  }}
+                  title="Copy tracking number"
+                  style={{ background: "#f1f5f9", border: "1px solid #cbd5e1", borderRadius: 4, padding: "2px 6px", fontSize: 11, cursor: "pointer", color: "#475569" }}
+                >
+                  📋 Copy
+                </button>
+              </div>
+              {po.carrier && (
+                <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>
+                  Carrier: <strong>{po.carrier}</strong>
+                </div>
+              )}
+            </div>
+            <div>
+              <a
+                href={po.trackingUrl && po.trackingUrl.trim() ? po.trackingUrl.trim() : `https://t.17track.net/en#nums=${encodeURIComponent(po.trackingNumber.trim())}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "#0284c7", color: "#fff", textDecoration: "none", padding: "6px 12px", borderRadius: 6, fontSize: 12, fontWeight: 600 }}
+              >
+                Track Package ↗
+              </a>
+            </div>
+          </div>
+        ) : (
+          <div style={{ fontSize: 12, color: "#94a3b8" }}>
+            No tracking number added yet. Click &ldquo;+ Add Tracking Number&rdquo; once your supplier or platform confirms dispatch.
+          </div>
+        )}
+      </div>
+
       <div style={{ marginBottom: 16, padding: "12px 16px", background: "#f9fafb", borderRadius: 8, border: "1px solid #e5e7eb" }}>
         <p style={{ margin: "0 0 10px", fontSize: 13, fontWeight: 600, color: "#111827" }}>Purchase order details</p>
         {isDraft ? (
@@ -599,9 +755,16 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
         </table>
       </div>
 
-      <p style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>
-        Total: {po.totalCost != null ? `$${po.totalCost.toFixed(2)}` : "—"}
-      </p>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginBottom: 4, flexWrap: "wrap" }}>
+        <span style={{ fontSize: 15, fontWeight: 700, color: "#111827" }}>
+          Total: {po.totalCost != null ? formatMoney(po.totalCost, po.currency ?? "USD") : "—"}
+        </span>
+        {isForeignCurrency && po.totalCost != null && (
+          <span style={{ fontSize: 13, color: "#059669", fontWeight: 600 }}>
+            (⇄ {formatMoney(Math.ceil(po.totalCost * (po.fxRate || 1) * 100) / 100, po.shopCurrency ?? "USD")} in {po.shopCurrency})
+          </span>
+        )}
+      </div>
       {missingCostCount > 0 && (
         <p style={{ fontSize: 12, color: "#92400e", marginBottom: 20 }}>
           Excludes {missingCostCount} item{missingCostCount !== 1 ? "s" : ""} with no unit cost set — the total above is incomplete.

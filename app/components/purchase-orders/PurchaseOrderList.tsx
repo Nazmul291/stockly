@@ -18,6 +18,7 @@ export type PurchaseOrderRow = {
   supplierName: string;
   status: PurchaseOrderStatusValue;
   lineItemCount: number;
+  trackingNumber?: string | null;
   totalCost: number | null;
   createdAt: string;
 };
@@ -91,9 +92,16 @@ export function PurchaseOrderList({ orders, activeStatus }: { orders: PurchaseOr
                 return (
                   <tr key={po.id} style={{ borderBottom: "1px solid #f3f4f6" }}>
                     <td style={{ padding: "10px 12px" }}>
-                      <Link to={`/app/purchase-orders/${po.id}`} style={{ color: "#111827", fontWeight: 600, textDecoration: "none" }}>
-                        #{po.poNumber}
-                      </Link>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                        <Link to={`/app/purchase-orders/${po.id}`} style={{ color: "#111827", fontWeight: 600, textDecoration: "none" }}>
+                          #{po.poNumber}
+                        </Link>
+                        {po.trackingNumber && (
+                          <span style={{ fontSize: 11, color: "#0284c7", background: "#f0f9ff", border: "1px solid #bae6fd", padding: "1px 6px", borderRadius: 6, fontFamily: "monospace", width: "fit-content" }} title={`Tracking: ${po.trackingNumber}`}>
+                            📦 {po.trackingNumber}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td style={{ padding: "10px 12px", color: "#374151" }}>
                       {isPlatform ? (

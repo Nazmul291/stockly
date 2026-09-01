@@ -500,6 +500,10 @@ model PurchaseOrder {
 
   expectedDeliveryAt DateTime? @map("expected_delivery_at") @db.Timestamptz
 
+  trackingNumber     String?   @map("tracking_number") @db.VarChar(100)
+  trackingUrl        String?   @map("tracking_url") @db.VarChar(2000)
+  carrier            String?   @db.VarChar(100)
+
   // Stamped when the order is sent, from the store's supplierConfirmDays.
   // Frozen per-order on purpose: changing the store setting must not silently
   // move a deadline the supplier was already told in writing.

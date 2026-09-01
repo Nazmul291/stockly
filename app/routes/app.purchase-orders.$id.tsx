@@ -59,6 +59,9 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
     platformName: po.platformName,
     platformUrl: po.platformUrl,
     platformOrderId: po.platformOrderId,
+    trackingNumber: po.trackingNumber,
+    trackingUrl: po.trackingUrl,
+    carrier: po.carrier,
     totalCost: po.totalCost,
     referenceNumber: po.referenceNumber,
     supplierNote: po.supplierNote,
@@ -251,6 +254,18 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       return { success: false as const, error: "Only an ordered purchase order can be marked as sent." };
     }
     await prisma.purchaseOrder.updateMany({ where: { id, shop }, data: { sentToSupplierAt: new Date() } });
+    invalidateShopCache(shop);
+    return { success: true as const, intent };
+  }
+
+  if (intent === "update_tracking") {
+    const trackingNumber = ((form.get("trackingNumber") as string) ?? "").trim() || null;
+    const trackingUrl = ((form.get("trackingUrl") as string) ?? "").trim() || null;
+    const carrier = ((form.get("carrier") as string) ?? "").trim() || null;
+    await prisma.purchaseOrder.updateMany({
+      where: { id, shop },
+      data: { trackingNumber, trackingUrl, carrier },
+    });
     invalidateShopCache(shop);
     return { success: true as const, intent };
   }

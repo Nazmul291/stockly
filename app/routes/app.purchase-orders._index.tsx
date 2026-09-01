@@ -54,6 +54,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     supplierName: po.supplier?.name ?? po.platformName ?? "Platform Order",
     status: po.status,
     lineItemCount: po._count.lineItems,
+    trackingNumber: po.trackingNumber,
     totalCost: po.totalCost,
     createdAt: po.createdAt.toISOString(),
   }));
