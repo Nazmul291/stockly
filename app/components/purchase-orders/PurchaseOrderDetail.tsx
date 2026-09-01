@@ -14,6 +14,124 @@ function formatMoney(n: number, curr = "USD"): string {
   return `${sym}${n.toFixed(2)}`;
 }
 
+export type TrackingProviderKey =
+  | "17track"
+  | "parcelsapp"
+  | "ship24"
+  | "aftership"
+  | "postal_ninja"
+  | "cainiao"
+  | "yunexpress"
+  | "dhl"
+  | "fedex"
+  | "ups"
+  | "usps"
+  | "royal_mail"
+  | "custom";
+
+export const TRACKING_PROVIDERS: {
+  id: TrackingProviderKey;
+  name: string;
+  badge: string;
+  getUrl: (trackingNumber: string, customUrl?: string) => string;
+}[] = [
+  {
+    id: "17track",
+    name: "17TRACK (Universal / Global — 2,400+ Carriers)",
+    badge: "17TRACK",
+    getUrl: (n) => `https://t.17track.net/en#nums=${encodeURIComponent(n)}`,
+  },
+  {
+    id: "parcelsapp",
+    name: "ParcelsApp (Global & Postal Specialist)",
+    badge: "ParcelsApp",
+    getUrl: (n) => `https://parcelsapp.com/en/tracking/${encodeURIComponent(n)}`,
+  },
+  {
+    id: "ship24",
+    name: "Ship24 (Universal eCommerce)",
+    badge: "Ship24",
+    getUrl: (n) => `https://www.ship24.com/tracking?p=${encodeURIComponent(n)}`,
+  },
+  {
+    id: "aftership",
+    name: "AfterShip (Global)",
+    badge: "AfterShip",
+    getUrl: (n) => `https://www.aftership.com/track/${encodeURIComponent(n)}`,
+  },
+  {
+    id: "postal_ninja",
+    name: "Postal Ninja (Universal Postal)",
+    badge: "Postal Ninja",
+    getUrl: (n) => `https://postal.ninja/en/track/${encodeURIComponent(n)}`,
+  },
+  {
+    id: "cainiao",
+    name: "Cainiao / AliExpress Logistics",
+    badge: "Cainiao / AliExpress",
+    getUrl: (n) => `https://global.cainiao.com/newDetail.html?mailNoList=${encodeURIComponent(n)}`,
+  },
+  {
+    id: "yunexpress",
+    name: "YunExpress",
+    badge: "YunExpress",
+    getUrl: (n) => `https://www.yuntrack.com/parcelTracking?pNumbers=${encodeURIComponent(n)}`,
+  },
+  {
+    id: "dhl",
+    name: "DHL Express",
+    badge: "DHL Express",
+    getUrl: (n) => `https://www.dhl.com/global-en/home/tracking/tracking-express.html?submit=1&tracking-id=${encodeURIComponent(n)}`,
+  },
+  {
+    id: "fedex",
+    name: "FedEx",
+    badge: "FedEx",
+    getUrl: (n) => `https://www.fedex.com/fedextrack/?trknbr=${encodeURIComponent(n)}`,
+  },
+  {
+    id: "ups",
+    name: "UPS",
+    badge: "UPS",
+    getUrl: (n) => `https://www.ups.com/track?tracknum=${encodeURIComponent(n)}`,
+  },
+  {
+    id: "usps",
+    name: "USPS (United States Postal)",
+    badge: "USPS",
+    getUrl: (n) => `https://tools.usps.com/go/TrackConfirmAction?tLabels=${encodeURIComponent(n)}`,
+  },
+  {
+    id: "royal_mail",
+    name: "Royal Mail (United Kingdom)",
+    badge: "Royal Mail",
+    getUrl: (n) => `https://www.royalmail.com/track-your-item#/tracking-results/${encodeURIComponent(n)}`,
+  },
+  {
+    id: "custom",
+    name: "Custom Carrier URL (Direct Link)",
+    badge: "Custom Link",
+    getUrl: (n, customUrl) => (customUrl && customUrl.trim() ? customUrl.trim() : `https://t.17track.net/en#nums=${encodeURIComponent(n)}`),
+  },
+];
+
+function detectProviderFromUrl(url?: string | null): TrackingProviderKey {
+  if (!url) return "17track";
+  if (url.includes("17track.net")) return "17track";
+  if (url.includes("parcelsapp.com")) return "parcelsapp";
+  if (url.includes("ship24.com")) return "ship24";
+  if (url.includes("aftership.com")) return "aftership";
+  if (url.includes("postal.ninja")) return "postal_ninja";
+  if (url.includes("cainiao.com")) return "cainiao";
+  if (url.includes("yuntrack.com") || url.includes("yunexpress.com")) return "yunexpress";
+  if (url.includes("dhl.com")) return "dhl";
+  if (url.includes("fedex.com")) return "fedex";
+  if (url.includes("ups.com")) return "ups";
+  if (url.includes("usps.com")) return "usps";
+  if (url.includes("royalmail.com")) return "royal_mail";
+  return "custom";
+}
+
 export type PurchaseOrderDetailData = {
   id: string;
   poNumber: number;
@@ -228,11 +346,13 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
   const [trackingNum, setTrackingNum] = useState(po.trackingNumber ?? "");
   const [carrier, setCarrier] = useState(po.carrier ?? "");
   const [trackingUrl, setTrackingUrl] = useState(po.trackingUrl ?? "");
+  const [provider, setProvider] = useState<TrackingProviderKey>(() => detectProviderFromUrl(po.trackingUrl));
 
   useEffect(() => {
     setTrackingNum(po.trackingNumber ?? "");
     setCarrier(po.carrier ?? "");
     setTrackingUrl(po.trackingUrl ?? "");
+    setProvider(detectProviderFromUrl(po.trackingUrl));
   }, [po.trackingNumber, po.carrier, po.trackingUrl]);
 
   useEffect(() => {
@@ -488,6 +608,29 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
 
         {isEditingTracking ? (
           <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: 8, padding: 12, marginTop: 8 }}>
+            <div style={{ marginBottom: 10 }}>
+              <label style={{ display: "block", fontSize: 11, fontWeight: 600, color: "#64748b", marginBottom: 4 }}>
+                Tracking Service / Universal Tracker
+              </label>
+              <select
+                value={provider}
+                onChange={(e) => {
+                  const p = e.target.value as TrackingProviderKey;
+                  setProvider(p);
+                  if (p !== "custom") {
+                    setTrackingUrl("");
+                  }
+                }}
+                style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box", background: "#fff" }}
+              >
+                {TRACKING_PROVIDERS.map((tp) => (
+                  <option key={tp.id} value={tp.id}>
+                    {tp.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10, marginBottom: 10 }}>
               <div>
                 <label style={{ display: "block", fontSize: 11, fontWeight: 600, color: "#64748b", marginBottom: 3 }}>
@@ -503,7 +646,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
               </div>
               <div>
                 <label style={{ display: "block", fontSize: 11, fontWeight: 600, color: "#64748b", marginBottom: 3 }}>
-                  Carrier / Courier (Optional)
+                  Carrier / Courier Name
                 </label>
                 <input
                   type="text"
@@ -514,18 +657,68 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                 />
               </div>
             </div>
-            <div style={{ marginBottom: 12 }}>
-              <label style={{ display: "block", fontSize: 11, fontWeight: 600, color: "#64748b", marginBottom: 3 }}>
-                Custom Tracking Link (Optional)
-              </label>
-              <input
-                type="url"
-                placeholder="https://... (Leave blank to use universal tracker)"
-                value={trackingUrl}
-                onChange={(e) => setTrackingUrl(e.target.value)}
-                style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box" }}
-              />
+
+            {/* Quick Carrier Selection Chips */}
+            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
+              <span style={{ fontSize: 11, color: "#94a3b8" }}>Quick pick:</span>
+              {[
+                { name: "AliExpress", prov: "cainiao" as TrackingProviderKey },
+                { name: "DHL", prov: "dhl" as TrackingProviderKey },
+                { name: "FedEx", prov: "fedex" as TrackingProviderKey },
+                { name: "UPS", prov: "ups" as TrackingProviderKey },
+                { name: "USPS", prov: "usps" as TrackingProviderKey },
+                { name: "YunExpress", prov: "yunexpress" as TrackingProviderKey },
+                { name: "4PX", prov: "17track" as TrackingProviderKey },
+                { name: "Yanwen", prov: "17track" as TrackingProviderKey },
+                { name: "Royal Mail", prov: "royal_mail" as TrackingProviderKey },
+                { name: "17TRACK", prov: "17track" as TrackingProviderKey },
+                { name: "ParcelsApp", prov: "parcelsapp" as TrackingProviderKey },
+              ].map((c) => (
+                <button
+                  key={c.name}
+                  type="button"
+                  onClick={() => {
+                    setCarrier(c.name);
+                    setProvider(c.prov);
+                  }}
+                  style={{
+                    background: carrier.toLowerCase().includes(c.name.toLowerCase()) ? "#dbeafe" : "#f1f5f9",
+                    color: carrier.toLowerCase().includes(c.name.toLowerCase()) ? "#1e40af" : "#475569",
+                    border: `1px solid ${carrier.toLowerCase().includes(c.name.toLowerCase()) ? "#bfdbfe" : "#e2e8f0"}`,
+                    borderRadius: 12,
+                    padding: "2px 8px",
+                    fontSize: 11,
+                    cursor: "pointer",
+                    fontWeight: 500,
+                  }}
+                >
+                  {c.name}
+                </button>
+              ))}
             </div>
+
+            {provider === "custom" && (
+              <div style={{ marginBottom: 12 }}>
+                <label style={{ display: "block", fontSize: 11, fontWeight: 600, color: "#64748b", marginBottom: 3 }}>
+                  Custom Tracking Link *
+                </label>
+                <input
+                  type="url"
+                  placeholder="https://..."
+                  value={trackingUrl}
+                  onChange={(e) => setTrackingUrl(e.target.value)}
+                  style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box" }}
+                />
+              </div>
+            )}
+
+            {trackingNum.trim() && (
+              <div style={{ fontSize: 11, color: "#0284c7", background: "#f0f9ff", border: "1px solid #bae6fd", borderRadius: 6, padding: "5px 10px", marginBottom: 10, wordBreak: "break-all" }}>
+                <strong>Live Link:</strong>{" "}
+                {TRACKING_PROVIDERS.find((p) => p.id === provider)?.getUrl(trackingNum.trim(), trackingUrl) || "—"}
+              </div>
+            )}
+
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <button
                 type="button"
@@ -533,6 +726,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                   setTrackingNum(po.trackingNumber || "");
                   setCarrier(po.carrier || "");
                   setTrackingUrl(po.trackingUrl || "");
+                  setProvider(detectProviderFromUrl(po.trackingUrl));
                   setIsEditingTracking(false);
                 }}
                 style={{ background: "#f1f5f9", border: "1px solid #cbd5e1", borderRadius: 6, padding: "5px 12px", fontSize: 12, fontWeight: 600, color: "#475569", cursor: "pointer" }}
@@ -543,12 +737,16 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                 type="button"
                 disabled={busy}
                 onClick={() => {
+                  const resolvedUrl =
+                    provider === "custom"
+                      ? trackingUrl.trim()
+                      : TRACKING_PROVIDERS.find((p) => p.id === provider)?.getUrl(trackingNum.trim()) || "";
                   actionFetcher.submit(
                     {
                       intent: "update_tracking",
                       trackingNumber: trackingNum.trim(),
                       carrier: carrier.trim(),
-                      trackingUrl: trackingUrl.trim(),
+                      trackingUrl: resolvedUrl,
                     },
                     { method: "post" }
                   );
@@ -563,7 +761,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
         ) : po.trackingNumber ? (
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, background: "#fff", border: "1px solid #e2e8f0", borderRadius: 8, padding: "10px 14px" }}>
             <div>
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                 <span style={{ fontSize: 14, fontWeight: 700, color: "#0f172a", fontFamily: "monospace", letterSpacing: "0.5px" }}>
                   {po.trackingNumber}
                 </span>
@@ -580,21 +778,28 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                 >
                   📋 Copy
                 </button>
+                <span style={{ fontSize: 11, fontWeight: 600, color: "#4338ca", background: "#eef2ff", border: "1px solid #c7d2fe", padding: "1px 8px", borderRadius: 10 }}>
+                  {TRACKING_PROVIDERS.find((p) => p.id === detectProviderFromUrl(po.trackingUrl))?.badge || "Tracker"}
+                </span>
               </div>
               {po.carrier && (
-                <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>
+                <div style={{ fontSize: 12, color: "#64748b", marginTop: 3 }}>
                   Carrier: <strong>{po.carrier}</strong>
                 </div>
               )}
             </div>
             <div>
               <a
-                href={po.trackingUrl && po.trackingUrl.trim() ? po.trackingUrl.trim() : `https://t.17track.net/en#nums=${encodeURIComponent(po.trackingNumber.trim())}`}
+                href={
+                  po.trackingUrl && po.trackingUrl.trim()
+                    ? po.trackingUrl.trim()
+                    : `https://t.17track.net/en#nums=${encodeURIComponent(po.trackingNumber.trim())}`
+                }
                 target="_blank"
                 rel="noopener noreferrer"
                 style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "#0284c7", color: "#fff", textDecoration: "none", padding: "6px 12px", borderRadius: 6, fontSize: 12, fontWeight: 600 }}
               >
-                Track Package ↗
+                Track on {TRACKING_PROVIDERS.find((p) => p.id === detectProviderFromUrl(po.trackingUrl))?.badge || "Carrier"} ↗
               </a>
             </div>
           </div>
