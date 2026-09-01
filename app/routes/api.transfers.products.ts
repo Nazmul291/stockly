@@ -3,7 +3,7 @@ import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
 
 const TRANSFER_PRODUCTS_QUERY = `
-  query GetTransferCandidateProducts($first: Int!, $query: String) {
+  query GetTransferCandidateProducts($first: Int!, $variantsFirst: Int!, $inventoryLevelsFirst: Int!, $query: String) {
     products(first: $first, query: $query, sortKey: UPDATED_AT, reverse: true) {
       edges {
         node {
@@ -18,7 +18,7 @@ const TRANSFER_PRODUCTS_QUERY = `
               }
             }
           }
-          variants(first: 50) {
+          variants(first: $variantsFirst) {
             edges {
               node {
                 id
@@ -30,7 +30,7 @@ const TRANSFER_PRODUCTS_QUERY = `
                 }
                 inventoryItem {
                   id
-                  inventoryLevels(first: 25) {
+                  inventoryLevels(first: $inventoryLevelsFirst) {
                     edges {
                       node {
                         location {
@@ -80,7 +80,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
   const originLocationId = url.searchParams.get("originLocationId") || "";
   const search = (url.searchParams.get("search") ?? "").trim();
-  const first = Math.min(50, Math.max(1, parseInt(url.searchParams.get("first") || "50", 10)));
+  const first = Math.min(25, Math.max(1, parseInt(url.searchParams.get("first") || "20", 10)));
 
   // If search is empty, query without filter to return all store catalog products
   let graphqlQuery: string | undefined = undefined;
@@ -90,7 +90,12 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
   try {
     const res = await admin.graphql(TRANSFER_PRODUCTS_QUERY, {
-      variables: { first, query: graphqlQuery },
+      variables: {
+        first,
+        variantsFirst: 25,
+        inventoryLevelsFirst: 10,
+        query: graphqlQuery,
+      },
     });
     const json = await res.json();
     const edges = json.data?.products?.edges ?? [];
