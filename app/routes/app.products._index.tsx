@@ -95,7 +95,7 @@ const SYNC_PRODUCTS_GRAPHQL = `
                 inventoryItem {
                   id
                   tracked
-                  inventoryLevels(first: 50) {
+                  inventoryLevels(first: 20) {
                     edges {
                       node {
                         location { id }
@@ -217,7 +217,7 @@ async function runProductSync({ admin, shop, plan, maxProducts, threshold, monit
 
   try {
     while (hasNextPage && seenProductIds.size < maxProducts) {
-      const batchSize = Math.min(250, maxProducts - seenProductIds.size);
+      const batchSize = Math.min(25, maxProducts - seenProductIds.size);
       const filterQuery =
         monitoringFilter === "collection" && monitoringCollectionId
           ? `collection_id:${monitoringCollectionId}`
