@@ -372,6 +372,8 @@ export async function getSupervisedReorderGroups(
             node {
               id
               title
+              isGiftCard
+              productType
               featuredMedia { preview { image { url altText } } }
               variants(first: 30) {
                 edges {
@@ -383,6 +385,8 @@ export async function getSupervisedReorderGroups(
                     image { url }
                     inventoryItem {
                       id
+                      tracked
+                      requiresShipping
                       unitCost { amount }
                       inventoryLevels(first: 10) {
                         edges {
@@ -408,12 +412,21 @@ export async function getSupervisedReorderGroups(
 
       for (const pEdge of json.data?.products?.edges ?? []) {
         const p = pEdge.node;
+        const isGiftCard = p.isGiftCard === true || p.productType?.toLowerCase()?.includes("gift card") || p.title?.toLowerCase()?.includes("gift card");
+        if (isGiftCard) continue; // Exclude gift cards
+
         const productId = p.id.split("/").pop() || p.id;
         const featuredImage = p.featuredMedia?.preview?.image?.url || null;
         const featuredAlt = p.featuredMedia?.preview?.image?.altText || null;
 
         for (const vEdge of p.variants?.edges ?? []) {
           const v = vEdge.node;
+
+          // Exclude untracked inventory or digital/virtual items
+          if (v.inventoryItem?.tracked === false || v.inventoryItem?.requiresShipping === false) {
+            continue;
+          }
+
           const variantId = v.id.split("/").pop() || v.id;
           const rawQty = v.inventoryQuantity ?? 0;
 
