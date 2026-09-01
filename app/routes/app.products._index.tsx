@@ -86,7 +86,7 @@ const SYNC_PRODUCTS_GRAPHQL = `
           id title status tags vendor
           featuredMedia { preview { image { url altText } } }
           customThreshold: metafield(namespace: "stock_alert", key: "custom_threshold") { value }
-          variants(first: 100) {
+          variants(first: 50) {
             edges {
               node {
                 id title sku inventoryQuantity
@@ -95,7 +95,7 @@ const SYNC_PRODUCTS_GRAPHQL = `
                 inventoryItem {
                   id
                   tracked
-                  inventoryLevels(first: 20) {
+                  inventoryLevels(first: 10) {
                     edges {
                       node {
                         location { id }
@@ -217,7 +217,7 @@ async function runProductSync({ admin, shop, plan, maxProducts, threshold, monit
 
   try {
     while (hasNextPage && seenProductIds.size < maxProducts) {
-      const batchSize = Math.min(25, maxProducts - seenProductIds.size);
+      const batchSize = Math.min(10, maxProducts - seenProductIds.size);
       const filterQuery =
         monitoringFilter === "collection" && monitoringCollectionId
           ? `collection_id:${monitoringCollectionId}`
