@@ -111,7 +111,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
           const imageUrl = li.variant?.image?.url || li.image?.url || null;
 
           const locationLevels = (li.variant?.inventoryItem?.inventoryLevels?.edges ?? []).map(({ node: lvl }: any) => {
-            const locId = lvl.location?.id ? String(lvl.location.id).split("/").pop() : "";
+            const locId = lvl.location?.id ? String(lvl.location.id) : "";
             const avail = lvl.quantities?.find((q: any) => q.name === "available")?.quantity ?? 0;
             return {
               locationId: locId,

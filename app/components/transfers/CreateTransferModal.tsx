@@ -75,6 +75,11 @@ function Thumbnail({ imageUrl, imageAlt, size = 32 }: { imageUrl?: string | null
   );
 }
 
+function normalizeLocId(id?: string | null): string {
+  if (!id) return "";
+  return id.replace(/^gid:\/\/shopify\/Location\//, "").trim();
+}
+
 export function CreateTransferModal({
   locations,
   onClose,
@@ -115,7 +120,8 @@ export function CreateTransferModal({
     if (!preselectRows || preselectRows.length === 0) return {};
     const initial: Record<string, TransferLineState> = {};
     for (const row of preselectRows) {
-      const originAvail = row.locations?.find((l) => l.locationId === originLocationId)?.available ?? row.currentQuantity;
+      const match = row.locations?.find((l) => normalizeLocId(l.locationId) === normalizeLocId(originLocationId));
+      const originAvail = match ? match.available : row.currentQuantity;
       initial[row.variantId] = {
         key: row.variantId,
         productId: row.productId,
@@ -188,8 +194,8 @@ export function CreateTransferModal({
 
   function getLineOriginAvailable(line: TransferLineState): number {
     if (line.locations && line.locations.length > 0) {
-      const match = line.locations.find((l) => l.locationId === originLocationId);
-      if (match) return match.available;
+      const match = line.locations.find((l) => normalizeLocId(l.locationId) === normalizeLocId(originLocationId));
+      if (match !== undefined) return match.available;
     }
     return line.originAvailable ?? 0;
   }
@@ -217,7 +223,8 @@ export function CreateTransferModal({
         delete next[product.variantId];
         return next;
       }
-      const originAvail = product.locations?.find((l) => l.locationId === originLocationId)?.available ?? product.currentQuantity;
+      const match = product.locations?.find((l) => normalizeLocId(l.locationId) === normalizeLocId(originLocationId));
+      const originAvail = match ? match.available : product.currentQuantity;
       return {
         ...prev,
         [product.variantId]: {
@@ -257,7 +264,8 @@ export function CreateTransferModal({
         const next = { ...prev };
         for (const item of order.lineItems) {
           const key = `${order.id}_${item.variantId}_${item.lineItemId}`;
-          const originAvail = item.locations?.find((l) => l.locationId === originLocationId)?.available ?? 0;
+          const match = item.locations?.find((l) => normalizeLocId(l.locationId) === normalizeLocId(originLocationId));
+          const originAvail = match ? match.available : 0;
           next[key] = {
             key,
             productId: item.productId,
@@ -1414,7 +1422,8 @@ export function CreateTransferModal({
                 ) : (
                   searchResults.map((product) => {
                     const isSelected = Boolean(lines[product.variantId]);
-                    const originAvail = product.locations?.find((l) => l.locationId === originLocationId)?.available ?? product.currentQuantity;
+                    const match = product.locations?.find((l) => normalizeLocId(l.locationId) === normalizeLocId(originLocationId));
+                    const originAvail = match ? match.available : product.currentQuantity;
                     return (
                       <div
                         key={product.variantId}
@@ -1532,7 +1541,8 @@ export function CreateTransferModal({
 
                     // Check if all items in this order are available in the origin warehouse
                     const hasShortage = order.lineItems.some((li) => {
-                      const avail = li.locations?.find((l) => l.locationId === originLocationId)?.available ?? 0;
+                      const match = li.locations?.find((l) => normalizeLocId(l.locationId) === normalizeLocId(originLocationId));
+                      const avail = match ? match.available : 0;
                       return li.quantity > avail;
                     });
 
