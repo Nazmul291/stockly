@@ -7,25 +7,24 @@ import { PLAN_LIMITS, formatMaxProducts, formatMaxSuppliers } from "../../lib/pl
 // purchase orders (purchaseOrders) in app.suppliers.tsx / app.purchase-orders*.tsx,
 // coreLimitedEditionSections/deadStockAlerts in app.analytics.tsx / app.settings.tsx.
 const RESTRICTION_ROWS: { key: keyof typeof PLAN_LIMITS.basic.restrictions; label: string; comingSoon?: boolean }[] = [
+  { key: "reorderPlanner", label: "Reorder Planner (Supervised backorders & suggestions)" },
+  { key: "purchaseOrders", label: "Suppliers & purchase orders (1688 / direct)" },
   { key: "slackNotifications", label: "One-click Slack Connect" },
-  { key: "asanaTaskCreation", label: "Asana task creation" },
   { key: "klaviyoIntegration", label: "Klaviyo integration" },
+  { key: "asanaTaskCreation", label: "Asana task creation" },
   { key: "outboundWebhook", label: "Outbound webhook (Zapier/Make/ERP)" },
-  { key: "perProductThresholds", label: "Per-product thresholds" },
+  { key: "perProductThresholds", label: "Per-product custom thresholds" },
   { key: "autoRepublish", label: "Auto-republish when restocked" },
   { key: "multipleRecipients", label: "Multiple notification recipients" },
   { key: "whiteLabelEmails", label: "White-label branded emails" },
+  { key: "demandForecast", label: "Demand forecasting curves & stockout projections" },
+  { key: "customForecastRules", label: "Custom forecast rules & seasonal windows" },
+  { key: "deadStockAlerts", label: "Dead stock alerts & stagnant inventory reports" },
+  { key: "coreLimitedEditionSections", label: "Core vs. Limited-Edition catalog insights" },
   { key: "prioritySupport", label: "Priority support" },
-  { key: "coreLimitedEditionSections", label: "Core vs. Limited-Edition report sections" },
-  { key: "deadStockAlerts", label: "Dead stock alerts" },
-  { key: "purchaseOrders", label: "Suppliers & purchase orders" },
-  { key: "reorderPlanner", label: "Reorder Planner with suggested quantities" },
-  { key: "vendorLeadTimeReorderPoints", label: "Reorder points by vendor lead time" },
 ];
 
-// Full side-by-side breakdown shown below the plan cards — includes rows
-// (like product limits) that were trimmed from the per-card bullet lists
-// above to keep those short and scannable.
+// Full side-by-side breakdown shown below the plan cards
 const FEATURE_COMPARISON: { label: string; basic: string | boolean; pro: string | boolean; enterprise: string | boolean; comingSoon?: boolean }[] = [
   {
     label: "Products tracked",
@@ -39,11 +38,13 @@ const FEATURE_COMPARISON: { label: string; basic: string | boolean; pro: string 
     pro: formatMaxSuppliers(PLAN_LIMITS.pro.maxSuppliers),
     enterprise: formatMaxSuppliers(PLAN_LIMITS.enterprise.maxSuppliers),
   },
-  { label: "Email notifications", basic: true, pro: true, enterprise: true },
+  { label: "Email notifications & digests", basic: true, pro: true, enterprise: true },
   { label: "Auto-hide sold-out products", basic: true, pro: true, enterprise: true },
-  { label: "Shopify Flow triggers", basic: true, pro: true, enterprise: true },
-  { label: "Back-in-stock storefront widget", basic: true, pro: true, enterprise: true },
+  { label: "Shopify Flow native triggers", basic: true, pro: true, enterprise: true },
+  { label: "Back-in-stock storefront widget (App Embed)", basic: true, pro: true, enterprise: true },
   { label: "Global threshold settings", basic: true, pro: true, enterprise: true },
+  { label: "Single-product live Shopify sync & recovery", basic: true, pro: true, enterprise: true },
+  { label: "Multi-location inventory transfers & tracking", basic: true, pro: true, enterprise: true },
   ...RESTRICTION_ROWS.map(({ key, label, comingSoon }) => ({
     label,
     basic: PLAN_LIMITS.basic.restrictions[key],

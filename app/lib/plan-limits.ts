@@ -49,15 +49,15 @@ export const PLAN_LIMITS = {
     status: 'active' as PlanStatus,
     // Purely qualitative bullets — product count and trial length are
     // structural facts already derived from maxProducts/price elsewhere in
-    // the UI, not baked in here as text (that's exactly the kind of string
-    // that silently goes stale when maxProducts changes).
+    // the UI, not baked in here as text.
     features: [
       'Auto-hide sold out products',
-      'Email notifications',
+      'Email notifications & digests',
       'Native Shopify Flow triggers',
       'Global threshold settings',
-      'Basic inventory tracking',
-      'Suppliers & purchase orders (3 suppliers)',
+      'Basic inventory tracking & Shopify sync',
+      'Suppliers & manual purchase orders (up to 3)',
+      'Multi-location inventory transfers & tracking',
     ],
     restrictions: {
       slackNotifications: false,
@@ -88,14 +88,14 @@ export const PLAN_LIMITS = {
     status: 'active' as PlanStatus,
     features: [
       'Everything in Basic, plus:',
-      'Slack Connect',
-      'Klaviyo integration',
-      'Outbound webhooks (Zapier/Make)',
-      'Per-product thresholds',
+      'Reorder Planner (Supervised backorders & suggestions)',
+      'Platform sourcing (1688, AliExpress, Taobao, Alibaba)',
+      'Slack Connect & Klaviyo integrations',
+      'Outbound webhooks (Zapier/Make/ERP)',
+      'Per-product custom thresholds',
       'Auto-republish when restocked',
+      'Multi-location PO receiving & unit cost sync',
       'White-label branded emails',
-      'Multiple notification recipients',
-      'Reorder Planner with suggested quantities',
       'Up to 25 suppliers',
       'Priority support',
     ],
@@ -120,11 +120,6 @@ export const PLAN_LIMITS = {
       customForecastRules: false,
     },
   },
-  // Purchasable tier — billing.request()/billing.check() wired in
-  // app.billing._index.tsx / app.billing.confirm.tsx, and the Shopify billing
-  // config lives in app/shopify.server.ts. Suppliers + Purchase Orders (the
-  // purchaseOrders restriction below) is the flagship Enterprise-exclusive
-  // feature: see app/lib/purchase-order.server.ts and app/routes/app.suppliers.tsx.
   enterprise: {
     name: 'Enterprise',
     price: '$19.99',
@@ -133,11 +128,13 @@ export const PLAN_LIMITS = {
     status: 'active' as PlanStatus,
     features: [
       'Everything in Professional, plus:',
+      'Unlimited products & unlimited suppliers',
+      'Demand forecasting curves & stockout projections',
+      'Custom forecast rules & seasonal surge windows',
+      'Dead stock alerts & stagnant inventory reports',
       'Core vs. Limited-Edition report sections',
-      'Dead stock alerts',
-      'Unlimited suppliers',
-      'Reorder points by vendor lead time',
-      'Per-product demand forecast',
+      'Gemini AI supplier & invoice extractor',
+      'Dedicated priority support',
     ],
     restrictions: {
       slackNotifications: true,
