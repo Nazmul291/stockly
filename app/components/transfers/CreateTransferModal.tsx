@@ -185,7 +185,6 @@ export function CreateTransferModal({
   const lineEntries = Object.entries(lines);
   const hasValidLine = lineEntries.some(([, l]) => (parseInt(l.quantityTransfer, 10) || 0) > 0);
   const isValidLocation = Boolean(originLocationId && destinationLocationId && originLocationId !== destinationLocationId);
-  const canSubmit = isValidLocation && hasValidLine && !submitting;
 
   function getLineOriginAvailable(line: TransferLineState): number {
     if (line.locations && line.locations.length > 0) {
@@ -207,6 +206,9 @@ export function CreateTransferModal({
     }
     return list;
   }, [lineEntries, originLocationId]);
+
+  const hasShortage = shortages.length > 0;
+  const canSubmit = isValidLocation && hasValidLine && !hasShortage && !submitting;
 
   function toggleProductLine(product: ProductCandidate) {
     setLines((prev) => {
@@ -1307,14 +1309,23 @@ export function CreateTransferModal({
 
           {/* Footer Actions */}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: 16, borderTop: "1px solid #e2e8f0" }}>
-            <div>
-              {shortages.length > 0 && (
-                <span style={{ fontSize: 12, color: "#c2410c", fontWeight: 600 }}>
-                  ⚠️ {shortages.length} item{shortages.length === 1 ? "" : "s"} short at {originLocName}
+            <div style={{ flex: 1, paddingRight: 16 }}>
+              {hasShortage ? (
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <span style={{ fontSize: 12, color: "#c2410c", fontWeight: 700 }}>
+                    ⚠️ Cannot create transfer: {shortages.length} item{shortages.length === 1 ? "" : "s"} short at {originLocName}.
+                  </span>
+                  <span style={{ fontSize: 12, color: "#9a3412" }}>
+                    Please restock via Purchase Order before transferring.
+                  </span>
+                </div>
+              ) : lineEntries.length > 0 ? (
+                <span style={{ fontSize: 12, color: "#059669", fontWeight: 600 }}>
+                  ✓ All items available in stock at {originLocName}
                 </span>
-              )}
+              ) : null}
             </div>
-            <div style={{ display: "flex", gap: 12 }}>
+            <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
               <button
                 type="button"
                 onClick={onClose}
@@ -1335,18 +1346,20 @@ export function CreateTransferModal({
               <button
                 type="submit"
                 disabled={!canSubmit}
+                title={hasShortage ? `Cannot create transfer: ${shortages.length} item(s) have stock shortages at ${originLocName}. Create a Purchase Order to restock origin warehouse.` : undefined}
                 style={{
                   padding: "9px 22px",
                   borderRadius: 6,
                   border: "none",
-                  background: canSubmit ? "#0f172a" : "#94a3b8",
-                  color: "#fff",
+                  background: canSubmit ? "#0f172a" : "#cbd5e1",
+                  color: canSubmit ? "#fff" : "#64748b",
                   fontSize: 14,
                   fontWeight: 600,
                   cursor: canSubmit ? "pointer" : "not-allowed",
+                  boxShadow: canSubmit ? "0 1px 2px rgba(0,0,0,0.05)" : "none",
                 }}
               >
-                {submitting ? "Creating Transfer…" : "Create Transfer"}
+                {submitting ? "Creating Transfer…" : hasShortage ? "Create Transfer (Stock Shortage)" : "Create Transfer"}
               </button>
             </div>
           </div>
