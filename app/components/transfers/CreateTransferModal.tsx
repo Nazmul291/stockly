@@ -16,7 +16,7 @@ export type ProductCandidate = {
 };
 
 type TransferLineState = {
-  key: string; // unique row key (variantId or `${orderId}_${variantId}`)
+  key: string; // unique row key (variantId or `${orderId}_${variantId}_${lineItemId}`)
   productId: string;
   variantId: string;
   productTitle: string | null;
@@ -25,6 +25,7 @@ type TransferLineState = {
   imageUrl: string | null;
   quantityTransfer: string;
   originAvailable: number;
+  locations?: Array<{ locationId: string; locationName: string; available: number }>;
   orderId?: string | null;
   orderName?: string | null;
   customerName?: string | null;
@@ -99,6 +100,8 @@ export function CreateTransferModal({
     defaultDestinationLocationId || locations[1]?.id || (locations[0]?.id ? locations[0].id : ""),
   );
 
+  const originLocName = locations.find((l) => l.id === originLocationId)?.name || "Origin Location";
+
   const [carrier, setCarrier] = useState<string>("17track");
   const [customCarrier, setCustomCarrier] = useState<string>("");
   const [trackingNumber, setTrackingNumber] = useState<string>("");
@@ -123,6 +126,7 @@ export function CreateTransferModal({
         imageUrl: row.imageUrl,
         quantityTransfer: "1",
         originAvailable: originAvail,
+        locations: row.locations,
       };
     }
     return initial;
@@ -183,6 +187,27 @@ export function CreateTransferModal({
   const isValidLocation = Boolean(originLocationId && destinationLocationId && originLocationId !== destinationLocationId);
   const canSubmit = isValidLocation && hasValidLine && !submitting;
 
+  function getLineOriginAvailable(line: TransferLineState): number {
+    if (line.locations && line.locations.length > 0) {
+      const match = line.locations.find((l) => l.locationId === originLocationId);
+      if (match) return match.available;
+    }
+    return line.originAvailable ?? 0;
+  }
+
+  // Shortage calculations
+  const shortages = useMemo(() => {
+    const list: Array<{ key: string; line: TransferLineState; transferQty: number; available: number; deficit: number }> = [];
+    for (const [key, line] of lineEntries) {
+      const qty = parseInt(line.quantityTransfer, 10) || 0;
+      const avail = getLineOriginAvailable(line);
+      if (qty > avail) {
+        list.push({ key, line, transferQty: qty, available: avail, deficit: qty - avail });
+      }
+    }
+    return list;
+  }, [lineEntries, originLocationId]);
+
   function toggleProductLine(product: ProductCandidate) {
     setLines((prev) => {
       if (prev[product.variantId]) {
@@ -203,6 +228,7 @@ export function CreateTransferModal({
           imageUrl: product.imageUrl,
           quantityTransfer: "1",
           originAvailable: originAvail,
+          locations: product.locations,
         },
       };
     });
@@ -229,6 +255,7 @@ export function CreateTransferModal({
         const next = { ...prev };
         for (const item of order.lineItems) {
           const key = `${order.id}_${item.variantId}_${item.lineItemId}`;
+          const originAvail = item.locations?.find((l) => l.locationId === originLocationId)?.available ?? 0;
           next[key] = {
             key,
             productId: item.productId,
@@ -238,7 +265,8 @@ export function CreateTransferModal({
             sku: item.sku,
             imageUrl: item.imageUrl,
             quantityTransfer: item.quantity.toString(),
-            originAvailable: 0,
+            originAvailable: originAvail,
+            locations: item.locations,
             orderId: order.id,
             orderName: order.name,
             customerName: order.customerName,
@@ -373,7 +401,7 @@ export function CreateTransferModal({
           borderRadius: 12,
           boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)",
           width: "100%",
-          maxWidth: 880,
+          maxWidth: 900,
           maxHeight: "92vh",
           display: "flex",
           flexDirection: "column",
@@ -492,6 +520,32 @@ export function CreateTransferModal({
               }}
             >
               {errorMsg}
+            </div>
+          )}
+
+          {/* Top Shortage Alert Banner */}
+          {shortages.length > 0 && (
+            <div
+              style={{
+                backgroundColor: "#fffbeb",
+                border: "1px solid #fde68a",
+                borderRadius: 10,
+                padding: "12px 16px",
+                marginBottom: 18,
+                display: "flex",
+                alignItems: "flex-start",
+                gap: 12,
+              }}
+            >
+              <span style={{ fontSize: 20 }}>⚠️</span>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: 13, fontWeight: 700, color: "#92400e" }}>
+                  Origin Stock Shortage at {originLocName}
+                </div>
+                <div style={{ fontSize: 12, color: "#b45309", marginTop: 2, lineHeight: 1.4 }}>
+                  {shortages.length} {shortages.length === 1 ? "product exceeds" : "products exceed"} available stock in <strong>{originLocName}</strong>. Please create Purchase Orders to restock from suppliers before shipping.
+                </div>
+              </div>
             </div>
           )}
 
@@ -683,6 +737,11 @@ export function CreateTransferModal({
                 {Array.from(selectedOrderIds).map((oId) => {
                   const orderObj = unfulfilledOrders.find((o) => o.id === oId);
                   const oName = orderObj?.name || linesGroupedByOrder.find((g) => g.orderId === oId)?.orderName || "Order";
+                  
+                  // Check if this order has shortages
+                  const orderItems = lineEntries.filter(([, l]) => l.orderId === oId).map(([, l]) => l);
+                  const hasShortage = orderItems.some((l) => (parseInt(l.quantityTransfer, 10) || 0) > getLineOriginAvailable(l));
+
                   return (
                     <span
                       key={oId}
@@ -690,9 +749,9 @@ export function CreateTransferModal({
                         display: "inline-flex",
                         alignItems: "center",
                         gap: 6,
-                        background: "#eff6ff",
-                        border: "1px solid #bfdbfe",
-                        color: "#1e40af",
+                        background: hasShortage ? "#fffbeb" : "#eff6ff",
+                        border: hasShortage ? "1px solid #fde68a" : "1px solid #bfdbfe",
+                        color: hasShortage ? "#92400e" : "#1e40af",
                         fontSize: 12,
                         fontWeight: 600,
                         padding: "3px 8px",
@@ -700,6 +759,11 @@ export function CreateTransferModal({
                       }}
                     >
                       <span>🛍️ {oName}</span>
+                      {hasShortage && (
+                        <span style={{ fontSize: 10, background: "#fef3c7", color: "#b45309", padding: "1px 5px", borderRadius: 6 }}>
+                          ⚠️ Needs PO
+                        </span>
+                      )}
                       <button
                         type="button"
                         onClick={() => removeOrder(oId)}
@@ -707,7 +771,7 @@ export function CreateTransferModal({
                           background: "none",
                           border: "none",
                           cursor: "pointer",
-                          color: "#3b82f6",
+                          color: hasShortage ? "#d97706" : "#3b82f6",
                           padding: 0,
                           fontSize: 13,
                         }}
@@ -761,100 +825,167 @@ export function CreateTransferModal({
             ) : transferMode === "orders" && orderGroupView === "by_order" ? (
               // Grouped by Customer Order View
               <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-                {linesGroupedByOrder.map((group) => (
-                  <div
-                    key={group.orderId}
-                    style={{
-                      border: "1px solid #e2e8f0",
-                      borderRadius: 8,
-                      overflow: "hidden",
-                      background: "#fff",
-                    }}
-                  >
+                {linesGroupedByOrder.map((group) => {
+                  const orderHasShortage = group.items.some((l) => (parseInt(l.quantityTransfer, 10) || 0) > getLineOriginAvailable(l));
+                  return (
                     <div
+                      key={group.orderId}
                       style={{
-                        padding: "10px 14px",
-                        background: "#f8fafc",
-                        borderBottom: "1px solid #e2e8f0",
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
+                        border: orderHasShortage ? "1px solid #fed7aa" : "1px solid #e2e8f0",
+                        borderRadius: 8,
+                        overflow: "hidden",
+                        background: "#fff",
                       }}
                     >
-                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        <span style={{ fontSize: 13, fontWeight: 700, color: "#1e293b" }}>
-                          🛍️ {group.orderName}
-                        </span>
-                        {group.customerName && (
-                          <span style={{ fontSize: 12, color: "#64748b" }}>
-                            • {group.customerName}
+                      <div
+                        style={{
+                          padding: "10px 14px",
+                          background: orderHasShortage ? "#fffbeb" : "#f8fafc",
+                          borderBottom: orderHasShortage ? "1px solid #fed7aa" : "1px solid #e2e8f0",
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                          <span style={{ fontSize: 13, fontWeight: 700, color: "#1e293b" }}>
+                            🛍️ {group.orderName}
                           </span>
+                          {group.customerName && (
+                            <span style={{ fontSize: 12, color: "#64748b" }}>
+                              • {group.customerName}
+                            </span>
+                          )}
+                          <span style={{ fontSize: 11, background: "#dbeafe", color: "#1e40af", padding: "1px 6px", borderRadius: 10, fontWeight: 600 }}>
+                            {group.items.length} {group.items.length === 1 ? "item" : "items"}
+                          </span>
+                          {orderHasShortage ? (
+                            <span style={{ fontSize: 11, fontWeight: 700, background: "#ffedd5", color: "#c2410c", padding: "2px 8px", borderRadius: 10 }}>
+                              ⚠️ Stock Shortage at Origin
+                            </span>
+                          ) : (
+                            <span style={{ fontSize: 11, fontWeight: 600, background: "#ecfdf5", color: "#047857", padding: "2px 8px", borderRadius: 10 }}>
+                              ✓ In Stock at Origin
+                            </span>
+                          )}
+                        </div>
+                        {group.orderId !== "manual" && (
+                          <button
+                            type="button"
+                            onClick={() => removeOrder(group.orderId)}
+                            style={{ background: "none", border: "none", color: "#ef4444", fontSize: 12, cursor: "pointer", fontWeight: 500 }}
+                          >
+                            Remove Order
+                          </button>
                         )}
-                        <span style={{ fontSize: 11, background: "#dbeafe", color: "#1e40af", padding: "1px 6px", borderRadius: 10, fontWeight: 600 }}>
-                          {group.items.length} {group.items.length === 1 ? "item" : "items"}
-                        </span>
                       </div>
-                      {group.orderId !== "manual" && (
-                        <button
-                          type="button"
-                          onClick={() => removeOrder(group.orderId)}
-                          style={{ background: "none", border: "none", color: "#ef4444", fontSize: 12, cursor: "pointer", fontWeight: 500 }}
-                        >
-                          Remove Order
-                        </button>
-                      )}
-                    </div>
 
-                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, textAlign: "left" }}>
-                      <tbody>
-                        {group.items.map((line) => (
-                          <tr key={line.key} style={{ borderBottom: "1px solid #f1f5f9" }}>
-                            <td style={{ padding: "10px 14px" }}>
-                              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                                <Thumbnail imageUrl={line.imageUrl} size={32} />
-                                <div>
-                                  <div style={{ fontWeight: 600, color: "#1e293b" }}>{line.productTitle ?? "—"}</div>
-                                  {line.variantTitle && (
-                                    <div style={{ fontSize: 11, color: "#64748b" }}>{line.variantTitle}</div>
-                                  )}
-                                  {line.sku && <div style={{ fontSize: 11, color: "#94a3b8" }}>SKU: {line.sku}</div>}
-                                </div>
-                              </div>
-                            </td>
-                            <td style={{ padding: "10px 14px", textAlign: "right", width: 140 }}>
-                              <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6 }}>
-                                <span style={{ fontSize: 12, color: "#64748b" }}>Qty:</span>
-                                <input
-                                  type="number"
-                                  min={1}
-                                  value={line.quantityTransfer}
-                                  onChange={(e) => updateQuantity(line.key, e.target.value)}
-                                  style={{
-                                    width: 60,
-                                    border: "1px solid #cbd5e1",
-                                    borderRadius: 6,
-                                    padding: "4px 6px",
-                                    fontSize: 13,
-                                    textAlign: "right",
-                                  }}
-                                />
-                              </div>
-                            </td>
-                            <td style={{ padding: "10px 14px", textAlign: "center", width: 40 }}>
-                              <button
-                                type="button"
-                                onClick={() => removeLine(line.key)}
-                                style={{ background: "none", border: "none", cursor: "pointer", color: "#ef4444", fontSize: 14 }}
-                              >
-                                ✕
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ))}
+                      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, textAlign: "left" }}>
+                        <tbody>
+                          {group.items.map((line) => {
+                            const qty = parseInt(line.quantityTransfer, 10) || 0;
+                            const avail = getLineOriginAvailable(line);
+                            const isShort = qty > avail;
+                            const deficit = qty - avail;
+
+                            return (
+                              <tr key={line.key} style={{ borderBottom: "1px solid #f1f5f9" }}>
+                                <td style={{ padding: "10px 14px" }}>
+                                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                                    <Thumbnail imageUrl={line.imageUrl} size={32} />
+                                    <div style={{ flex: 1, minWidth: 0 }}>
+                                      <div style={{ fontWeight: 600, color: "#1e293b" }}>{line.productTitle ?? "—"}</div>
+                                      {line.variantTitle && (
+                                        <div style={{ fontSize: 11, color: "#64748b" }}>{line.variantTitle}</div>
+                                      )}
+                                      {line.sku && <div style={{ fontSize: 11, color: "#94a3b8" }}>SKU: {line.sku}</div>}
+
+                                      {/* Shortage Warning Box */}
+                                      {isShort && (
+                                        <div
+                                          style={{
+                                            background: "#fff7ed",
+                                            border: "1px solid #fed7aa",
+                                            borderRadius: 6,
+                                            padding: "6px 10px",
+                                            marginTop: 6,
+                                            display: "flex",
+                                            justifyContent: "space-between",
+                                            alignItems: "center",
+                                            flexWrap: "wrap",
+                                            gap: 6,
+                                          }}
+                                        >
+                                          <span style={{ fontSize: 11, color: "#c2410c", fontWeight: 600 }}>
+                                            ⚠️ Insufficient stock at {originLocName} (Available: {avail}, Needed: {qty} — Short: {deficit})
+                                          </span>
+                                          <a
+                                            href={`/app/products/${line.productId}`}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            style={{
+                                              display: "inline-flex",
+                                              alignItems: "center",
+                                              gap: 4,
+                                              fontSize: 11,
+                                              fontWeight: 700,
+                                              color: "#c2410c",
+                                              background: "#ffedd5",
+                                              border: "1px solid #fdba74",
+                                              borderRadius: 4,
+                                              padding: "3px 8px",
+                                              textDecoration: "none",
+                                            }}
+                                          >
+                                            ＋ Create Purchase Order ↗
+                                          </a>
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                </td>
+                                <td style={{ padding: "10px 14px", textAlign: "right", width: 140, verticalAlign: "top" }}>
+                                  <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
+                                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                                      <span style={{ fontSize: 12, color: "#64748b" }}>Qty:</span>
+                                      <input
+                                        type="number"
+                                        min={1}
+                                        value={line.quantityTransfer}
+                                        onChange={(e) => updateQuantity(line.key, e.target.value)}
+                                        style={{
+                                          width: 60,
+                                          border: isShort ? "1px solid #f97316" : "1px solid #cbd5e1",
+                                          borderRadius: 6,
+                                          padding: "4px 6px",
+                                          fontSize: 13,
+                                          textAlign: "right",
+                                          background: isShort ? "#fff7ed" : "#fff",
+                                        }}
+                                      />
+                                    </div>
+                                    <span style={{ fontSize: 11, color: isShort ? "#c2410c" : "#64748b", fontWeight: 500 }}>
+                                      Origin: {avail} avail
+                                    </span>
+                                  </div>
+                                </td>
+                                <td style={{ padding: "10px 14px", textAlign: "center", width: 40, verticalAlign: "top" }}>
+                                  <button
+                                    type="button"
+                                    onClick={() => removeLine(line.key)}
+                                    style={{ background: "none", border: "none", cursor: "pointer", color: "#ef4444", fontSize: 14, paddingTop: 4 }}
+                                  >
+                                    ✕
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  );
+                })}
               </div>
             ) : (
               // Flat Product Table View
@@ -864,61 +995,115 @@ export function CreateTransferModal({
                     <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0", color: "#64748b", fontSize: 11, fontWeight: 600, textTransform: "uppercase" }}>
                       <th style={{ padding: "10px 14px" }}>Product</th>
                       <th style={{ padding: "10px 14px" }}>Order / Tag</th>
-                      <th style={{ padding: "10px 14px", textAlign: "right", width: 140 }}>Transfer Qty</th>
+                      <th style={{ padding: "10px 14px", textAlign: "right", width: 150 }}>Transfer Qty</th>
                       <th style={{ padding: "10px 14px", width: 40 }} />
                     </tr>
                   </thead>
                   <tbody>
-                    {lineEntries.map(([key, line]) => (
-                      <tr key={key} style={{ borderBottom: "1px solid #f1f5f9" }}>
-                        <td style={{ padding: "10px 14px" }}>
-                          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                            <Thumbnail imageUrl={line.imageUrl} size={32} />
-                            <div>
-                              <div style={{ fontWeight: 600, color: "#1e293b" }}>{line.productTitle ?? "—"}</div>
-                              {line.variantTitle && (
-                                <div style={{ fontSize: 11, color: "#64748b" }}>{line.variantTitle}</div>
-                              )}
-                              {line.sku && <div style={{ fontSize: 11, color: "#94a3b8" }}>SKU: {line.sku}</div>}
+                    {lineEntries.map(([key, line]) => {
+                      const qty = parseInt(line.quantityTransfer, 10) || 0;
+                      const avail = getLineOriginAvailable(line);
+                      const isShort = qty > avail;
+                      const deficit = qty - avail;
+
+                      return (
+                        <tr key={key} style={{ borderBottom: "1px solid #f1f5f9" }}>
+                          <td style={{ padding: "10px 14px" }}>
+                            <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
+                              <Thumbnail imageUrl={line.imageUrl} size={32} />
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ fontWeight: 600, color: "#1e293b" }}>{line.productTitle ?? "—"}</div>
+                                {line.variantTitle && (
+                                  <div style={{ fontSize: 11, color: "#64748b" }}>{line.variantTitle}</div>
+                                )}
+                                {line.sku && <div style={{ fontSize: 11, color: "#94a3b8" }}>SKU: {line.sku}</div>}
+
+                                {isShort && (
+                                  <div
+                                    style={{
+                                      background: "#fff7ed",
+                                      border: "1px solid #fed7aa",
+                                      borderRadius: 6,
+                                      padding: "6px 10px",
+                                      marginTop: 6,
+                                      display: "flex",
+                                      justifyContent: "space-between",
+                                      alignItems: "center",
+                                      flexWrap: "wrap",
+                                      gap: 6,
+                                    }}
+                                  >
+                                    <span style={{ fontSize: 11, color: "#c2410c", fontWeight: 600 }}>
+                                      ⚠️ Insufficient stock at {originLocName} (Available: {avail}, Needed: {qty} — Short: {deficit})
+                                    </span>
+                                    <a
+                                      href={`/app/products/${line.productId}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      style={{
+                                        display: "inline-flex",
+                                        alignItems: "center",
+                                        gap: 4,
+                                        fontSize: 11,
+                                        fontWeight: 700,
+                                        color: "#c2410c",
+                                        background: "#ffedd5",
+                                        border: "1px solid #fdba74",
+                                        borderRadius: 4,
+                                        padding: "3px 8px",
+                                        textDecoration: "none",
+                                      }}
+                                    >
+                                      ＋ Create Purchase Order ↗
+                                    </a>
+                                  </div>
+                                )}
+                              </div>
                             </div>
-                          </div>
-                        </td>
-                        <td style={{ padding: "10px 14px" }}>
-                          {line.orderName ? (
-                            <span style={{ fontSize: 11, fontWeight: 600, background: "#eff6ff", color: "#1e40af", padding: "2px 8px", borderRadius: 10 }}>
-                              🛍️ {line.orderName}
-                            </span>
-                          ) : (
-                            <span style={{ fontSize: 11, color: "#94a3b8" }}>Manual</span>
-                          )}
-                        </td>
-                        <td style={{ padding: "10px 14px", textAlign: "right" }}>
-                          <input
-                            type="number"
-                            min={1}
-                            value={line.quantityTransfer}
-                            onChange={(e) => updateQuantity(key, e.target.value)}
-                            style={{
-                              width: 70,
-                              border: "1px solid #cbd5e1",
-                              borderRadius: 6,
-                              padding: "5px 8px",
-                              fontSize: 13,
-                              textAlign: "right",
-                            }}
-                          />
-                        </td>
-                        <td style={{ padding: "10px 14px", textAlign: "center" }}>
-                          <button
-                            type="button"
-                            onClick={() => removeLine(key)}
-                            style={{ background: "none", border: "none", cursor: "pointer", color: "#ef4444", fontSize: 14 }}
-                          >
-                            ✕
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                          </td>
+                          <td style={{ padding: "10px 14px", verticalAlign: "top" }}>
+                            {line.orderName ? (
+                              <span style={{ fontSize: 11, fontWeight: 600, background: "#eff6ff", color: "#1e40af", padding: "2px 8px", borderRadius: 10 }}>
+                                🛍️ {line.orderName}
+                              </span>
+                            ) : (
+                              <span style={{ fontSize: 11, color: "#94a3b8" }}>Manual</span>
+                            )}
+                          </td>
+                          <td style={{ padding: "10px 14px", textAlign: "right", verticalAlign: "top" }}>
+                            <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
+                              <input
+                                type="number"
+                                min={1}
+                                value={line.quantityTransfer}
+                                onChange={(e) => updateQuantity(key, e.target.value)}
+                                style={{
+                                  width: 70,
+                                  border: isShort ? "1px solid #f97316" : "1px solid #cbd5e1",
+                                  borderRadius: 6,
+                                  padding: "5px 8px",
+                                  fontSize: 13,
+                                  textAlign: "right",
+                                  background: isShort ? "#fff7ed" : "#fff",
+                                }}
+                              />
+                              <span style={{ fontSize: 11, color: isShort ? "#c2410c" : "#64748b", fontWeight: 500 }}>
+                                Origin: {avail} avail
+                              </span>
+                            </div>
+                          </td>
+                          <td style={{ padding: "10px 14px", textAlign: "center", verticalAlign: "top" }}>
+                            <button
+                              type="button"
+                              onClick={() => removeLine(key)}
+                              style={{ background: "none", border: "none", cursor: "pointer", color: "#ef4444", fontSize: 14, paddingTop: 6 }}
+                            >
+                              ✕
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1075,40 +1260,49 @@ export function CreateTransferModal({
           </div>
 
           {/* Footer Actions */}
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, paddingTop: 16, borderTop: "1px solid #e2e8f0" }}>
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={submitting}
-              style={{
-                padding: "9px 18px",
-                borderRadius: 6,
-                border: "1px solid #cbd5e1",
-                background: "#fff",
-                color: "#475569",
-                fontSize: 14,
-                fontWeight: 500,
-                cursor: "pointer",
-              }}
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={!canSubmit}
-              style={{
-                padding: "9px 22px",
-                borderRadius: 6,
-                border: "none",
-                background: canSubmit ? "#0f172a" : "#94a3b8",
-                color: "#fff",
-                fontSize: 14,
-                fontWeight: 600,
-                cursor: canSubmit ? "pointer" : "not-allowed",
-              }}
-            >
-              {submitting ? "Creating Transfer…" : "Create Transfer"}
-            </button>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: 16, borderTop: "1px solid #e2e8f0" }}>
+            <div>
+              {shortages.length > 0 && (
+                <span style={{ fontSize: 12, color: "#c2410c", fontWeight: 600 }}>
+                  ⚠️ {shortages.length} item{shortages.length === 1 ? "" : "s"} short at {originLocName}
+                </span>
+              )}
+            </div>
+            <div style={{ display: "flex", gap: 12 }}>
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={submitting}
+                style={{
+                  padding: "9px 18px",
+                  borderRadius: 6,
+                  border: "1px solid #cbd5e1",
+                  background: "#fff",
+                  color: "#475569",
+                  fontSize: 14,
+                  fontWeight: 500,
+                  cursor: "pointer",
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={!canSubmit}
+                style={{
+                  padding: "9px 22px",
+                  borderRadius: 6,
+                  border: "none",
+                  background: canSubmit ? "#0f172a" : "#94a3b8",
+                  color: "#fff",
+                  fontSize: 14,
+                  fontWeight: 600,
+                  cursor: canSubmit ? "pointer" : "not-allowed",
+                }}
+              >
+                {submitting ? "Creating Transfer…" : "Create Transfer"}
+              </button>
+            </div>
           </div>
         </form>
 
@@ -1161,6 +1355,7 @@ export function CreateTransferModal({
                 ) : (
                   searchResults.map((product) => {
                     const isSelected = Boolean(lines[product.variantId]);
+                    const originAvail = product.locations?.find((l) => l.locationId === originLocationId)?.available ?? product.currentQuantity;
                     return (
                       <div
                         key={product.variantId}
@@ -1184,8 +1379,8 @@ export function CreateTransferModal({
                             {product.variantTitle !== "Default Title" ? product.variantTitle : ""} {product.sku ? `• SKU: ${product.sku}` : ""}
                           </div>
                         </div>
-                        <div style={{ fontSize: 12, color: "#475569", fontWeight: 500 }}>
-                          {product.currentQuantity} in stock
+                        <div style={{ fontSize: 12, color: originAvail > 0 ? "#475569" : "#dc2626", fontWeight: 500 }}>
+                          {originAvail > 0 ? `${originAvail} in ${originLocName}` : `0 in ${originLocName} (Out of stock)`}
                         </div>
                       </div>
                     );
@@ -1233,7 +1428,7 @@ export function CreateTransferModal({
                 background: "#fff",
                 borderRadius: 10,
                 width: "100%",
-                maxWidth: 680,
+                maxWidth: 700,
                 maxHeight: "82vh",
                 display: "flex",
                 flexDirection: "column",
@@ -1247,7 +1442,7 @@ export function CreateTransferModal({
                     Select Unfulfilled Customer Orders
                   </h4>
                   <p style={{ margin: "2px 0 0", fontSize: 12, color: "#64748b" }}>
-                    Choose orders to consolidate into this warehouse shipment.
+                    Choose orders to consolidate into this shipment from <strong>{originLocName}</strong>.
                   </p>
                 </div>
                 <button type="button" onClick={() => setOrderPickerOpen(false)} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 18, color: "#94a3b8" }}>✕</button>
@@ -1276,6 +1471,12 @@ export function CreateTransferModal({
                     const isSelected = selectedOrderIds.has(order.id);
                     const totalUnits = order.lineItems.reduce((s, i) => s + i.quantity, 0);
 
+                    // Check if all items in this order are available in the origin warehouse
+                    const hasShortage = order.lineItems.some((li) => {
+                      const avail = li.locations?.find((l) => l.locationId === originLocationId)?.available ?? 0;
+                      return li.quantity > avail;
+                    });
+
                     return (
                       <div
                         key={order.id}
@@ -1283,8 +1484,10 @@ export function CreateTransferModal({
                         style={{
                           padding: "12px 14px",
                           borderRadius: 8,
-                          background: isSelected ? "#eff6ff" : "#fff",
-                          border: isSelected ? "1px solid #bfdbfe" : "1px solid #f1f5f9",
+                          background: isSelected ? (hasShortage ? "#fffbeb" : "#eff6ff") : "#fff",
+                          border: isSelected
+                            ? (hasShortage ? "1px solid #fed7aa" : "1px solid #bfdbfe")
+                            : "1px solid #f1f5f9",
                           cursor: "pointer",
                           marginBottom: 8,
                         }}
@@ -1302,6 +1505,15 @@ export function CreateTransferModal({
                             </div>
                           </div>
                           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                            {hasShortage ? (
+                              <span style={{ fontSize: 11, fontWeight: 700, background: "#ffedd5", color: "#c2410c", padding: "2px 8px", borderRadius: 10 }}>
+                                ⚠️ Needs PO in {originLocName}
+                              </span>
+                            ) : (
+                              <span style={{ fontSize: 11, fontWeight: 600, background: "#ecfdf5", color: "#047857", padding: "2px 8px", borderRadius: 10 }}>
+                                ✓ In Stock
+                              </span>
+                            )}
                             <span style={{ fontSize: 12, fontWeight: 600, color: "#0f172a" }}>
                               {totalUnits} {totalUnits === 1 ? "unit" : "units"}
                             </span>
@@ -1313,20 +1525,26 @@ export function CreateTransferModal({
 
                         {/* Mini preview of order items */}
                         <div style={{ paddingLeft: 26, display: "flex", gap: 6, flexWrap: "wrap" }}>
-                          {order.lineItems.map((li) => (
-                            <span
-                              key={li.lineItemId}
-                              style={{
-                                fontSize: 11,
-                                background: "#f1f5f9",
-                                color: "#475569",
-                                padding: "2px 6px",
-                                borderRadius: 4,
-                              }}
-                            >
-                              {li.productTitle} {li.variantTitle ? `(${li.variantTitle})` : ""} × {li.quantity}
-                            </span>
-                          ))}
+                          {order.lineItems.map((li) => {
+                            const avail = li.locations?.find((l) => l.locationId === originLocationId)?.available ?? 0;
+                            const itemShort = li.quantity > avail;
+                            return (
+                              <span
+                                key={li.lineItemId}
+                                style={{
+                                  fontSize: 11,
+                                  background: itemShort ? "#fee2e2" : "#f1f5f9",
+                                  color: itemShort ? "#991b1b" : "#475569",
+                                  padding: "2px 6px",
+                                  borderRadius: 4,
+                                  border: itemShort ? "1px solid #fca5a5" : "none",
+                                }}
+                              >
+                                {li.productTitle} {li.variantTitle ? `(${li.variantTitle})` : ""} × {li.quantity}
+                                {itemShort && ` (only ${avail} at origin)`}
+                              </span>
+                            );
+                          })}
                         </div>
                       </div>
                     );

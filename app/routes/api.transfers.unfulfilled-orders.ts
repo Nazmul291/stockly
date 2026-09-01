@@ -42,6 +42,23 @@ const UNFULFILLED_ORDERS_QUERY = `
                   image {
                     url
                   }
+                  inventoryItem {
+                    id
+                    inventoryLevels(first: 20) {
+                      edges {
+                        node {
+                          location {
+                            id
+                            name
+                          }
+                          quantities(names: ["available"]) {
+                            name
+                            quantity
+                          }
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -67,6 +84,7 @@ export type UnfulfilledOrderCandidate = {
     sku: string | null;
     imageUrl: string | null;
     quantity: number;
+    locations?: Array<{ locationId: string; locationName: string; available: number }>;
   }>;
 };
 
@@ -98,6 +116,16 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
           const variantId = li.variant?.legacyResourceId || (li.variant?.id ? li.variant.id.split("/").pop() : "0");
           const imageUrl = li.variant?.image?.url || li.image?.url || li.product?.featuredImage?.url || null;
 
+          const locationLevels = (li.variant?.inventoryItem?.inventoryLevels?.edges ?? []).map(({ node: lvl }: any) => {
+            const locId = lvl.location?.id ? String(lvl.location.id).split("/").pop() : "";
+            const avail = lvl.quantities?.find((q: any) => q.name === "available")?.quantity ?? 0;
+            return {
+              locationId: locId,
+              locationName: lvl.location?.name ?? "",
+              available: avail,
+            };
+          });
+
           return {
             lineItemId: li.id,
             productId: String(productId),
@@ -107,6 +135,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
             sku: li.variant?.sku || li.sku || null,
             imageUrl,
             quantity: qty,
+            locations: locationLevels,
           };
         })
         .filter(Boolean);
