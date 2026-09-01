@@ -9,10 +9,31 @@ export type ProductCandidate = {
   variantTitle: string | null;
   sku: string | null;
   imageUrl: string | null;
-  imageAlt: string | null;
+  imageAlt?: string | null;
   currentQuantity: number;
   locations?: Array<{ locationId: string; locationName: string; available: number }>;
 };
+
+type ProductGroup = {
+  productId: string;
+  productTitle: string | null;
+  imageUrl: string | null;
+  imageAlt?: string | null;
+  variants: ProductCandidate[];
+};
+
+function groupByProduct(rows: ProductCandidate[]): ProductGroup[] {
+  const map = new Map<string, ProductGroup>();
+  for (const row of rows) {
+    let group = map.get(row.productId);
+    if (!group) {
+      group = { productId: row.productId, productTitle: row.productTitle, imageUrl: row.imageUrl, imageAlt: row.imageAlt, variants: [] };
+      map.set(row.productId, group);
+    }
+    group.variants.push(row);
+  }
+  return Array.from(map.values());
+}
 
 export type UnfulfilledOrderCandidate = {
   id: string;
@@ -181,12 +202,15 @@ export function CreateTransferModal({
     if (!pickerOpen) return;
 
     setSearching(true);
-    fetch(`/api/purchase-order-picker-stream?search=${encodeURIComponent(pickerSearch)}`)
+    const url = `/api/purchase-order-picker-stream?intent=search_products&search=${encodeURIComponent(pickerSearch.trim())}`;
+    fetch(url)
       .then((r) => r.json())
       .then((data) => {
-        if (active && data.success) setSearchResults(data.products || []);
+        if (active && data.products) {
+          setSearchResults(data.products || []);
+        }
       })
-      .catch((err) => console.warn("Failed to fetch products:", err))
+      .catch((err) => console.warn("Failed to fetch products for transfer:", err))
       .finally(() => { if (active) setSearching(false); });
 
     return () => { active = false; };
@@ -1441,43 +1465,103 @@ export function CreateTransferModal({
               </div>
               <div style={{ overflowY: "auto", flex: 1, padding: "8px 12px" }}>
                 {searching ? (
-                  <div style={{ padding: 24, textAlign: "center", color: "#64748b", fontSize: 13 }}>Loading products…</div>
+                  <div style={{ padding: 24, textAlign: "center", color: "#64748b", fontSize: 13 }}>Loading store products…</div>
                 ) : searchResults.length === 0 ? (
-                  <div style={{ padding: 24, textAlign: "center", color: "#94a3b8", fontSize: 13 }}>No products found</div>
+                  <div style={{ padding: 24, textAlign: "center", color: "#94a3b8", fontSize: 13 }}>
+                    No products found matching "{pickerSearch}"
+                  </div>
                 ) : (
-                  searchResults.map((product) => {
-                    const isSelected = Boolean(lines[product.variantId]);
-                    const match = product.locations?.find((l) => normalizeLocId(l.locationId) === normalizeLocId(originLocationId));
-                    const originAvail = match ? match.available : product.currentQuantity;
-                    return (
+                  groupByProduct(searchResults).map((group) => (
+                    <div
+                      key={group.productId}
+                      style={{
+                        marginBottom: 10,
+                        border: "1px solid #e2e8f0",
+                        borderRadius: 8,
+                        background: "#fff",
+                        overflow: "hidden",
+                      }}
+                    >
+                      {/* Product Header */}
                       <div
-                        key={product.variantId}
-                        onClick={() => toggleProductLine(product)}
                         style={{
                           display: "flex",
                           alignItems: "center",
                           gap: 12,
-                          padding: "10px 12px",
-                          borderRadius: 6,
-                          background: isSelected ? "#eff6ff" : "transparent",
-                          cursor: "pointer",
-                          borderBottom: "1px solid #f8fafc",
+                          padding: "10px 14px",
+                          background: "#f8fafc",
+                          borderBottom: "1px solid #f1f5f9",
                         }}
                       >
-                        <input type="checkbox" checked={isSelected} readOnly style={{ width: 16, height: 16 }} />
-                        <Thumbnail imageUrl={product.imageUrl} size={32} />
+                        <Thumbnail imageUrl={group.imageUrl} size={36} />
                         <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontSize: 13, fontWeight: 600, color: "#1e293b" }}>{product.productTitle}</div>
+                          <div style={{ fontSize: 13, fontWeight: 700, color: "#1e293b", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                            {group.productTitle || "Untitled Product"}
+                          </div>
                           <div style={{ fontSize: 11, color: "#64748b" }}>
-                            {product.variantTitle !== "Default Title" ? product.variantTitle : ""} {product.sku ? `• SKU: ${product.sku}` : ""}
+                            {group.variants.length} {group.variants.length === 1 ? "variant" : "variants"}
                           </div>
                         </div>
-                        <div style={{ fontSize: 12, color: originAvail > 0 ? "#475569" : "#dc2626", fontWeight: 500 }}>
-                          {originAvail > 0 ? `${originAvail} in ${originLocName}` : `0 in ${originLocName} (Out of stock)`}
-                        </div>
                       </div>
-                    );
-                  })
+
+                      {/* Variant Rows */}
+                      <div style={{ display: "flex", flexDirection: "column" }}>
+                        {group.variants.map((variant) => {
+                          const isSelected = Boolean(lines[variant.variantId]);
+                          const match = variant.locations?.find((l) => normalizeLocId(l.locationId) === normalizeLocId(originLocationId));
+                          const originAvail = match ? match.available : variant.currentQuantity;
+                          const isOutOfStock = originAvail <= 0;
+
+                          return (
+                            <div
+                              key={variant.variantId}
+                              onClick={() => toggleProductLine(variant)}
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "space-between",
+                                padding: "8px 14px",
+                                borderBottom: "1px solid #f8fafc",
+                                background: isSelected ? "#eff6ff" : "transparent",
+                                cursor: "pointer",
+                              }}
+                            >
+                              <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                                <input
+                                  type="checkbox"
+                                  checked={isSelected}
+                                  readOnly
+                                  style={{ width: 16, height: 16, cursor: "pointer" }}
+                                />
+                                <div style={{ minWidth: 0 }}>
+                                  <span style={{ fontSize: 13, fontWeight: 600, color: "#1e293b" }}>
+                                    {variant.variantTitle && variant.variantTitle !== "Default Title" ? variant.variantTitle : (variant.productTitle || "Default")}
+                                  </span>
+                                  {variant.sku && (
+                                    <span style={{ fontSize: 11, color: "#64748b", marginLeft: 6 }}>
+                                      • SKU: {variant.sku}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div style={{ flexShrink: 0, paddingLeft: 12 }}>
+                                {isOutOfStock ? (
+                                  <span style={{ fontSize: 11, fontWeight: 600, color: "#dc2626", background: "#fef2f2", border: "1px solid #fecaca", padding: "2px 8px", borderRadius: 10 }}>
+                                    0 in {originLocName} (Out of Stock)
+                                  </span>
+                                ) : (
+                                  <span style={{ fontSize: 11, fontWeight: 600, color: "#047857", background: "#ecfdf5", border: "1px solid #a7f3d0", padding: "2px 8px", borderRadius: 10 }}>
+                                    ✓ {originAvail} in {originLocName}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))
                 )}
               </div>
               <div style={{ padding: "12px 18px", borderTop: "1px solid #e2e8f0", display: "flex", justifyContent: "flex-end" }}>
@@ -1655,32 +1739,55 @@ export function CreateTransferModal({
                           </div>
                         </div>
 
-                        {/* Mini preview of order items */}
-                        <div style={{ paddingLeft: 26, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                          {isAlreadyTransferred && (
-                            <span style={{ fontSize: 11, fontWeight: 600, color: "#64748b", fontStyle: "italic", marginRight: 4 }}>
-                              Already included in transfer {order.activeTransferNumber} •
-                            </span>
-                          )}
+                        {/* Detailed child item rows with images and stock status */}
+                        <div style={{ marginTop: 10, paddingTop: 8, borderTop: "1px dashed #e2e8f0", display: "flex", flexDirection: "column", gap: 6 }}>
                           {order.lineItems.map((li) => {
                             const match = li.locations?.find((l) => normalizeLocId(l.locationId) === normalizeLocId(originLocationId));
                             const avail = match ? match.available : 0;
                             const itemShort = li.quantity > avail;
                             return (
-                              <span
+                              <div
                                 key={li.lineItemId}
                                 style={{
-                                  fontSize: 11,
-                                  background: isAlreadyTransferred ? "#e2e8f0" : itemShort ? "#fee2e2" : "#f1f5f9",
-                                  color: isAlreadyTransferred ? "#475569" : itemShort ? "#991b1b" : "#475569",
-                                  padding: "2px 6px",
-                                  borderRadius: 4,
-                                  border: isAlreadyTransferred ? "none" : itemShort ? "1px solid #fca5a5" : "none",
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "space-between",
+                                  padding: "6px 10px",
+                                  background: isAlreadyTransferred ? "#f1f5f9" : itemShort ? "#fff1f2" : "#f8fafc",
+                                  borderRadius: 6,
+                                  border: isAlreadyTransferred ? "1px solid #e2e8f0" : itemShort ? "1px solid #fecdd3" : "1px solid #e2e8f0",
                                 }}
                               >
-                                {li.productTitle} {li.variantTitle ? `(${li.variantTitle})` : ""} × {li.quantity}
-                                {!isAlreadyTransferred && itemShort && ` (only ${avail} at origin)`}
-                              </span>
+                                <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                                  <Thumbnail imageUrl={li.imageUrl} size={34} />
+                                  <div style={{ minWidth: 0 }}>
+                                    <div style={{ fontSize: 13, fontWeight: 600, color: isAlreadyTransferred ? "#64748b" : "#1e293b", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                                      {li.productTitle}
+                                    </div>
+                                    <div style={{ fontSize: 11, color: isAlreadyTransferred ? "#94a3b8" : "#64748b" }}>
+                                      {li.variantTitle && li.variantTitle !== "Default Title" ? <strong>{li.variantTitle} </strong> : null}
+                                      {li.sku ? <span>• SKU: {li.sku}</span> : null}
+                                    </div>
+                                  </div>
+                                </div>
+
+                                <div style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0, paddingLeft: 8 }}>
+                                  <span style={{ fontSize: 12, fontWeight: 700, color: "#1e293b", background: "#fff", border: "1px solid #cbd5e1", padding: "2px 8px", borderRadius: 6 }}>
+                                    × {li.quantity}
+                                  </span>
+                                  {!isAlreadyTransferred && (
+                                    itemShort ? (
+                                      <span style={{ fontSize: 11, fontWeight: 600, color: "#991b1b", background: "#fee2e2", padding: "2px 8px", borderRadius: 6 }}>
+                                        ⚠️ {avail} avail ({li.quantity - avail} short)
+                                      </span>
+                                    ) : (
+                                      <span style={{ fontSize: 11, fontWeight: 600, color: "#047857", background: "#ecfdf5", padding: "2px 8px", borderRadius: 6 }}>
+                                        ✓ {avail} in {originLocName}
+                                      </span>
+                                    )
+                                  )}
+                                </div>
+                              </div>
                             );
                           })}
                         </div>
