@@ -138,7 +138,8 @@ export async function previewPurchaseOrders(shop: string, supplierIds?: string[]
 
     if (isPlatformRow) {
       const detectedName = row.lastPlatformName || (row.supplierUrl ? cleanPlatformUrl(row.supplierUrl).detectedPlatform : null) || "Platform";
-      groupKey = `platform:${detectedName}`;
+      const cleanUrl = row.supplierUrl?.trim() || null;
+      groupKey = cleanUrl ? `platform:${cleanUrl}` : `platform:${detectedName}:${row.productId}`;
       if (!groupMetaById.has(groupKey)) {
         groupMetaById.set(groupKey, {
           supplierId: groupKey,
@@ -146,7 +147,7 @@ export async function previewPurchaseOrders(shop: string, supplierIds?: string[]
           leadTimeDays: defaultLeadTime,
           isPlatform: true,
           platformName: detectedName,
-          platformUrl: row.supplierUrl ?? null,
+          platformUrl: cleanUrl,
           currency: groupCurrency,
         });
       }
@@ -228,6 +229,346 @@ export async function previewPurchaseOrders(shop: string, supplierIds?: string[]
       lines,
     };
   });
+}
+
+export type SupervisedReorderGroup = {
+  supplierId: string | null;
+  supplierName: string;
+  isUnassigned: boolean;
+  isPlatform: boolean;
+  platformName: string | null;
+  platformUrl: string | null;
+  leadTimeDays: number;
+  currency: string | null;
+  lines: PreviewLine[];
+};
+
+function isGiftCardOrVirtual(title?: string | null, productType?: string | null, isGiftCardFlag?: boolean): boolean {
+  if (isGiftCardFlag === true) return true;
+  const t = (title || "").toLowerCase();
+  const pt = (productType || "").toLowerCase();
+  if (pt.includes("gift card") || pt.includes("gift_card") || pt === "giftcard" || pt === "gift") return true;
+  if (t.includes("gift card") || t.includes("gift-card") || t.includes("giftcard") || t.includes("gift voucher") || t.includes("e-gift")) return true;
+  return false;
+}
+
+export async function getSupervisedReorderGroups(
+  shop: string,
+  admin?: AdminApiContext,
+): Promise<SupervisedReorderGroup[]> {
+  const [suppliers, rows, settings] = await Promise.all([
+    prisma.supplier.findMany({ where: { shop }, orderBy: { name: "asc" } }),
+    prisma.inventoryTracking.findMany({
+      where: {
+        shop,
+        currentQuantity: { lt: 0 }, // Negative stock / oversold / backorders
+        inventoryStatus: { not: "deactivated" },
+      },
+      orderBy: { currentQuantity: "asc" }, // Most negative first
+    }),
+    prisma.storeSettings.findUnique({ where: { shop } }),
+  ]);
+
+  const defaultLeadTime = settings?.supplierLeadTimeDays ?? 7;
+  const suppliersById = new Map(suppliers.map((s) => [s.id, s]));
+
+  // Pre-filter database rows that are obviously gift cards by title
+  const candidateDbRows = rows.filter((r) => !isGiftCardOrVirtual(r.productTitle));
+  const seenVariantIds = new Set<string>();
+
+  const byGroup = new Map<string, { meta: SupervisedReorderGroup; lines: PreviewLine[] }>();
+  const unassignedKey = "__unassigned__";
+
+  // Helper to add a row to the appropriate group
+  function addRowToGroup(line: PreviewLine, supplierId?: string | null, supplierUrl?: string | null, lastOrderType?: string | null, lastPlatformName?: string | null, lastCurrency?: string | null) {
+    const isPlatform = lastOrderType === "platform" || (!supplierId && !!supplierUrl);
+    const supplier = supplierId ? suppliersById.get(supplierId) : null;
+
+    let groupKey: string;
+
+    if (supplier) {
+      groupKey = supplier.id;
+      if (!byGroup.has(groupKey)) {
+        byGroup.set(groupKey, {
+          meta: {
+            supplierId: supplier.id,
+            supplierName: supplier.name,
+            isUnassigned: false,
+            isPlatform: false,
+            platformName: null,
+            platformUrl: null,
+            leadTimeDays: supplier.leadTimeDays ?? defaultLeadTime,
+            currency: lastCurrency ?? supplier.currency ?? null,
+            lines: [],
+          },
+          lines: [],
+        });
+      }
+    } else if (isPlatform) {
+      const platformName = lastPlatformName || (supplierUrl ? cleanPlatformUrl(supplierUrl).detectedPlatform : null) || "Platform";
+      const cleanUrl = supplierUrl?.trim() || null;
+      groupKey = cleanUrl ? `platform:${cleanUrl}` : `platform:${platformName}:${line.productId}`;
+      if (!byGroup.has(groupKey)) {
+        byGroup.set(groupKey, {
+          meta: {
+            supplierId: groupKey,
+            supplierName: `${platformName} (Platform)`,
+            isUnassigned: false,
+            isPlatform: true,
+            platformName,
+            platformUrl: cleanUrl,
+            leadTimeDays: defaultLeadTime,
+            currency: lastCurrency ?? null,
+            lines: [],
+          },
+          lines: [],
+        });
+      }
+    } else {
+      groupKey = unassignedKey;
+      if (!byGroup.has(groupKey)) {
+        byGroup.set(groupKey, {
+          meta: {
+            supplierId: null,
+            supplierName: "⚠️ Unassigned Supplier (Needs PO)",
+            isUnassigned: true,
+            isPlatform: false,
+            platformName: null,
+            platformUrl: null,
+            leadTimeDays: defaultLeadTime,
+            currency: null,
+            lines: [],
+          },
+          lines: [],
+        });
+      }
+    }
+
+    byGroup.get(groupKey)!.lines.push(line);
+  }
+
+  // If admin is available, verify tracking & physical status with Shopify
+  const untrackedVariantIds = new Set<string>();
+
+  if (admin && candidateDbRows.length > 0) {
+    const CHUNK_SIZE = 50;
+    for (let i = 0; i < candidateDbRows.length; i += CHUNK_SIZE) {
+      const chunk = candidateDbRows.slice(i, i + CHUNK_SIZE);
+      const gids = chunk.map((r) => `gid://shopify/ProductVariant/${r.variantId}`);
+      try {
+        const verifyRes = await admin.graphql(
+          `query VerifyVariants($ids: [ID!]!) {
+            nodes(ids: $ids) {
+              ... on ProductVariant {
+                id
+                product {
+                  id
+                  title
+                  isGiftCard
+                  productType
+                }
+                inventoryItem {
+                  id
+                  tracked
+                  requiresShipping
+                }
+              }
+            }
+          }`,
+          { variables: { ids: gids } },
+        );
+        const verifyJson = await verifyRes.json();
+        for (const node of verifyJson.data?.nodes ?? []) {
+          if (!node || !node.id) continue;
+          const vId = node.id.split("/").pop();
+          const isTracked = node.inventoryItem?.tracked === true;
+          const requiresShipping = node.inventoryItem?.requiresShipping === true;
+          const isGiftCard = isGiftCardOrVirtual(node.product?.title, node.product?.productType, node.product?.isGiftCard);
+
+          if (!isTracked || !requiresShipping || isGiftCard) {
+            untrackedVariantIds.add(String(vId));
+          }
+        }
+      } catch (err) {
+        console.warn("Failed to verify variant tracking status:", err);
+      }
+    }
+  }
+
+  // 1. Add valid tracked rows from DB
+  for (const row of candidateDbRows) {
+    const vIdStr = row.variantId.toString();
+    // Skip if untracked in Shopify, digital, or gift card
+    if (untrackedVariantIds.has(vIdStr)) continue;
+
+    seenVariantIds.add(vIdStr);
+    const deficit = Math.abs(row.currentQuantity);
+    const isPlatform = row.lastOrderType === "platform" || (!row.supplierId && !!row.supplierUrl);
+
+    const line: PreviewLine = {
+      productId: row.productId.toString(),
+      variantId: vIdStr,
+      productTitle: row.productTitle,
+      variantTitle: row.variantTitle,
+      sku: row.sku,
+      imageUrl: row.imageUrl,
+      imageAlt: row.imageAlt,
+      currentQuantity: row.currentQuantity,
+      stockOutDays: 0,
+      avgDailySales: row.avgDailySales,
+      manualDailySales: row.manualDailySales,
+      unitCost: row.unitCost,
+      price: null,
+      compareAtPrice: null,
+      suggestedQuantity: deficit,
+      matchedRuleName: "Oversold Backorder",
+      supplierUrl: row.supplierUrl ?? null,
+      lastOrderType: row.lastOrderType ?? (isPlatform ? "platform" : "direct"),
+      lastPlatformName: row.lastPlatformName ?? null,
+      lastCurrency: row.lastCurrency ?? null,
+    };
+
+    addRowToGroup(line, row.supplierId, row.supplierUrl, row.lastOrderType, row.lastPlatformName, row.lastCurrency);
+  }
+
+  // 2. Query live Shopify Admin GraphQL to catch any freshly oversold / negative inventory items
+  if (admin) {
+    const SHOPIFY_NEGATIVE_QUERY = `
+      query GetLiveNegativeProducts($first: Int!) {
+        products(first: $first, query: "status:active", sortKey: UPDATED_AT, reverse: true) {
+          edges {
+            node {
+              id
+              title
+              isGiftCard
+              productType
+              featuredMedia { preview { image { url altText } } }
+              variants(first: 30) {
+                edges {
+                  node {
+                    id
+                    title
+                    sku
+                    inventoryQuantity
+                    image { url }
+                    inventoryItem {
+                      id
+                      tracked
+                      requiresShipping
+                      unitCost { amount }
+                      inventoryLevels(first: 10) {
+                        edges {
+                          node {
+                            location { id name }
+                            quantities(names: ["available"]) { name quantity }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    `;
+
+    try {
+      const res = await admin.graphql(SHOPIFY_NEGATIVE_QUERY, { variables: { first: 30 } });
+      const json = await res.json();
+
+      for (const pEdge of json.data?.products?.edges ?? []) {
+        const p = pEdge.node;
+        // Strictly exclude gift cards or virtual items
+        if (isGiftCardOrVirtual(p.title, p.productType, p.isGiftCard)) continue;
+
+        const productId = p.id.split("/").pop() || p.id;
+        const featuredImage = p.featuredMedia?.preview?.image?.url || null;
+        const featuredAlt = p.featuredMedia?.preview?.image?.altText || null;
+
+        for (const vEdge of p.variants?.edges ?? []) {
+          const v = vEdge.node;
+
+          // STRICT CHECK: MUST be tracked in Shopify AND MUST require shipping (physical product)
+          if (v.inventoryItem?.tracked !== true || v.inventoryItem?.requiresShipping !== true) {
+            continue;
+          }
+
+          const variantId = v.id.split("/").pop() || v.id;
+          const rawQty = v.inventoryQuantity ?? 0;
+
+          // Check if variant has negative available quantity across any location or total
+          const locationLevels = (v.inventoryItem?.inventoryLevels?.edges ?? []).map((lEdge: any) => {
+            const avail = lEdge.node.quantities?.find((q: any) => q.name === "available")?.quantity ?? 0;
+            return avail;
+          });
+          const minLocQty = locationLevels.length > 0 ? Math.min(...locationLevels) : rawQty;
+          const effectiveQty = Math.min(rawQty, minLocQty);
+
+          if (effectiveQty < 0 && !seenVariantIds.has(String(variantId))) {
+            seenVariantIds.add(String(variantId));
+            const deficit = Math.abs(effectiveQty);
+            const unitCostNum = parseFloat(v.inventoryItem?.unitCost?.amount ?? "");
+
+            const line: PreviewLine = {
+              productId: String(productId),
+              variantId: String(variantId),
+              productTitle: p.title || "Product",
+              variantTitle: v.title !== "Default Title" ? v.title : null,
+              sku: v.sku || null,
+              imageUrl: v.image?.url || featuredImage,
+              imageAlt: featuredAlt,
+              currentQuantity: effectiveQty,
+              stockOutDays: 0,
+              avgDailySales: 0,
+              manualDailySales: null,
+              unitCost: isNaN(unitCostNum) ? null : unitCostNum,
+              price: null,
+              compareAtPrice: null,
+              suggestedQuantity: deficit,
+              matchedRuleName: "Oversold Backorder (Live)",
+              supplierUrl: null,
+              lastOrderType: "direct",
+              lastPlatformName: null,
+              lastCurrency: null,
+            };
+
+            addRowToGroup(line, null, null, null, null, null);
+
+            // Sync to inventoryTracking in the background so it is persisted
+            prisma.inventoryTracking.upsert({
+              where: { shop_variantId: { shop, variantId: BigInt(variantId) } },
+              create: {
+                shop,
+                productId: BigInt(productId),
+                variantId: BigInt(variantId),
+                productTitle: p.title || "Product",
+                variantTitle: v.title !== "Default Title" ? v.title : null,
+                sku: v.sku || null,
+                imageUrl: v.image?.url || featuredImage,
+                imageAlt: featuredAlt,
+                currentQuantity: effectiveQty,
+                inventoryStatus: "out_of_stock",
+                monitoringEnabled: true,
+              },
+              update: {
+                currentQuantity: effectiveQty,
+                inventoryStatus: "out_of_stock",
+              },
+            }).catch((err) => console.warn("Background negative stock sync failed:", err));
+          }
+        }
+      }
+    } catch (err) {
+      console.warn("Failed to check live negative inventory from Shopify:", err);
+    }
+  }
+
+  return Array.from(byGroup.values()).map((g) => ({
+    ...g.meta,
+    lines: g.lines,
+  }));
 }
 
 async function nextPoNumber(tx: Prisma.TransactionClient, shop: string): Promise<number> {

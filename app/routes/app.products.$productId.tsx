@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { useLoaderData, useSearchParams } from "react-router";
+import { useEffect, useMemo, useState } from "react";
+import { useFetcher, useLoaderData, useSearchParams } from "react-router";
 import type { LoaderFunctionArgs, ActionFunctionArgs, HeadersFunction } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
@@ -9,6 +9,7 @@ import { useSSECacheStore } from "../hooks/use-sse-cache-store";
 import { canUseFeature } from "../lib/plan-limits";
 import { PRODUCT_INVENTORY_QUERY, INVENTORY_ITEM_UPDATE_MUTATION, METAFIELDS_SET_MUTATION, METAFIELDS_DELETE_MUTATION } from "../lib/graphql";
 import { syncInventoryItemMap, deleteInventoryItemMapForProducts } from "../lib/inventory-item-map.server";
+import { syncSingleProduct } from "../lib/velocity.server";
 import type { ProductDetailData } from "../lib/product-detail.server";
 import { useProductDetailStore, type ProductDetailStore } from "../stores/product-detail-store";
 import { useLiveEventsStore } from "../stores/live-events-store";
@@ -54,7 +55,13 @@ type ProductInventoryVariantEdge = {
   };
 };
 type ProductInventoryResponse = {
-  data?: { product?: { variants: { edges: ProductInventoryVariantEdge[] } } | null };
+  data?: {
+    product?: {
+      title?: string;
+      featuredMedia?: { preview?: { image?: { url: string; altText: string | null } | null } | null } | null;
+      variants: { edges: ProductInventoryVariantEdge[] };
+    } | null;
+  };
   errors?: { message: string }[];
 };
 type MetafieldsSetResponse = { data?: { metafieldsSet?: { userErrors: { field: string[] | null; message: string }[] } } };
@@ -69,6 +76,24 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
 
   const form = await request.formData();
   const intent = form.get("intent") as string;
+
+  if (intent === "sync_product") {
+    try {
+      const syncResult = await syncSingleProduct(shop, admin, productId);
+      await invalidateShopCache(shop);
+      return Response.json({
+        success: true,
+        message: `Synced ${syncResult.productTitle} with Shopify (${syncResult.variantsSynced} variant${syncResult.variantsSynced === 1 ? "" : "s"})`,
+        data: syncResult,
+      });
+    } catch (err: any) {
+      console.error("Failed to sync single product:", err);
+      return Response.json(
+        { success: false, error: err.message || "Failed to sync product with Shopify" },
+        { status: 500 },
+      );
+    }
+  }
 
   if (intent === "configure_product") {
     const tracked = form.get("tracked") === "true";
@@ -98,11 +123,19 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       // the old products-list modal action documented: a stale/incomplete
       // client snapshot must never silently drop a DB write.
       let variantsFresh: Array<{ variantId: string; variantTitle: string | null; sku: string | null; qty: number; inventoryItemId: string | null; alreadyTracked: boolean }> = [];
+      let fetchedProductTitle = productTitle;
+      let featuredImageUrl: string | null = null;
+      let featuredImageAlt: string | null = null;
       try {
         const res = await admin.graphql(PRODUCT_INVENTORY_QUERY, { variables: { id: `gid://shopify/Product/${productId}` } });
         const json: ProductInventoryResponse = await res.json();
         if (json.errors?.length) throw new Error(json.errors.map((e) => e.message).join("; "));
-        const edges = json.data?.product?.variants?.edges ?? [];
+        const pNode = json.data?.product;
+        if (pNode?.title) fetchedProductTitle = pNode.title;
+        featuredImageUrl = pNode?.featuredMedia?.preview?.image?.url ?? null;
+        featuredImageAlt = pNode?.featuredMedia?.preview?.image?.altText ?? null;
+
+        const edges = pNode?.variants?.edges ?? [];
         variantsFresh = edges.map((e) => {
           const v = e.node;
           const qty = (v.inventoryItem?.inventoryLevels?.edges ?? []).reduce((sum: number, le) => {
@@ -176,8 +209,11 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
           await prisma.inventoryTracking.update({
             where: { id: existingRow.id },
             data: {
+              productTitle: fetchedProductTitle || existingRow.productTitle,
               variantTitle: v.variantTitle,
               sku: v.sku,
+              imageUrl: existingRow.imageUrl || featuredImageUrl,
+              imageAlt: existingRow.imageAlt || featuredImageAlt,
               monitoringEnabled: effectiveMonitoringEnabled,
               manualDailySales,
               expectedRestockDate,
@@ -186,8 +222,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
             },
           });
         } else {
-          // First time this variant is tracked — no webhook history exists
-          // yet, so seed its baseline quantity/status now.
+          // First time this variant is tracked — seed baseline quantity/status and preserve image.
           const invStatus: "in_stock" | "low_stock" | "out_of_stock" =
             v.qty <= 0 ? "out_of_stock" : v.qty <= effectiveThreshold ? "low_stock" : "in_stock";
           await prisma.inventoryTracking.create({
@@ -195,9 +230,11 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
               shop,
               productId: BigInt(productId),
               variantId: BigInt(v.variantId),
-              productTitle,
+              productTitle: fetchedProductTitle || "Product",
               variantTitle: v.variantTitle,
               sku: v.sku,
+              imageUrl: featuredImageUrl,
+              imageAlt: featuredImageAlt,
               currentQuantity: v.qty,
               previousQuantity: v.qty,
               inventoryStatus: invStatus,
@@ -396,6 +433,26 @@ function ProductDetailContent({ plan }: { plan: string }) {
   const addPurchaseOrder = useProductDetailStore((s) => s.addPurchaseOrder);
   const bumpLiveEvents = useLiveEventsStore((s) => s.bump);
 
+  const syncFetcher = useFetcher<{ success: boolean; message?: string; error?: string }>();
+  const isSyncing = syncFetcher.state !== "idle";
+
+  useEffect(() => {
+    if (syncFetcher.data?.success) {
+      bumpLiveEvents(["inventory", "products"]);
+      if (typeof window !== "undefined" && (window as any).shopify?.toast) {
+        (window as any).shopify.toast.show(syncFetcher.data.message || "Product synced with Shopify!");
+      }
+    } else if (syncFetcher.data?.error) {
+      if (typeof window !== "undefined" && (window as any).shopify?.toast) {
+        (window as any).shopify.toast.show(syncFetcher.data.error, { isError: true });
+      }
+    }
+  }, [syncFetcher.data, bumpLiveEvents]);
+
+  const handleSyncProduct = () => {
+    syncFetcher.submit({ intent: "sync_product" }, { method: "POST" });
+  };
+
   // Depends on `data` directly (a stable store reference), not the
   // `product` local above — that falls back to a fresh `PLACEHOLDER_PRODUCT`
   // on every render while `data` is null, which would otherwise recompute
@@ -457,6 +514,8 @@ function ProductDetailContent({ plan }: { plan: string }) {
             product={product}
             loading={loading}
             onOpenAiSupplierModal={canManageSupplier ? () => setShowAiSupplierModal(true) : undefined}
+            onSyncProduct={handleSyncProduct}
+            isSyncing={isSyncing}
           />
         </s-section>
 

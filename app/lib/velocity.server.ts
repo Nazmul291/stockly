@@ -141,3 +141,138 @@ export async function refreshShopVelocity(shop: string, admin: AdminApiContext):
 
   return { updatedProducts: new Set(rows.map((r) => r.productId.toString())).size };
 }
+
+/**
+ * Re-syncs a single product directly from Shopify:
+ * 1. Pulls live variants, inventory levels across locations, SKU, costs, and tracking status.
+ * 2. Recalculates exact 30-day historical sales velocity (avgDailySales) from Shopify orders.
+ * 3. Computes days left until stockout (stockOutDays).
+ * 4. Upserts inventoryTracking rows in database, recovering any lost or desynced data.
+ */
+export async function syncSingleProduct(
+  shop: string,
+  admin: AdminApiContext,
+  productId: string,
+): Promise<{ success: boolean; variantsSynced: number; avgDailySales: number; productTitle: string }> {
+  const PRODUCT_FULL_QUERY = `
+    query GetProductForSync($id: ID!) {
+      product(id: $id) {
+        id
+        title
+        status
+        isGiftCard
+        productType
+        featuredMedia { preview { image { url altText } } }
+        variants(first: 100) {
+          edges {
+            node {
+              id
+              title
+              sku
+              inventoryQuantity
+              image { url }
+              inventoryItem {
+                id
+                tracked
+                requiresShipping
+                unitCost { amount }
+                inventoryLevels(first: 20) {
+                  edges {
+                    node {
+                      location { id name }
+                      quantities(names: ["available"]) { name quantity }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  `;
+
+  const [prodRes, velocityMap, settings] = await Promise.all([
+    admin.graphql(PRODUCT_FULL_QUERY, { variables: { id: `gid://shopify/Product/${productId}` } }),
+    calcSalesVelocity(admin),
+    prisma.storeSettings.findUnique({ where: { shop } }),
+  ]);
+
+  const prodJson = await prodRes.json();
+  const product = prodJson.data?.product;
+  if (!product) throw new Error("Product not found in Shopify catalog");
+
+  const productIdClean = product.id.split("/").pop() || productId;
+  const featuredImage = product.featuredMedia?.preview?.image?.url || null;
+  const featuredAlt = product.featuredMedia?.preview?.image?.altText || null;
+  const threshold = settings?.lowStockThreshold ?? 5;
+
+  const avgSales = velocityMap.get(productIdClean) ?? 0;
+  let variantsSynced = 0;
+
+  const edges = product.variants?.edges ?? [];
+  for (const { node: v } of edges) {
+    const variantId = v.id.split("/").pop() || v.id;
+    const inventoryItemId = v.inventoryItem?.id?.split("/").pop() || null;
+    const isTracked = v.inventoryItem?.tracked === true;
+    const unitCostNum = parseFloat(v.inventoryItem?.unitCost?.amount ?? "");
+    const unitCost = isNaN(unitCostNum) ? null : unitCostNum;
+
+    // Calculate total available inventory across locations
+    const levels = v.inventoryItem?.inventoryLevels?.edges ?? [];
+    let qty = v.inventoryQuantity ?? 0;
+    if (levels.length > 0) {
+      qty = levels.reduce((sum: number, le: any) => {
+        const avail = (le.node.quantities ?? []).find((q: any) => q.name === "available");
+        return sum + (avail?.quantity ?? 0);
+      }, 0);
+    }
+
+    const inventoryStatus: "in_stock" | "low_stock" | "out_of_stock" =
+      qty <= 0 ? "out_of_stock" : qty <= threshold ? "low_stock" : "in_stock";
+
+    const stockOutDays = computeStockOutDays(qty, avgSales);
+
+    await prisma.inventoryTracking.upsert({
+      where: {
+        shop_variantId: { shop, variantId: BigInt(variantId) },
+      },
+      create: {
+        shop,
+        productId: BigInt(productIdClean),
+        variantId: BigInt(variantId),
+        productTitle: product.title,
+        variantTitle: v.title !== "Default Title" ? v.title : null,
+        sku: v.sku || null,
+        imageUrl: v.image?.url || featuredImage,
+        imageAlt: featuredAlt,
+        currentQuantity: qty,
+        inventoryStatus,
+        monitoringEnabled: isTracked,
+        avgDailySales: avgSales,
+        stockOutDays,
+        velocityUpdatedAt: new Date(),
+        unitCost,
+      },
+      update: {
+        productTitle: product.title,
+        variantTitle: v.title !== "Default Title" ? v.title : null,
+        sku: v.sku || null,
+        imageUrl: v.image?.url || featuredImage,
+        imageAlt: featuredAlt,
+        currentQuantity: qty,
+        inventoryStatus,
+        monitoringEnabled: isTracked,
+        avgDailySales: avgSales,
+        stockOutDays,
+        velocityUpdatedAt: new Date(),
+        ...(unitCost != null ? { unitCost } : {}),
+      },
+    });
+
+    variantsSynced++;
+  }
+
+  return { success: true, variantsSynced, avgDailySales: avgSales, productTitle: product.title };
+}
+
