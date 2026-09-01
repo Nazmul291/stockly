@@ -183,6 +183,7 @@ export function CreateTransferModal({
   // Product picker states (Product Mode)
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerSearch, setPickerSearch] = useState("");
+  const [debouncedPickerSearch, setDebouncedPickerSearch] = useState("");
   const [searchResults, setSearchResults] = useState<ProductCandidate[]>([]);
   const [searching, setSearching] = useState(false);
 
@@ -196,13 +197,18 @@ export function CreateTransferModal({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  useEffect(() => {
+    const handle = setTimeout(() => setDebouncedPickerSearch(pickerSearch.trim()), 200);
+    return () => clearTimeout(handle);
+  }, [pickerSearch]);
+
   // Fetch catalog products for product picker
   useEffect(() => {
     let active = true;
     if (!pickerOpen) return;
 
     setSearching(true);
-    const url = `/api/purchase-order-picker-stream?intent=search_products&search=${encodeURIComponent(pickerSearch.trim())}`;
+    const url = `/api/purchase-order-picker-stream?intent=search_products&search=${encodeURIComponent(debouncedPickerSearch)}`;
     fetch(url)
       .then((r) => r.json())
       .then((data) => {
@@ -214,7 +220,7 @@ export function CreateTransferModal({
       .finally(() => { if (active) setSearching(false); });
 
     return () => { active = false; };
-  }, [pickerOpen, pickerSearch]);
+  }, [pickerOpen, debouncedPickerSearch]);
 
   // Fetch unfulfilled orders for order picker
   useEffect(() => {
@@ -1465,10 +1471,10 @@ export function CreateTransferModal({
               </div>
               <div style={{ overflowY: "auto", flex: 1, padding: "8px 12px" }}>
                 {searching ? (
-                  <div style={{ padding: 24, textAlign: "center", color: "#64748b", fontSize: 13 }}>Loading store products…</div>
+                  <div style={{ padding: 32, textAlign: "center", color: "#64748b", fontSize: 13 }}>Loading store products…</div>
                 ) : searchResults.length === 0 ? (
-                  <div style={{ padding: 24, textAlign: "center", color: "#94a3b8", fontSize: 13 }}>
-                    No products found matching "{pickerSearch}"
+                  <div style={{ padding: 32, textAlign: "center", color: "#94a3b8", fontSize: 13 }}>
+                    {pickerSearch.trim() ? `No products found matching "${pickerSearch}"` : "No products found in your Shopify catalog."}
                   </div>
                 ) : (
                   groupByProduct(searchResults).map((group) => (
