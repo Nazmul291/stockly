@@ -20,7 +20,7 @@ import { ProductHistoryTimeline } from "../components/products/ProductHistoryTim
 import { SuppliersUpsellCard } from "../components/suppliers/SuppliersUpsellCard";
 import { CreatePurchaseOrderModal, type CandidateRow } from "../components/purchase-orders/CreatePurchaseOrderModal";
 import { AiSupplierExtractorModal } from "../components/suppliers/AiSupplierExtractorModal";
-import { DemandForecastSection } from "../components/products/DemandForecastSection";
+import { DemandForecastSection, formatShortDate } from "../components/products/DemandForecastSection";
 import type { ProductRow } from "../components/products/ProductEditModal";
 
 // Only the auth check + plan lookup block the response — hands off to
@@ -436,34 +436,103 @@ function ProductDetailContent({ plan }: { plan: string }) {
         />
       </s-section>
 
-      {/* demandForecast is only ever non-null on plans that also have
-          purchaseOrders (both are Enterprise-only, see plan-limits.ts), so
-          the "Create Purchase Order" button below always has a mounted
-          modal to open — see the canManageSupplier branch underneath. */}
+      {/* Demand forecast chart and velocity metrics */}
       <DemandForecastSection
         productId={product.productId}
         demandForecast={data?.demandForecast ?? null}
-        onCreatePurchaseOrder={() => setShowCreatePoModal(true)}
       />
 
       {canManageSupplier ? (
         <s-section heading="Purchase Orders">
-          <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-            <ProductPurchaseOrdersList purchaseOrders={purchaseOrders} suppliers={suppliers} productTitle={product.productTitle} loading={loading} />
-            <div>
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => setShowCreatePoModal(true)}
+          <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+            {data?.demandForecast && data.demandForecast.recommendedQuantity > 0 && (
+              <div
                 style={{
-                  padding: "8px 16px", borderRadius: 8, border: "none",
-                  background: loading ? "#9ca3af" : "#111827", color: "#fff",
-                  cursor: loading ? "not-allowed" : "pointer", fontSize: 13, fontWeight: 600,
+                  background: "linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%)",
+                  border: "1px solid #bfdbfe",
+                  borderRadius: 10,
+                  padding: "14px 18px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 16,
+                  flexWrap: "wrap",
+                  boxShadow: "0 1px 3px rgba(0,0,0,0.03)",
                 }}
               >
-                Create Purchase Order
-              </button>
-            </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                  <div
+                    style={{
+                      width: 36,
+                      height: 36,
+                      borderRadius: 8,
+                      background: "#2563eb",
+                      color: "#fff",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontSize: 18,
+                      flexShrink: 0,
+                    }}
+                  >
+                    📦
+                  </div>
+                  <div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <span style={{ fontWeight: 700, color: "#1e3a8a", fontSize: 14 }}>Recommended Reorder</span>
+                      <span style={{ fontSize: 11, fontWeight: 600, background: "#dbeafe", color: "#1d4ed8", padding: "1px 8px", borderRadius: 12 }}>
+                        Smart Suggestion
+                      </span>
+                    </div>
+                    <p style={{ margin: "2px 0 0", fontSize: 13, color: "#1e40af", lineHeight: 1.4 }}>
+                      Place a purchase order for <strong>{data.demandForecast.recommendedQuantity} unit{data.demandForecast.recommendedQuantity === 1 ? "" : "s"}</strong>
+                      {data.demandForecast.orderByDate ? <> by <strong>{formatShortDate(data.demandForecast.orderByDate)}</strong></> : ""} to avoid a stockout.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => setShowCreatePoModal(true)}
+                  style={{
+                    padding: "8px 16px",
+                    borderRadius: 8,
+                    border: "none",
+                    background: loading ? "#9ca3af" : "#2563eb",
+                    color: "#fff",
+                    cursor: loading ? "not-allowed" : "pointer",
+                    fontSize: 13,
+                    fontWeight: 600,
+                    whiteSpace: "nowrap",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                    boxShadow: "0 1px 2px rgba(37,99,235,0.2)",
+                  }}
+                >
+                  Create Purchase Order →
+                </button>
+              </div>
+            )}
+
+            <ProductPurchaseOrdersList purchaseOrders={purchaseOrders} suppliers={suppliers} productTitle={product.productTitle} loading={loading} />
+
+            {(!data?.demandForecast || data.demandForecast.recommendedQuantity <= 0) && (
+              <div>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => setShowCreatePoModal(true)}
+                  style={{
+                    padding: "8px 16px", borderRadius: 8, border: "none",
+                    background: loading ? "#9ca3af" : "#111827", color: "#fff",
+                    cursor: loading ? "not-allowed" : "pointer", fontSize: 13, fontWeight: 600,
+                  }}
+                >
+                  Create Purchase Order
+                </button>
+              </div>
+            )}
             {showCreatePoModal && data && (
               <CreatePurchaseOrderModal
                 // This page's supplier list doesn't carry paymentTerms (see
