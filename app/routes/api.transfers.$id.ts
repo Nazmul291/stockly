@@ -76,8 +76,16 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       const trackingUrl = body.trackingUrl !== undefined ? (String(body.trackingUrl).trim() || null) : undefined;
       const expectedArrivalAt = body.expectedArrivalAt !== undefined ? (body.expectedArrivalAt ? new Date(body.expectedArrivalAt) : null) : undefined;
 
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(transferId.trim());
+      const existing = await prisma.inventoryTransfer.findFirst({
+        where: isUuid ? { id: transferId.trim(), shop } : { transferNumber: transferId.trim(), shop },
+      });
+      if (!existing) {
+        return Response.json({ success: false, error: "Transfer not found" }, { status: 404 });
+      }
+
       const updated = await prisma.inventoryTransfer.update({
-        where: { id: transferId, shop },
+        where: { id: existing.id },
         data: {
           ...(carrier !== undefined ? { carrier } : {}),
           ...(trackingNumber !== undefined ? { trackingNumber } : {}),

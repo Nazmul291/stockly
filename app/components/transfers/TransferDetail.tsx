@@ -717,6 +717,7 @@ export function TransferDetail({
       {/* Receive Modal */}
       {receiveModalOpen && (
         <ReceiveTransferModal
+          transferId={transfer.id}
           transferNumber={transfer.transferNumber}
           destinationLocationName={transfer.destinationLocationName}
           lineItems={transfer.lineItems}

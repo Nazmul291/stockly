@@ -14,12 +14,14 @@ export type TransferLineItem = {
 };
 
 export function ReceiveTransferModal({
+  transferId,
   transferNumber,
   destinationLocationName,
   lineItems,
   onClose,
   onSuccess,
 }: {
+  transferId?: string;
   transferNumber: string;
   destinationLocationName: string;
   lineItems: TransferLineItem[];
@@ -78,8 +80,10 @@ export function ReceiveTransferModal({
       }))
       .filter((r) => r.quantityReceived > 0);
 
+    const targetId = transferId || transferNumber;
+
     try {
-      const res = await fetch(`/api/transfers/${encodeURIComponent(transferNumber)}`, {
+      const res = await fetch(`/api/transfers/${encodeURIComponent(targetId)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

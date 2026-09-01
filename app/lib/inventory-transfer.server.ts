@@ -256,14 +256,24 @@ async function addDestinationInventory(
   }
 }
 
+function isUuid(str: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str.trim());
+}
+
+function buildTransferWhere(shop: string, transferIdOrNumber: string) {
+  return isUuid(transferIdOrNumber)
+    ? { id: transferIdOrNumber.trim(), shop }
+    : { transferNumber: transferIdOrNumber.trim(), shop };
+}
+
 export async function shipInventoryTransfer(
   shop: string,
-  transferId: string,
+  transferIdOrNumber: string,
   opts: { carrier?: string | null; trackingNumber?: string | null; trackingUrl?: string | null; expectedArrivalAt?: Date | null },
   admin?: AdminApiContext,
 ) {
   const transfer = await prisma.inventoryTransfer.findFirst({
-    where: { id: transferId, shop },
+    where: buildTransferWhere(shop, transferIdOrNumber),
     include: { lineItems: true },
   });
   if (!transfer) throw new Error("Transfer not found.");
@@ -278,7 +288,7 @@ export async function shipInventoryTransfer(
   }
 
   return prisma.inventoryTransfer.update({
-    where: { id: transferId },
+    where: { id: transfer.id },
     data: {
       status: "in_transit",
       shippedAt: new Date(),
@@ -293,12 +303,12 @@ export async function shipInventoryTransfer(
 
 export async function receiveInventoryTransferItems(
   shop: string,
-  transferId: string,
+  transferIdOrNumber: string,
   receipts: Array<{ lineItemId: string; quantityReceived: number }>,
   admin: AdminApiContext,
 ) {
   const transfer = await prisma.inventoryTransfer.findFirst({
-    where: { id: transferId, shop },
+    where: buildTransferWhere(shop, transferIdOrNumber),
     include: { lineItems: true },
   });
   if (!transfer) throw new Error("Transfer not found.");
@@ -343,7 +353,7 @@ export async function receiveInventoryTransferItems(
       });
     }
 
-    const refreshedLines = await tx.inventoryTransferLineItem.findMany({ where: { transferId } });
+    const refreshedLines = await tx.inventoryTransferLineItem.findMany({ where: { transferId: transfer.id } });
     const allReceived = refreshedLines.every((l) => l.quantityReceived >= l.quantityTransfer);
     const anyReceived = refreshedLines.some((l) => l.quantityReceived > 0);
 
@@ -354,7 +364,7 @@ export async function receiveInventoryTransferItems(
         : transfer.status;
 
     return tx.inventoryTransfer.update({
-      where: { id: transferId },
+      where: { id: transfer.id },
       data: {
         status: nextStatus,
         ...(nextStatus === "completed" ? { receivedAt: new Date() } : {}),
@@ -366,11 +376,11 @@ export async function receiveInventoryTransferItems(
 
 export async function cancelInventoryTransfer(
   shop: string,
-  transferId: string,
+  transferIdOrNumber: string,
   admin?: AdminApiContext,
 ) {
   const transfer = await prisma.inventoryTransfer.findFirst({
-    where: { id: transferId, shop },
+    where: buildTransferWhere(shop, transferIdOrNumber),
     include: { lineItems: true },
   });
   if (!transfer) throw new Error("Transfer not found.");
@@ -398,7 +408,7 @@ export async function cancelInventoryTransfer(
   }
 
   return prisma.inventoryTransfer.update({
-    where: { id: transferId },
+    where: { id: transfer.id },
     data: { status: "cancelled" },
     include: { lineItems: true },
   });
@@ -469,11 +479,11 @@ export async function getInventoryTransfersList(
 
 export async function getInventoryTransferDetail(
   shop: string,
-  transferId: string,
+  transferIdOrNumber: string,
   admin?: AdminApiContext,
 ) {
   const transfer = await prisma.inventoryTransfer.findFirst({
-    where: { id: transferId, shop },
+    where: buildTransferWhere(shop, transferIdOrNumber),
     include: { lineItems: true },
   });
   if (!transfer) return null;
