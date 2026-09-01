@@ -894,16 +894,33 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
             {po.lineItems.map((li) => (
               <tr key={li.id} style={{ borderBottom: "1px solid #f3f4f6" }}>
                 <td style={{ padding: "8px 12px" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    {li.imageUrl && (
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    {li.imageUrl ? (
                       <img
                         src={li.imageUrl}
-                        alt=""
-                        style={{ width: 28, height: 28, borderRadius: 4, objectFit: "cover", flexShrink: 0, border: "1px solid #e5e7eb" }}
+                        alt={li.productTitle ?? ""}
+                        style={{ width: 36, height: 36, borderRadius: 6, objectFit: "cover", flexShrink: 0, border: "1px solid #e5e7eb", background: "#f9fafb" }}
                       />
+                    ) : (
+                      <div
+                        style={{
+                          width: 36,
+                          height: 36,
+                          borderRadius: 6,
+                          background: "#f1f5f9",
+                          border: "1px solid #e2e8f0",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          fontSize: 16,
+                          flexShrink: 0,
+                        }}
+                      >
+                        📦
+                      </div>
                     )}
                     <div>
-                      <span style={{ fontWeight: 600, color: "#111827" }}>
+                      <span style={{ fontWeight: 600, color: "#111827", fontSize: 13 }}>
                         {li.productTitle ?? "—"}{li.variantTitle && li.variantTitle !== "Default Title" ? ` — ${li.variantTitle}` : ""}
                       </span>
                       {li.locationName && <span style={{ display: "block", fontSize: 11, color: "#9ca3af" }}>{li.locationName}</span>}

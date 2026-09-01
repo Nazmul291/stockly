@@ -33,7 +33,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   // Shopify call entirely for those.
   const canReceive = canReceiveStatus(po.status);
   const poCurrency = po.currency || po.supplier?.currency || "USD";
-  const [locationsByVariant, variantPricing, buyerName, buyerEmail, buyerAddress, shopCurrency, rates] = await Promise.all([
+  const [locationsByVariant, variantPricing, buyerName, buyerEmail, buyerAddress, shopCurrency, rates, trackingRows] = await Promise.all([
     canReceive
       ? getVariantLocationsForPicker(admin, po.lineItems.map((li) => li.variantId)).catch(() => new Map<string, VariantLocationLevel[]>())
       : Promise.resolve(new Map<string, VariantLocationLevel[]>()),
@@ -43,8 +43,13 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
     getCachedShopAddress(shop).catch(() => null),
     getShopBaseCurrency(admin, shop).catch(() => "USD"),
     getExchangeRates(poCurrency).catch(() => ({} as Record<string, number>)),
+    prisma.inventoryTracking.findMany({
+      where: { shop, variantId: { in: po.lineItems.map((li) => li.variantId) } },
+      select: { variantId: true, imageUrl: true },
+    }).catch(() => []),
   ]);
   const fxRate = rates[shopCurrency] || 1;
+  const trackingMap = new Map(trackingRows.map((r) => [r.variantId.toString(), r.imageUrl]));
 
   const data: PurchaseOrderDetailData = {
     id: po.id,
@@ -103,6 +108,8 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
     } : null,
     lineItems: po.lineItems.map((li) => {
       const vp = variantPricing.get(li.variantId.toString());
+      const trackingImg = trackingMap.get(li.variantId.toString());
+      const imageUrl = li.imageUrl || vp?.imageUrl || trackingImg || null;
       return {
         id: li.id,
         variantId: li.variantId.toString(),
@@ -111,7 +118,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
         sku: li.sku ?? vp?.sku ?? null,
         price: vp?.price ?? null,
         compareAtPrice: vp?.compareAtPrice ?? null,
-        imageUrl: li.imageUrl ?? null,
+        imageUrl,
         quantityOrdered: li.quantityOrdered,
         quantityReceived: li.quantityReceived,
         unitCost: li.unitCost,

@@ -555,6 +555,7 @@ export async function createPurchaseOrder(
         productTitle: row.productTitle,
         variantTitle: row.variantTitle,
         sku: l.sku?.trim() || row.sku,
+        imageUrl: row.imageUrl ?? null,
         quantityOrdered: l.quantityOrdered,
         unitCost: l.unitCost ?? row.unitCost ?? null,
         locationId: l.locationId ?? null,
@@ -824,7 +825,13 @@ export async function getVariantLocationsForPicker(
   return map;
 }
 
-export type VariantPricing = { sku: string | null; price: string | null; compareAtPrice: string | null; unitCost: string | null };
+export type VariantPricing = {
+  sku: string | null;
+  price: string | null;
+  compareAtPrice: string | null;
+  unitCost: string | null;
+  imageUrl: string | null;
+};
 
 const VARIANT_PRICING_QUERY = `
   query getVariantPricing($ids: [ID!]!) {
@@ -834,6 +841,10 @@ const VARIANT_PRICING_QUERY = `
         sku
         price
         compareAtPrice
+        image { url }
+        product {
+          featuredImage { url }
+        }
         inventoryItem {
           unitCost { amount }
         }
@@ -858,11 +869,30 @@ export async function getVariantPricing(admin: AdminApiContext, variantIds: bigi
 
   const ids = variantIds.map((id) => `gid://shopify/ProductVariant/${id.toString()}`);
   const res = await admin.graphql(VARIANT_PRICING_QUERY, { variables: { ids } });
-  const json: { data?: { nodes: Array<{ id?: string; sku?: string | null; price?: string | null; compareAtPrice?: string | null; inventoryItem?: { unitCost: { amount: string } | null } | null } | null> } } = await res.json();
+  const json: {
+    data?: {
+      nodes: Array<{
+        id?: string;
+        sku?: string | null;
+        price?: string | null;
+        compareAtPrice?: string | null;
+        image?: { url: string } | null;
+        product?: { featuredImage?: { url: string } | null } | null;
+        inventoryItem?: { unitCost: { amount: string } | null } | null;
+      } | null>;
+    };
+  } = await res.json();
   for (const node of json.data?.nodes ?? []) {
     if (!node?.id) continue;
     const variantId = node.id.split("/").pop() as string;
-    map.set(variantId, { sku: node.sku ?? null, price: node.price ?? null, compareAtPrice: node.compareAtPrice ?? null, unitCost: node.inventoryItem?.unitCost?.amount ?? null });
+    const imageUrl = node.image?.url ?? node.product?.featuredImage?.url ?? null;
+    map.set(variantId, {
+      sku: node.sku ?? null,
+      price: node.price ?? null,
+      compareAtPrice: node.compareAtPrice ?? null,
+      unitCost: node.inventoryItem?.unitCost?.amount ?? null,
+      imageUrl,
+    });
   }
   return map;
 }
