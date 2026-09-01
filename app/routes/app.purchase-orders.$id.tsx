@@ -6,7 +6,7 @@ import prisma from "../db.server";
 import { getCachedSession, getCachedShopAddress, getCachedShopEmail, getCachedShopName, invalidateShopCache } from "../lib/shop-cache.server";
 import { canUseFeature } from "../lib/plan-limits";
 import { sendPurchaseOrderEmail } from "../lib/notifications";
-import { receivePurchaseOrderItems, getVariantLocationsForPicker, type VariantLocationLevel, sanitizeQuantity, sanitizeUnitCost } from "../lib/purchase-order.server";
+import { receivePurchaseOrderItems, getVariantLocationsForPicker, getVariantPricing, type VariantLocationLevel, sanitizeQuantity, sanitizeUnitCost } from "../lib/purchase-order.server";
 import { PurchaseOrderDetail, type PurchaseOrderDetailData } from "../components/purchase-orders/PurchaseOrderDetail";
 import { canReceive as canReceiveStatus, canSendToSupplier } from "../lib/purchase-order-status";
 import { confirmationState, setConfirmedByMerchant } from "../lib/po-confirm.server";
@@ -32,14 +32,12 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   // cancelled PO has no use for location data, so this skips the extra
   // Shopify call entirely for those.
   const canReceive = canReceiveStatus(po.status);
-  const locationsByVariant: Map<string, VariantLocationLevel[]> = canReceive
-    ? await getVariantLocationsForPicker(admin, po.lineItems.map((li) => li.variantId)).catch(() => new Map())
-    : new Map();
-
-  // Who the goods are being bought by — cached for 24h, so this is a Shopify
-  // call at most once a day rather than once per purchase order view.
   const poCurrency = po.currency || po.supplier?.currency || "USD";
-  const [buyerName, buyerEmail, buyerAddress, shopCurrency, rates] = await Promise.all([
+  const [locationsByVariant, variantPricing, buyerName, buyerEmail, buyerAddress, shopCurrency, rates] = await Promise.all([
+    canReceive
+      ? getVariantLocationsForPicker(admin, po.lineItems.map((li) => li.variantId)).catch(() => new Map<string, VariantLocationLevel[]>())
+      : Promise.resolve(new Map<string, VariantLocationLevel[]>()),
+    getVariantPricing(admin, po.lineItems.map((li) => li.variantId)).catch(() => new Map()),
     getCachedShopName(shop).catch(() => null),
     getCachedShopEmail(shop).catch(() => null),
     getCachedShopAddress(shop).catch(() => null),
@@ -103,23 +101,29 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
       paymentTerms: po.supplier.paymentTerms,
       currency: po.supplier.currency,
     } : null,
-    lineItems: po.lineItems.map((li) => ({
-      id: li.id,
-      variantId: li.variantId.toString(),
-      productTitle: li.productTitle,
-      variantTitle: li.variantTitle,
-      sku: li.sku,
-      quantityOrdered: li.quantityOrdered,
-      quantityReceived: li.quantityReceived,
-      unitCost: li.unitCost,
-      locationId: li.locationId,
-      locationName: li.locationName,
-      locations: (locationsByVariant.get(li.variantId.toString()) ?? []).map((l) => ({
-        id: l.locationId,
-        name: l.locationName,
-        available: l.available,
-      })),
-    })),
+    lineItems: po.lineItems.map((li) => {
+      const vp = variantPricing.get(li.variantId.toString());
+      return {
+        id: li.id,
+        variantId: li.variantId.toString(),
+        productTitle: li.productTitle,
+        variantTitle: li.variantTitle,
+        sku: li.sku ?? vp?.sku ?? null,
+        price: vp?.price ?? null,
+        compareAtPrice: vp?.compareAtPrice ?? null,
+        imageUrl: li.imageUrl ?? null,
+        quantityOrdered: li.quantityOrdered,
+        quantityReceived: li.quantityReceived,
+        unitCost: li.unitCost,
+        locationId: li.locationId,
+        locationName: li.locationName,
+        locations: (locationsByVariant.get(li.variantId.toString()) ?? []).map((l) => ({
+          id: l.locationId,
+          name: l.locationName,
+          available: l.available,
+        })),
+      };
+    }),
   };
 
   return { po: data, buyer: { name: buyerName ?? shop.replace('.myshopify.com', ''), email: buyerEmail, ...(buyerAddress ?? {}) } };
