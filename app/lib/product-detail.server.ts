@@ -82,6 +82,10 @@ export type ProductPurchaseOrderRow = {
   quantityOrdered: number;
   quantityReceived: number;
   createdAt: string;
+  referenceNumber: string | null;
+  supplierNote: string | null;
+  terms: string | null;
+  tags: string[];
   lineItems: ProductPurchaseOrderLineItemRow[];
 };
 
@@ -429,6 +433,10 @@ export async function getProductDetail(shop: string, productId: string, plan: st
       quantityOrdered,
       quantityReceived,
       createdAt: po.createdAt.toISOString(),
+      referenceNumber: po.referenceNumber,
+      supplierNote: po.supplierNote,
+      terms: po.terms,
+      tags: po.tags,
       // locationsByVariant is the same lookup already built above for
       // variantsForPo — these line items are always this product's own
       // variants, so it covers them without a second Shopify call.

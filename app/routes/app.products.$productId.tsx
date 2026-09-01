@@ -487,6 +487,10 @@ function ProductDetailContent({ plan }: { plan: string }) {
                     quantityOrdered: purchaseOrder.lineItems.reduce((sum, li) => sum + li.quantityOrdered, 0),
                     quantityReceived: 0,
                     createdAt: purchaseOrder.createdAt,
+                    referenceNumber: purchaseOrder.referenceNumber,
+                    supplierNote: purchaseOrder.supplierNote,
+                    terms: purchaseOrder.terms,
+                    tags: purchaseOrder.tags,
                     lineItems: purchaseOrder.lineItems.map((li) => ({ ...li, locations: [] })),
                   });
                   bumpLiveEvents(["product-detail"]);
