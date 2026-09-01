@@ -256,72 +256,83 @@ export function ProductsTable({
                 </td>
               </tr>
               {isExpanded && hasVariants && (
-                <tr style={{ borderBottom: "1px solid #f3f4f6", background: "#f9fafb" }}>
-                  <td />
-                  <td colSpan={showSupplierColumn ? 8 : 7} style={{ padding: "8px 16px 14px 20px" }}>
-                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                      <div style={{ fontSize: 11, fontWeight: 600, color: "#6b7280", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 2 }}>
-                        Variants Breakdown ({p.variantCount})
-                      </div>
-                      {(p.variants ?? []).map((v) => {
-                        const vs = STATUS_STYLE[v.inventoryStatus] ?? STATUS_STYLE.not_tracked;
-                        const vRestock = formatUpcomingRestockDate(v.expectedRestockDate);
-                        return (
-                          <div
-                            key={v.id}
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "space-between",
-                              gap: 16,
-                              padding: "8px 12px",
-                              background: "#ffffff",
-                              borderRadius: 6,
-                              border: "1px solid #e5e7eb",
-                              boxShadow: "0 1px 2px rgba(0, 0, 0, 0.03)",
-                            }}
-                          >
-                            <div style={{ flex: 1, minWidth: 160, display: "flex", alignItems: "baseline", gap: 8 }}>
-                              <span style={{ fontWeight: 500, fontSize: 13, color: "#111827" }}>
-                                {v.variantTitle ?? "Default Title"}
-                              </span>
-                              {v.sku && <span style={{ fontSize: 11, color: "#9ca3af" }}>SKU: {v.sku}</span>}
-                            </div>
+                p.variants?.map((v, vIdx) => {
+                  const vs = STATUS_STYLE[v.inventoryStatus] ?? STATUS_STYLE.not_tracked;
+                  const vRestock = formatUpcomingRestockDate(v.expectedRestockDate);
+                  const isLastVariant = vIdx === (p.variants?.length ?? 0) - 1;
+                  return (
+                    <tr
+                      key={v.id}
+                      style={{
+                        background: "#f9fafb",
+                        borderBottom: isLastVariant ? "1px solid #e5e7eb" : "1px dashed #f0f0f0",
+                        fontSize: 13,
+                      }}
+                    >
+                      {/* 1. Checkbox column */}
+                      <td style={{ padding: "8px 8px 8px 12px" }} />
 
-                            <div style={{ display: "flex", alignItems: "center", gap: 20, flexShrink: 0 }}>
-                              <div style={{ width: 80, textAlign: "right" }}>
-                                <span style={{ fontWeight: 600, fontSize: 13, color: v.inventoryStatus === "out_of_stock" ? "#dc2626" : v.inventoryStatus === "low_stock" ? "#d97706" : "#059669" }}>
-                                  {v.currentQuantity} in stock
-                                </span>
-                              </div>
+                      {/* 2. Product column - indented with arrow */}
+                      <td style={{ padding: "8px 12px 8px 44px" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                          <span style={{ color: "#9ca3af", fontSize: 13 }}>↳</span>
+                          <span style={{ fontWeight: 500, color: "#1f2937" }}>
+                            {v.variantTitle ?? "Default Title"}
+                          </span>
+                          {v.sku && (
+                            <span style={{ fontSize: 11, color: "#9ca3af", background: "#f3f4f6", padding: "1px 5px", borderRadius: 4 }}>
+                              {v.sku}
+                            </span>
+                          )}
+                        </div>
+                      </td>
 
-                              <div style={{ width: 90, textAlign: "center" }}>
-                                <StatusPill label={vs.label} bg={vs.bg} color={vs.color} size="xs" />
-                              </div>
+                      {/* 3. Quantity column */}
+                      <td style={{ padding: "8px 12px", fontWeight: 600, color: v.inventoryStatus === "out_of_stock" ? "#dc2626" : v.inventoryStatus === "low_stock" ? "#d97706" : "#059669" }}>
+                        {v.currentQuantity}
+                      </td>
 
-                              <div style={{ width: 90, textAlign: "center" }}>
-                                <StockOutBadge days={v.stockOutDays ?? null} isManual={!!p.manualDailySales} />
-                                {vRestock && (
-                                  <div style={{ fontSize: 10, color: "#059669", fontWeight: 500, marginTop: 2 }}>
-                                    Back: {vRestock}
-                                  </div>
-                                )}
-                              </div>
+                      {/* 4. Status column */}
+                      <td style={{ padding: "8px 12px", width: 90, minWidth: 90 }}>
+                        <StatusPill label={vs.label} bg={vs.bg} color={vs.color} size="xs" />
+                      </td>
 
-                              <div style={{ width: 110, textAlign: "center" }}>
-                                <ReorderBadge
-                                  days={v.stockOutDays ?? null}
-                                  leadTime={supplierLeadTimeDays ?? 7}
-                                  isOutOfStock={v.inventoryStatus === "out_of_stock"}
-                                />
-                              </div>
-                            </div>
+                      {/* 5. Sales Velocity column */}
+                      <td style={{ padding: "8px 12px", color: "#9ca3af" }}>
+                        —
+                      </td>
+
+                      {/* 6. Days Left column */}
+                      <td style={{ padding: "8px 12px" }}>
+                        <StockOutBadge days={v.stockOutDays ?? null} isManual={!!p.manualDailySales} />
+                        {vRestock && (
+                          <div style={{ fontSize: 11, color: "#059669", fontWeight: 500, marginTop: 3 }}>
+                            Back: {vRestock}
                           </div>
-                        );
-                      })}
-                    </div>
-                  </td>
-                </tr>
+                        )}
+                      </td>
+
+                      {/* 7. Reorder By column */}
+                      <td style={{ padding: "8px 12px" }}>
+                        <ReorderBadge
+                          days={v.stockOutDays ?? null}
+                          leadTime={supplierLeadTimeDays ?? 7}
+                          isOutOfStock={v.inventoryStatus === "out_of_stock"}
+                        />
+                      </td>
+
+                      {/* 8. Supplier column */}
+                      {showSupplierColumn && (
+                        <td style={{ padding: "8px 12px", color: "#9ca3af" }}>
+                          —
+                        </td>
+                      )}
+
+                      {/* 9. Action column */}
+                      <td style={{ padding: "8px 12px" }} />
+                    </tr>
+                  );
+                })
               )}
               </Fragment>
             );
