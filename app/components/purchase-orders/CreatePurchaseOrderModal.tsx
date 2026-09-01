@@ -303,7 +303,7 @@ export function CreatePurchaseOrderModal({
   // as long as the modal itself is only ever mounted once its data (and
   // preselect, if any) is actually ready, which both call sites already do.
   const [lines, setLines] = useState<Record<string, LineState>>(() =>
-    preselect ? Object.fromEntries(preselect.rows.map((r) => [r.variantId, rowToLine(r)])) : {},
+    preselect ? Object.fromEntries(preselect.rows.map((r) => [r.variantId, rowToLine(r, initialCurrency)])) : {},
   );
   const [referenceNumber, setReferenceNumber] = useState("");
   const [supplierNote, setSupplierNote] = useState("");

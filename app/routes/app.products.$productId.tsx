@@ -418,7 +418,7 @@ function ProductDetailContent({ plan }: { plan: string }) {
       currentQuantity: v.currentQuantity,
       suggestedQuantity: v.suggestedQuantity,
       unitCost: v.unitCost,
-      lastUnitCost: v.lastUnitCost ?? (data!.product.lastCurrency ? v.unitCost : null),
+      lastUnitCost: v.lastUnitCost ?? null,
       price: v.price,
       compareAtPrice: v.compareAtPrice,
       supplierUrl: data!.product.supplierUrl ?? null,
