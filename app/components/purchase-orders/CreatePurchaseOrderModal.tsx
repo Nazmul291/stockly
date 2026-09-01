@@ -930,10 +930,10 @@ export function CreatePurchaseOrderModal({
                     />
                     <div style={{ width: 65, textAlign: "right", flexShrink: 0 }}>
                       {l.price != null && !isNaN(parseFloat(l.price)) && (
-                        <div style={{ fontSize: 13, color: "#374151" }}>{formatMoney(parseFloat(l.price))}</div>
+                        <div style={{ fontSize: 13, color: "#374151" }}>{formatMoney(parseFloat(l.price), currency)}</div>
                       )}
                       {l.compareAtPrice != null && !isNaN(parseFloat(l.compareAtPrice)) && (
-                        <div style={{ fontSize: 11, color: "#9ca3af", textDecoration: "line-through" }}>{formatMoney(parseFloat(l.compareAtPrice))}</div>
+                        <div style={{ fontSize: 11, color: "#9ca3af", textDecoration: "line-through" }}>{formatMoney(parseFloat(l.compareAtPrice), currency)}</div>
                       )}
                     </div>
                     <input
