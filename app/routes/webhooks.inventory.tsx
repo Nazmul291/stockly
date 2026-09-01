@@ -10,6 +10,7 @@ import {
 } from "../lib/queue";
 import { syncState } from "../lib/sync-state.server";
 import { shouldSkipInventoryEvent } from "../lib/inventory-item-map.server";
+import { getCachedSession } from "../lib/shop-cache.server";
 
 // Verify, one indexed read, enqueue. That's the whole route.
 //
@@ -36,6 +37,21 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
   if (topic !== "INVENTORY_LEVELS_UPDATE") {
     return new Response(null, { status: 200 });
+  }
+
+  // ── Guard 1: Drop & unsubscribe unknown or unpaid shops ─────────────────
+  // Returning HTTP 410 Gone instructs Shopify to permanently delete the webhook
+  // subscription for this store on Shopify's side, stopping future delivery attempts.
+  const session = await getCachedSession(shop);
+  if (!session) {
+    console.warn(`[Webhook:Inventory] Dropping event & responding 410 Gone for non-existent shop ${shop}`);
+    return new Response(null, { status: 410 });
+  }
+
+  const isPaid = Boolean(session.plan && ["basic", "pro", "enterprise"].includes(session.plan));
+  if (!isPaid) {
+    console.log(`[Webhook:Inventory] Dropping event & responding 410 Gone for unpaid shop ${shop} (plan: ${session.plan || "free"})`);
+    return new Response(null, { status: 410 });
   }
 
   const data = payload as InventoryLevelsUpdatePayload;

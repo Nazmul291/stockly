@@ -9,6 +9,7 @@ import { getIsTestStore } from "../services/billing.server";
 import { invalidateShopCache } from "../lib/shop-cache.server";
 import { invalidateBillingCache } from "../services/billing.server";
 import { isPlanKey, billingNameForPlanKey, planKeyForBillingName, pickHighestPriority } from "../lib/billing-plans";
+import { syncWebhooksForPlan } from "../lib/webhook-manager.server";
 import { useShopAwareNavigate } from "../lib/use-shop-aware-navigate";
 import { BillingConfirmStatus } from "../components/billing/BillingConfirmStatus";
 
@@ -71,6 +72,11 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     // invalidateBillingCache covers billing.server.ts's separate in-process memCache.
     invalidateShopCache(shop);
     invalidateBillingCache(shop);
+
+    // Register high-frequency webhooks (inventory, products) for this paid shop
+    syncWebhooksForPlan(admin, activePlan, shop).catch((err) =>
+      console.error("[BillingConfirm] Webhook registration failed:", err),
+    );
 
     return { status: "success", plan: activePlan };
   } catch (err) {

@@ -23,7 +23,8 @@
     "start:worker": "PROCESS_TYPE=worker tsx workers/inventory-buffer.worker.ts",
     "cleanup:archived-products": "PROCESS_TYPE=worker tsx --env-file=.env scripts/cleanup-archived-products.ts",
     "backfill:product-images": "PROCESS_TYPE=worker tsx --env-file=.env scripts/backfill-product-images.ts",
-    "backfill:inventory-item-map": "PROCESS_TYPE=worker tsx --env-file=.env scripts/backfill-inventory-item-map.ts"
+    "backfill:inventory-item-map": "PROCESS_TYPE=worker tsx --env-file=.env scripts/backfill-inventory-item-map.ts",
+    "sync:paid-webhooks": "PROCESS_TYPE=worker tsx --env-file=.env scripts/sync-all-paid-webhooks.ts"
   },
   "type": "module",
   "engines": {
