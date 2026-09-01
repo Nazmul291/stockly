@@ -13,7 +13,7 @@ const UNFULFILLED_ORDERS_QUERY = `
           customer {
             displayName
           }
-          lineItems(first: 50) {
+          lineItems(first: 10) {
             edges {
               node {
                 id
@@ -30,9 +30,6 @@ const UNFULFILLED_ORDERS_QUERY = `
                   id
                   legacyResourceId
                   title
-                  featuredImage {
-                    url
-                  }
                 }
                 variant {
                   id
@@ -44,7 +41,7 @@ const UNFULFILLED_ORDERS_QUERY = `
                   }
                   inventoryItem {
                     id
-                    inventoryLevels(first: 20) {
+                    inventoryLevels(first: 5) {
                       edges {
                         node {
                           location {
@@ -92,7 +89,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { admin } = await authenticate.admin(request);
   const url = new URL(request.url);
   const search = (url.searchParams.get("search") ?? "").trim();
-  const first = Math.min(50, Math.max(1, parseInt(url.searchParams.get("first") || "50", 10)));
+  const first = Math.min(25, Math.max(1, parseInt(url.searchParams.get("first") || "25", 10)));
 
   let graphqlQuery = "fulfillment_status:unfulfilled OR fulfillment_status:partial";
   if (search) {
@@ -114,7 +111,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
           const productId = li.product?.legacyResourceId || (li.product?.id ? li.product.id.split("/").pop() : "0");
           const variantId = li.variant?.legacyResourceId || (li.variant?.id ? li.variant.id.split("/").pop() : "0");
-          const imageUrl = li.variant?.image?.url || li.image?.url || li.product?.featuredImage?.url || null;
+          const imageUrl = li.variant?.image?.url || li.image?.url || null;
 
           const locationLevels = (li.variant?.inventoryItem?.inventoryLevels?.edges ?? []).map(({ node: lvl }: any) => {
             const locId = lvl.location?.id ? String(lvl.location.id).split("/").pop() : "";
