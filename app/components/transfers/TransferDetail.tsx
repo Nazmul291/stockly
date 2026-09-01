@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { Link } from "react-router";
 import type { TransferStatus } from "@prisma/client";
 import { TransferStatusBadge } from "./TransferList";
@@ -8,6 +8,7 @@ export type TransferDetailData = {
   id: string;
   transferNumber: string;
   status: TransferStatus;
+  transferType?: string;
   originLocationId: string;
   originLocationName: string;
   destinationLocationId: string;
@@ -31,6 +32,9 @@ export type TransferDetailData = {
     variantTitle: string | null;
     sku: string | null;
     imageUrl: string | null;
+    orderId?: string | null;
+    orderName?: string | null;
+    customerName?: string | null;
     quantityTransfer: number;
     quantityReceived: number;
   }>;
@@ -79,6 +83,7 @@ export function TransferDetail({
   const [shipCarrier, setShipCarrier] = useState(transfer.carrier || "17TRACK");
   const [shipTrackingNumber, setShipTrackingNumber] = useState(transfer.trackingNumber || "");
   const [shipExpectedDate, setShipExpectedDate] = useState(transfer.expectedArrivalAt ? transfer.expectedArrivalAt.split("T")[0] : "");
+  const [groupView, setGroupView] = useState<"by_order" | "by_product">("by_order");
 
   const [loadingAction, setLoadingAction] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -86,6 +91,21 @@ export function TransferDetail({
   const totalTransfer = transfer.lineItems.reduce((s, i) => s + i.quantityTransfer, 0);
   const totalReceived = transfer.lineItems.reduce((s, i) => s + i.quantityReceived, 0);
   const progressPct = totalTransfer > 0 ? Math.min(100, Math.round((totalReceived / totalTransfer) * 100)) : 0;
+
+  const isOrderBased = transfer.transferType === "order_based" || transfer.lineItems.some((li) => Boolean(li.orderName));
+
+  // Group line items by customer order
+  const ordersMap = useMemo(() => {
+    const map = new Map<string, { orderName: string; customerName: string | null; items: typeof transfer.lineItems }>();
+    for (const item of transfer.lineItems) {
+      const oId = item.orderId || "manual";
+      const oName = item.orderName || "Manual / Unlinked Items";
+      const current = map.get(oId) || { orderName: oName, customerName: item.customerName ?? null, items: [] };
+      current.items.push(item);
+      map.set(oId, current);
+    }
+    return Array.from(map.entries()).map(([orderId, data]) => ({ orderId, ...data }));
+  }, [transfer.lineItems]);
 
   const canShip = transfer.status === "draft";
   const canReceive = transfer.status === "in_transit" || transfer.status === "partially_received";
@@ -193,10 +213,29 @@ export function TransferDetail({
                 {transfer.transferNumber}
               </h1>
               <TransferStatusBadge status={transfer.status} />
+              {isOrderBased && (
+                <span
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 4,
+                    padding: "2px 8px",
+                    borderRadius: 12,
+                    fontSize: 11,
+                    fontWeight: 700,
+                    background: "#dbeafe",
+                    color: "#1e40af",
+                    border: "1px solid #bfdbfe",
+                  }}
+                >
+                  🛍️ Order-Based Cross-Docking
+                </span>
+              )}
             </div>
             <p style={{ fontSize: 13, color: "#64748b", margin: 0 }}>
               Created on {new Date(transfer.createdAt).toLocaleDateString()}
               {transfer.referenceNumber ? ` • Ref: ${transfer.referenceNumber}` : ""}
+              {isOrderBased ? ` • Consolidating ${ordersMap.length} Customer Orders` : ""}
             </p>
           </div>
 
@@ -426,7 +465,7 @@ export function TransferDetail({
         </div>
       </div>
 
-      {/* Line Items Table Card */}
+      {/* Transferred Products / Orders Table Card */}
       <div
         style={{
           background: "#fff",
@@ -437,88 +476,234 @@ export function TransferDetail({
         }}
       >
         <div style={{ padding: "16px 20px", borderBottom: "1px solid #e2e8f0", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: "#1e293b" }}>
-            Transferred Products ({transfer.lineItems.length})
-          </h3>
-          {canReceive && (
-            <button
-              type="button"
-              onClick={() => setReceiveModalOpen(true)}
-              style={{
-                fontSize: 12,
-                fontWeight: 600,
-                color: "#059669",
-                background: "#ecfdf5",
-                border: "1px solid #a7f3d0",
-                borderRadius: 6,
-                padding: "4px 10px",
-                cursor: "pointer",
-              }}
-            >
-              ＋ Receive Items
-            </button>
-          )}
+          <div>
+            <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: "#1e293b" }}>
+              Transferred Products ({transfer.lineItems.length} lines)
+            </h3>
+            {isOrderBased && (
+              <p style={{ margin: "2px 0 0", fontSize: 12, color: "#64748b" }}>
+                Consolidating orders for cross-docking distribution at destination warehouse.
+              </p>
+            )}
+          </div>
+
+          <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+            {isOrderBased && (
+              <div style={{ display: "flex", background: "#f1f5f9", borderRadius: 6, padding: 2 }}>
+                <button
+                  type="button"
+                  onClick={() => setGroupView("by_order")}
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 600,
+                    border: "none",
+                    borderRadius: 4,
+                    padding: "4px 8px",
+                    cursor: "pointer",
+                    background: groupView === "by_order" ? "#fff" : "transparent",
+                    color: groupView === "by_order" ? "#1e293b" : "#64748b",
+                    boxShadow: groupView === "by_order" ? "0 1px 2px rgba(0,0,0,0.05)" : "none",
+                  }}
+                >
+                  Group by Order
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGroupView("by_product")}
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 600,
+                    border: "none",
+                    borderRadius: 4,
+                    padding: "4px 8px",
+                    cursor: "pointer",
+                    background: groupView === "by_product" ? "#fff" : "transparent",
+                    color: groupView === "by_product" ? "#1e293b" : "#64748b",
+                    boxShadow: groupView === "by_product" ? "0 1px 2px rgba(0,0,0,0.05)" : "none",
+                  }}
+                >
+                  Consolidated View
+                </button>
+              </div>
+            )}
+
+            {canReceive && (
+              <button
+                type="button"
+                onClick={() => setReceiveModalOpen(true)}
+                style={{
+                  fontSize: 12,
+                  fontWeight: 600,
+                  color: "#059669",
+                  background: "#ecfdf5",
+                  border: "1px solid #a7f3d0",
+                  borderRadius: 6,
+                  padding: "4px 10px",
+                  cursor: "pointer",
+                }}
+              >
+                ＋ Receive Items
+              </button>
+            )}
+          </div>
         </div>
 
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, textAlign: "left" }}>
-          <thead>
-            <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0", color: "#64748b", fontSize: 11, fontWeight: 600, textTransform: "uppercase" }}>
-              <th style={{ padding: "12px 16px" }}>Product</th>
-              <th style={{ padding: "12px 16px" }}>SKU</th>
-              <th style={{ padding: "12px 16px", textAlign: "right" }}>Transferred Qty</th>
-              <th style={{ padding: "12px 16px", textAlign: "right" }}>Received Qty</th>
-              <th style={{ padding: "12px 16px", textAlign: "right" }}>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {transfer.lineItems.map((li) => {
-              const isFull = li.quantityReceived >= li.quantityTransfer;
-              return (
-                <tr key={li.id} style={{ borderBottom: "1px solid #f1f5f9" }}>
-                  <td style={{ padding: "12px 16px" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                      <Thumbnail imageUrl={li.imageUrl} size={36} />
-                      <div>
-                        <div style={{ fontWeight: 600, color: "#1e293b" }}>{li.productTitle || "—"}</div>
-                        {li.variantTitle && li.variantTitle !== "Default Title" && (
-                          <div style={{ fontSize: 11, color: "#64748b" }}>{li.variantTitle}</div>
-                        )}
-                      </div>
-                    </div>
-                  </td>
-
-                  <td style={{ padding: "12px 16px", color: "#64748b", fontSize: 12 }}>
-                    {li.sku || "—"}
-                  </td>
-
-                  <td style={{ padding: "12px 16px", textAlign: "right", fontWeight: 600, color: "#1e293b" }}>
-                    {li.quantityTransfer}
-                  </td>
-
-                  <td style={{ padding: "12px 16px", textAlign: "right", color: li.quantityReceived > 0 ? "#059669" : "#94a3b8", fontWeight: 600 }}>
-                    {li.quantityReceived} / {li.quantityTransfer}
-                  </td>
-
-                  <td style={{ padding: "12px 16px", textAlign: "right" }}>
-                    {isFull ? (
-                      <span style={{ fontSize: 11, fontWeight: 600, color: "#059669", background: "#ecfdf5", padding: "2px 8px", borderRadius: 10 }}>
-                        ✓ Received
-                      </span>
-                    ) : li.quantityReceived > 0 ? (
-                      <span style={{ fontSize: 11, fontWeight: 600, color: "#d97706", background: "#fffbeb", padding: "2px 8px", borderRadius: 10 }}>
-                        ⏳ Partial
-                      </span>
-                    ) : (
-                      <span style={{ fontSize: 11, fontWeight: 500, color: "#64748b", background: "#f1f5f9", padding: "2px 8px", borderRadius: 10 }}>
-                        Pending
+        {isOrderBased && groupView === "by_order" ? (
+          // Grouped by Customer Order View
+          <div style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 16 }}>
+            {ordersMap.map((orderGroup) => (
+              <div
+                key={orderGroup.orderId}
+                style={{
+                  border: "1px solid #e2e8f0",
+                  borderRadius: 8,
+                  overflow: "hidden",
+                }}
+              >
+                <div
+                  style={{
+                    padding: "10px 14px",
+                    background: "#f8fafc",
+                    borderBottom: "1px solid #e2e8f0",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <span style={{ fontSize: 13, fontWeight: 700, color: "#1e293b" }}>
+                      🛍️ {orderGroup.orderName}
+                    </span>
+                    {orderGroup.customerName && (
+                      <span style={{ fontSize: 12, color: "#64748b" }}>
+                        • Customer: {orderGroup.customerName}
                       </span>
                     )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                  </div>
+                  <span style={{ fontSize: 11, background: "#dbeafe", color: "#1e40af", padding: "1px 6px", borderRadius: 10, fontWeight: 600 }}>
+                    {orderGroup.items.length} {orderGroup.items.length === 1 ? "line item" : "line items"}
+                  </span>
+                </div>
+
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, textAlign: "left" }}>
+                  <thead>
+                    <tr style={{ background: "#fff", borderBottom: "1px solid #f1f5f9", color: "#64748b", fontSize: 11, fontWeight: 600, textTransform: "uppercase" }}>
+                      <th style={{ padding: "10px 14px" }}>Product</th>
+                      <th style={{ padding: "10px 14px" }}>SKU</th>
+                      <th style={{ padding: "10px 14px", textAlign: "right" }}>Transferred</th>
+                      <th style={{ padding: "10px 14px", textAlign: "right" }}>Received</th>
+                      <th style={{ padding: "10px 14px", textAlign: "right" }}>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {orderGroup.items.map((li) => {
+                      const isFull = li.quantityReceived >= li.quantityTransfer;
+                      return (
+                        <tr key={li.id} style={{ borderBottom: "1px solid #f8fafc" }}>
+                          <td style={{ padding: "10px 14px" }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                              <Thumbnail imageUrl={li.imageUrl} size={32} />
+                              <div>
+                                <div style={{ fontWeight: 600, color: "#1e293b" }}>{li.productTitle || "—"}</div>
+                                {li.variantTitle && <div style={{ fontSize: 11, color: "#64748b" }}>{li.variantTitle}</div>}
+                              </div>
+                            </div>
+                          </td>
+                          <td style={{ padding: "10px 14px", color: "#64748b", fontSize: 12 }}>{li.sku || "—"}</td>
+                          <td style={{ padding: "10px 14px", textAlign: "right", fontWeight: 600, color: "#1e293b" }}>{li.quantityTransfer}</td>
+                          <td style={{ padding: "10px 14px", textAlign: "right", color: li.quantityReceived > 0 ? "#059669" : "#94a3b8", fontWeight: 600 }}>{li.quantityReceived} / {li.quantityTransfer}</td>
+                          <td style={{ padding: "10px 14px", textAlign: "right" }}>
+                            {isFull ? (
+                              <span style={{ fontSize: 11, fontWeight: 600, color: "#059669", background: "#ecfdf5", padding: "2px 6px", borderRadius: 8 }}>✓ Received</span>
+                            ) : li.quantityReceived > 0 ? (
+                              <span style={{ fontSize: 11, fontWeight: 600, color: "#d97706", background: "#fffbeb", padding: "2px 6px", borderRadius: 8 }}>⏳ Partial</span>
+                            ) : (
+                              <span style={{ fontSize: 11, color: "#64748b", background: "#f1f5f9", padding: "2px 6px", borderRadius: 8 }}>Pending</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ))}
+          </div>
+        ) : (
+          // Flat Consolidated Table View
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, textAlign: "left" }}>
+            <thead>
+              <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0", color: "#64748b", fontSize: 11, fontWeight: 600, textTransform: "uppercase" }}>
+                <th style={{ padding: "12px 16px" }}>Product</th>
+                {isOrderBased && <th style={{ padding: "12px 16px" }}>Order Link</th>}
+                <th style={{ padding: "12px 16px" }}>SKU</th>
+                <th style={{ padding: "12px 16px", textAlign: "right" }}>Transferred Qty</th>
+                <th style={{ padding: "12px 16px", textAlign: "right" }}>Received Qty</th>
+                <th style={{ padding: "12px 16px", textAlign: "right" }}>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {transfer.lineItems.map((li) => {
+                const isFull = li.quantityReceived >= li.quantityTransfer;
+                return (
+                  <tr key={li.id} style={{ borderBottom: "1px solid #f1f5f9" }}>
+                    <td style={{ padding: "12px 16px" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                        <Thumbnail imageUrl={li.imageUrl} size={36} />
+                        <div>
+                          <div style={{ fontWeight: 600, color: "#1e293b" }}>{li.productTitle || "—"}</div>
+                          {li.variantTitle && (
+                            <div style={{ fontSize: 11, color: "#64748b" }}>{li.variantTitle}</div>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+
+                    {isOrderBased && (
+                      <td style={{ padding: "12px 16px" }}>
+                        {li.orderName ? (
+                          <span style={{ fontSize: 11, fontWeight: 600, background: "#eff6ff", color: "#1e40af", padding: "2px 8px", borderRadius: 10 }}>
+                            🛍️ {li.orderName}
+                          </span>
+                        ) : (
+                          <span style={{ color: "#94a3b8", fontSize: 12 }}>—</span>
+                        )}
+                      </td>
+                    )}
+
+                    <td style={{ padding: "12px 16px", color: "#64748b", fontSize: 12 }}>
+                      {li.sku || "—"}
+                    </td>
+
+                    <td style={{ padding: "12px 16px", textAlign: "right", fontWeight: 600, color: "#1e293b" }}>
+                      {li.quantityTransfer}
+                    </td>
+
+                    <td style={{ padding: "12px 16px", textAlign: "right", color: li.quantityReceived > 0 ? "#059669" : "#94a3b8", fontWeight: 600 }}>
+                      {li.quantityReceived} / {li.quantityTransfer}
+                    </td>
+
+                    <td style={{ padding: "12px 16px", textAlign: "right" }}>
+                      {isFull ? (
+                        <span style={{ fontSize: 11, fontWeight: 600, color: "#059669", background: "#ecfdf5", padding: "2px 8px", borderRadius: 10 }}>
+                          ✓ Received
+                        </span>
+                      ) : li.quantityReceived > 0 ? (
+                        <span style={{ fontSize: 11, fontWeight: 600, color: "#d97706", background: "#fffbeb", padding: "2px 8px", borderRadius: 10 }}>
+                          ⏳ Partial
+                        </span>
+                      ) : (
+                        <span style={{ fontSize: 11, fontWeight: 500, color: "#64748b", background: "#f1f5f9", padding: "2px 8px", borderRadius: 10 }}>
+                          Pending
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
       </div>
 
       {/* Note Section */}

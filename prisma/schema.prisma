@@ -583,6 +583,7 @@ model InventoryTransfer {
   shop                    String
   transferNumber          String                      @map("transfer_number") @db.VarChar(50)
   status                  TransferStatus              @default(draft)
+  transferType            String                      @default("product_based") @map("transfer_type") @db.VarChar(50)
   
   originLocationId        String                      @map("origin_location_id") @db.VarChar(50)
   originLocationName      String                      @map("origin_location_name") @db.VarChar(200)
@@ -624,6 +625,10 @@ model InventoryTransferLineItem {
   sku              String?           @db.VarChar(255)
   imageUrl         String?           @map("image_url") @db.VarChar(1000)
   
+  orderId          String?           @map("order_id") @db.VarChar(100)
+  orderName        String?           @map("order_name") @db.VarChar(100)
+  customerName     String?           @map("customer_name") @db.VarChar(255)
+
   quantityTransfer Int               @map("quantity_transfer")
   quantityReceived Int               @default(0) @map("quantity_received")
   
@@ -631,8 +636,8 @@ model InventoryTransferLineItem {
 
   transfer         InventoryTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
 
-  @@unique([transferId, variantId])
   @@index([transferId])
+  @@index([transferId, variantId])
   @@map("inventory_transfer_line_items")
 }
 

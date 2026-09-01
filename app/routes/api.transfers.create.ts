@@ -18,6 +18,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     } else {
       const formData = await request.formData();
       body = {
+        transferType: formData.get("transferType"),
         originLocationId: formData.get("originLocationId"),
         originLocationName: formData.get("originLocationName"),
         destinationLocationId: formData.get("destinationLocationId"),
@@ -35,6 +36,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     }
 
     const {
+      transferType,
       originLocationId,
       originLocationName,
       destinationLocationId,
@@ -53,6 +55,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     const transfer = await createInventoryTransfer(
       shop,
       {
+        transferType: transferType ? String(transferType).trim() : undefined,
         originLocationId: String(originLocationId || "").trim(),
         originLocationName: originLocationName ? String(originLocationName).trim() : null,
         destinationLocationId: String(destinationLocationId || "").trim(),
@@ -71,6 +74,9 @@ export const action = async ({ request }: ActionFunctionArgs) => {
           variantTitle: l.variantTitle ?? null,
           sku: l.sku ?? null,
           imageUrl: l.imageUrl ?? null,
+          orderId: l.orderId ? String(l.orderId).trim() : null,
+          orderName: l.orderName ? String(l.orderName).trim() : null,
+          customerName: l.customerName ? String(l.customerName).trim() : null,
           quantityTransfer: parseInt(String(l.quantityTransfer), 10) || 0,
         })),
         autoShip: Boolean(autoShip),

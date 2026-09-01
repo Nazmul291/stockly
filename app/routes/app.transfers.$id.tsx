@@ -28,6 +28,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const transferData: TransferDetailData = {
     id: t.id,
     transferNumber: t.transferNumber,
+    transferType: t.transferType || "product_based",
     status: t.status,
     originLocationId: t.originLocationId,
     originLocationName: t.originLocationName,
@@ -52,6 +53,9 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
       variantTitle: li.variantTitle,
       sku: li.sku,
       imageUrl: li.imageUrl,
+      orderId: li.orderId,
+      orderName: li.orderName,
+      customerName: li.customerName,
       quantityTransfer: li.quantityTransfer,
       quantityReceived: li.quantityReceived,
     })),

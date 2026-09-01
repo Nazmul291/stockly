@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
 import type { ShopLocation } from "../../lib/purchase-order.server";
+import type { UnfulfilledOrderCandidate } from "../../routes/api.transfers.unfulfilled-orders";
 
 export type ProductCandidate = {
   productId: string;
@@ -14,7 +15,8 @@ export type ProductCandidate = {
   locations?: Array<{ locationId: string; locationName: string; available: number }>;
 };
 
-type LineItemState = {
+type TransferLineState = {
+  key: string; // unique row key (variantId or `${orderId}_${variantId}`)
   productId: string;
   variantId: string;
   productTitle: string | null;
@@ -23,6 +25,9 @@ type LineItemState = {
   imageUrl: string | null;
   quantityTransfer: string;
   originAvailable: number;
+  orderId?: string | null;
+  orderName?: string | null;
+  customerName?: string | null;
 };
 
 const CARRIERS = [
@@ -84,6 +89,9 @@ export function CreateTransferModal({
   defaultOriginLocationId?: string;
   defaultDestinationLocationId?: string;
 }) {
+  const [transferMode, setTransferMode] = useState<"products" | "orders">("products");
+  const [orderGroupView, setOrderGroupView] = useState<"by_order" | "by_product">("by_order");
+
   const [originLocationId, setOriginLocationId] = useState<string>(
     defaultOriginLocationId || locations[0]?.id || "",
   );
@@ -99,12 +107,14 @@ export function CreateTransferModal({
   const [note, setNote] = useState<string>("");
   const [autoShip, setAutoShip] = useState<boolean>(false);
 
-  const [lines, setLines] = useState<Record<string, LineItemState>>(() => {
+  // Line items state
+  const [lines, setLines] = useState<Record<string, TransferLineState>>(() => {
     if (!preselectRows || preselectRows.length === 0) return {};
-    const initial: Record<string, LineItemState> = {};
+    const initial: Record<string, TransferLineState> = {};
     for (const row of preselectRows) {
       const originAvail = row.locations?.find((l) => l.locationId === originLocationId)?.available ?? row.currentQuantity;
       initial[row.variantId] = {
+        key: row.variantId,
         productId: row.productId,
         variantId: row.variantId,
         productTitle: row.productTitle,
@@ -118,16 +128,23 @@ export function CreateTransferModal({
     return initial;
   });
 
-  // Product picker states
+  // Product picker states (Product Mode)
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerSearch, setPickerSearch] = useState("");
   const [searchResults, setSearchResults] = useState<ProductCandidate[]>([]);
   const [searching, setSearching] = useState(false);
 
+  // Order picker states (Order Mode)
+  const [orderPickerOpen, setOrderPickerOpen] = useState(false);
+  const [orderSearch, setOrderSearch] = useState("");
+  const [unfulfilledOrders, setUnfulfilledOrders] = useState<UnfulfilledOrderCandidate[]>([]);
+  const [loadingOrders, setLoadingOrders] = useState(false);
+  const [selectedOrderIds, setSelectedOrderIds] = useState<Set<string>>(new Set());
+
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Search products
+  // Fetch catalog products for product picker
   useEffect(() => {
     let active = true;
     if (!pickerOpen) return;
@@ -136,17 +153,30 @@ export function CreateTransferModal({
     fetch(`/api/purchase-order-picker-stream?search=${encodeURIComponent(pickerSearch)}`)
       .then((r) => r.json())
       .then((data) => {
-        if (active && data.success) {
-          setSearchResults(data.products || []);
-        }
+        if (active && data.success) setSearchResults(data.products || []);
       })
       .catch((err) => console.warn("Failed to fetch products:", err))
-      .finally(() => {
-        if (active) setSearching(false);
-      });
+      .finally(() => { if (active) setSearching(false); });
 
     return () => { active = false; };
   }, [pickerOpen, pickerSearch]);
+
+  // Fetch unfulfilled orders for order picker
+  useEffect(() => {
+    let active = true;
+    if (!orderPickerOpen) return;
+
+    setLoadingOrders(true);
+    fetch(`/api/transfers/unfulfilled-orders?search=${encodeURIComponent(orderSearch)}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (active && data.success) setUnfulfilledOrders(data.orders || []);
+      })
+      .catch((err) => console.warn("Failed to fetch unfulfilled orders:", err))
+      .finally(() => { if (active) setLoadingOrders(false); });
+
+    return () => { active = false; };
+  }, [orderPickerOpen, orderSearch]);
 
   const lineEntries = Object.entries(lines);
   const hasValidLine = lineEntries.some(([, l]) => (parseInt(l.quantityTransfer, 10) || 0) > 0);
@@ -164,6 +194,7 @@ export function CreateTransferModal({
       return {
         ...prev,
         [product.variantId]: {
+          key: product.variantId,
           productId: product.productId,
           variantId: product.variantId,
           productTitle: product.productTitle,
@@ -177,23 +208,93 @@ export function CreateTransferModal({
     });
   }
 
-  function updateQuantity(variantId: string, val: string) {
+  function toggleOrderSelection(order: UnfulfilledOrderCandidate) {
+    const nextSelected = new Set(selectedOrderIds);
+    const isCurrentlySelected = nextSelected.has(order.id);
+
+    if (isCurrentlySelected) {
+      nextSelected.delete(order.id);
+      // Remove this order's lines
+      setLines((prev) => {
+        const next = { ...prev };
+        for (const [key, line] of Object.entries(next)) {
+          if (line.orderId === order.id) delete next[key];
+        }
+        return next;
+      });
+    } else {
+      nextSelected.add(order.id);
+      // Add this order's lines
+      setLines((prev) => {
+        const next = { ...prev };
+        for (const item of order.lineItems) {
+          const key = `${order.id}_${item.variantId}_${item.lineItemId}`;
+          next[key] = {
+            key,
+            productId: item.productId,
+            variantId: item.variantId,
+            productTitle: item.productTitle,
+            variantTitle: item.variantTitle,
+            sku: item.sku,
+            imageUrl: item.imageUrl,
+            quantityTransfer: item.quantity.toString(),
+            originAvailable: 0,
+            orderId: order.id,
+            orderName: order.name,
+            customerName: order.customerName,
+          };
+        }
+        return next;
+      });
+    }
+    setSelectedOrderIds(nextSelected);
+  }
+
+  function removeOrder(orderId: string) {
+    setSelectedOrderIds((prev) => {
+      const next = new Set(prev);
+      next.delete(orderId);
+      return next;
+    });
     setLines((prev) => {
-      if (!prev[variantId]) return prev;
+      const next = { ...prev };
+      for (const [key, line] of Object.entries(next)) {
+        if (line.orderId === orderId) delete next[key];
+      }
+      return next;
+    });
+  }
+
+  function updateQuantity(key: string, val: string) {
+    setLines((prev) => {
+      if (!prev[key]) return prev;
       return {
         ...prev,
-        [variantId]: { ...prev[variantId], quantityTransfer: val },
+        [key]: { ...prev[key], quantityTransfer: val },
       };
     });
   }
 
-  function removeLine(variantId: string) {
+  function removeLine(key: string) {
     setLines((prev) => {
       const next = { ...prev };
-      delete next[variantId];
+      delete next[key];
       return next;
     });
   }
+
+  // Group lines by Order when in order mode
+  const linesGroupedByOrder = useMemo(() => {
+    const map = new Map<string, { orderName: string; customerName: string | null; items: TransferLineState[] }>();
+    for (const [, line] of lineEntries) {
+      const oId = line.orderId || "manual";
+      const oName = line.orderName || "Manual Additions";
+      const current = map.get(oId) || { orderName: oName, customerName: line.customerName ?? null, items: [] };
+      current.items.push(line);
+      map.set(oId, current);
+    }
+    return Array.from(map.entries()).map(([orderId, data]) => ({ orderId, ...data }));
+  }, [lineEntries]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -204,10 +305,10 @@ export function CreateTransferModal({
 
     const originLoc = locations.find((l) => l.id === originLocationId);
     const destLoc = locations.find((l) => l.id === destinationLocationId);
-
     const finalCarrier = carrier === "custom" ? customCarrier.trim() : (CARRIERS.find((c) => c.value === carrier)?.label || carrier);
 
     const payload = {
+      transferType: transferMode === "orders" ? "order_based" : "product_based",
       originLocationId,
       originLocationName: originLoc?.name || originLocationId,
       destinationLocationId,
@@ -226,6 +327,9 @@ export function CreateTransferModal({
           variantTitle: l.variantTitle,
           sku: l.sku,
           imageUrl: l.imageUrl,
+          orderId: l.orderId || null,
+          orderName: l.orderName || null,
+          customerName: l.customerName || null,
           quantityTransfer: parseInt(l.quantityTransfer, 10) || 0,
         }))
         .filter((l) => l.quantityTransfer > 0),
@@ -269,8 +373,8 @@ export function CreateTransferModal({
           borderRadius: 12,
           boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)",
           width: "100%",
-          maxWidth: 820,
-          maxHeight: "90vh",
+          maxWidth: 880,
+          maxHeight: "92vh",
           display: "flex",
           flexDirection: "column",
           overflow: "hidden",
@@ -292,7 +396,7 @@ export function CreateTransferModal({
               Create Inventory Transfer
             </h2>
             <p style={{ fontSize: 12, color: "#6b7280", margin: "2px 0 0 0" }}>
-              Move stock seamlessly between your warehouses and fulfillment locations.
+              Move catalog products or consolidate unfulfilled customer orders between warehouses.
             </p>
           </div>
           <button
@@ -308,6 +412,68 @@ export function CreateTransferModal({
             }}
           >
             ✕
+          </button>
+        </div>
+
+        {/* Transfer Mode Switcher */}
+        <div
+          style={{
+            display: "flex",
+            borderBottom: "1px solid #e5e7eb",
+            background: "#f8fafc",
+            padding: "0 24px",
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setTransferMode("products")}
+            style={{
+              padding: "12px 18px",
+              fontSize: 13,
+              fontWeight: 600,
+              border: "none",
+              borderBottom: transferMode === "products" ? "2px solid #0f172a" : "2px solid transparent",
+              background: "transparent",
+              color: transferMode === "products" ? "#0f172a" : "#64748b",
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+            }}
+          >
+            <span>📦</span> Transfer by Products
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTransferMode("orders")}
+            style={{
+              padding: "12px 18px",
+              fontSize: 13,
+              fontWeight: 600,
+              border: "none",
+              borderBottom: transferMode === "orders" ? "2px solid #2563eb" : "2px solid transparent",
+              background: "transparent",
+              color: transferMode === "orders" ? "#2563eb" : "#64748b",
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+            }}
+          >
+            <span>🛍️</span> Transfer by Customer Orders
+            <span
+              style={{
+                fontSize: 10,
+                fontWeight: 700,
+                background: "#dbeafe",
+                color: "#1e40af",
+                padding: "2px 6px",
+                borderRadius: 10,
+              }}
+            >
+              Cross-Docking
+            </span>
           </button>
         </div>
 
@@ -413,129 +579,346 @@ export function CreateTransferModal({
             )}
           </div>
 
-          {/* Line Items Section */}
+          {/* Section: Items to Transfer */}
           <div style={{ marginBottom: 24 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-              <label style={{ fontSize: 13, fontWeight: 600, color: "#1e293b", margin: 0 }}>
-                Products to Transfer ({lineEntries.length}) <span style={{ color: "#dc2626" }}>*</span>
-              </label>
-              <button
-                type="button"
-                onClick={() => setPickerOpen(true)}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 4,
-                  fontSize: 12,
-                  fontWeight: 600,
-                  color: "#2563eb",
-                  background: "#eff6ff",
-                  border: "1px solid #bfdbfe",
-                  borderRadius: 6,
-                  padding: "5px 12px",
-                  cursor: "pointer",
-                }}
-              >
-                ＋ Add Products
-              </button>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+              <div>
+                <label style={{ fontSize: 13, fontWeight: 700, color: "#1e293b", margin: 0 }}>
+                  {transferMode === "orders" ? "Consolidated Order Items" : "Products to Transfer"} ({lineEntries.length}) <span style={{ color: "#dc2626" }}>*</span>
+                </label>
+                {transferMode === "orders" && selectedOrderIds.size > 0 && (
+                  <p style={{ margin: "2px 0 0 0", fontSize: 12, color: "#2563eb", fontWeight: 500 }}>
+                    Extracted from {selectedOrderIds.size} customer order{selectedOrderIds.size === 1 ? "" : "s"}
+                  </p>
+                )}
+              </div>
+
+              <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                {transferMode === "orders" && lineEntries.length > 0 && (
+                  <div style={{ display: "flex", background: "#f1f5f9", borderRadius: 6, padding: 2 }}>
+                    <button
+                      type="button"
+                      onClick={() => setOrderGroupView("by_order")}
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 600,
+                        border: "none",
+                        borderRadius: 4,
+                        padding: "4px 8px",
+                        cursor: "pointer",
+                        background: orderGroupView === "by_order" ? "#fff" : "transparent",
+                        color: orderGroupView === "by_order" ? "#1e293b" : "#64748b",
+                        boxShadow: orderGroupView === "by_order" ? "0 1px 2px rgba(0,0,0,0.05)" : "none",
+                      }}
+                    >
+                      Group by Order
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOrderGroupView("by_product")}
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 600,
+                        border: "none",
+                        borderRadius: 4,
+                        padding: "4px 8px",
+                        cursor: "pointer",
+                        background: orderGroupView === "by_product" ? "#fff" : "transparent",
+                        color: orderGroupView === "by_product" ? "#1e293b" : "#64748b",
+                        boxShadow: orderGroupView === "by_product" ? "0 1px 2px rgba(0,0,0,0.05)" : "none",
+                      }}
+                    >
+                      All Items
+                    </button>
+                  </div>
+                )}
+
+                {transferMode === "orders" ? (
+                  <button
+                    type="button"
+                    onClick={() => setOrderPickerOpen(true)}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 4,
+                      fontSize: 12,
+                      fontWeight: 600,
+                      color: "#2563eb",
+                      background: "#eff6ff",
+                      border: "1px solid #bfdbfe",
+                      borderRadius: 6,
+                      padding: "6px 12px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    🛍️ Select Customer Orders ({selectedOrderIds.size})
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setPickerOpen(true)}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 4,
+                      fontSize: 12,
+                      fontWeight: 600,
+                      color: "#2563eb",
+                      background: "#eff6ff",
+                      border: "1px solid #bfdbfe",
+                      borderRadius: 6,
+                      padding: "6px 12px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    ＋ Add Products
+                  </button>
+                )}
+              </div>
             </div>
+
+            {/* Selected Orders Tag Pills */}
+            {transferMode === "orders" && selectedOrderIds.size > 0 && (
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 14 }}>
+                {Array.from(selectedOrderIds).map((oId) => {
+                  const orderObj = unfulfilledOrders.find((o) => o.id === oId);
+                  const oName = orderObj?.name || linesGroupedByOrder.find((g) => g.orderId === oId)?.orderName || "Order";
+                  return (
+                    <span
+                      key={oId}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 6,
+                        background: "#eff6ff",
+                        border: "1px solid #bfdbfe",
+                        color: "#1e40af",
+                        fontSize: 12,
+                        fontWeight: 600,
+                        padding: "3px 8px",
+                        borderRadius: 14,
+                      }}
+                    >
+                      <span>🛍️ {oName}</span>
+                      <button
+                        type="button"
+                        onClick={() => removeOrder(oId)}
+                        style={{
+                          background: "none",
+                          border: "none",
+                          cursor: "pointer",
+                          color: "#3b82f6",
+                          padding: 0,
+                          fontSize: 13,
+                        }}
+                      >
+                        ✕
+                      </button>
+                    </span>
+                  );
+                })}
+              </div>
+            )}
 
             {lineEntries.length === 0 ? (
               <div
                 style={{
                   border: "2px dashed #e2e8f0",
                   borderRadius: 8,
-                  padding: "32px 16px",
+                  padding: "36px 16px",
                   textAlign: "center",
                   background: "#fafafa",
                 }}
               >
-                <span style={{ fontSize: 24, display: "block", marginBottom: 6 }}>📦</span>
-                <p style={{ margin: "0 0 8px 0", fontSize: 13, fontWeight: 600, color: "#475569" }}>
-                  No products added yet
+                <span style={{ fontSize: 26, display: "block", marginBottom: 8 }}>
+                  {transferMode === "orders" ? "🛍️" : "📦"}
+                </span>
+                <p style={{ margin: "0 0 6px 0", fontSize: 14, fontWeight: 600, color: "#475569" }}>
+                  {transferMode === "orders" ? "No customer orders selected" : "No products added yet"}
                 </p>
-                <p style={{ margin: 0, fontSize: 12, color: "#94a3b8" }}>
-                  Click "Add Products" to select variants and specify quantities to transfer.
+                <p style={{ margin: "0 0 14px 0", fontSize: 12, color: "#94a3b8" }}>
+                  {transferMode === "orders"
+                    ? "Click 'Select Customer Orders' to pick unfulfilled orders and automatically extract required items."
+                    : "Click 'Add Products' to select variants and specify transfer quantities."}
                 </p>
+                <button
+                  type="button"
+                  onClick={() => (transferMode === "orders" ? setOrderPickerOpen(true) : setPickerOpen(true))}
+                  style={{
+                    padding: "7px 16px",
+                    borderRadius: 6,
+                    border: "none",
+                    background: "#0f172a",
+                    color: "#fff",
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  {transferMode === "orders" ? "Select Orders" : "Add Products"}
+                </button>
+              </div>
+            ) : transferMode === "orders" && orderGroupView === "by_order" ? (
+              // Grouped by Customer Order View
+              <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                {linesGroupedByOrder.map((group) => (
+                  <div
+                    key={group.orderId}
+                    style={{
+                      border: "1px solid #e2e8f0",
+                      borderRadius: 8,
+                      overflow: "hidden",
+                      background: "#fff",
+                    }}
+                  >
+                    <div
+                      style={{
+                        padding: "10px 14px",
+                        background: "#f8fafc",
+                        borderBottom: "1px solid #e2e8f0",
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <span style={{ fontSize: 13, fontWeight: 700, color: "#1e293b" }}>
+                          🛍️ {group.orderName}
+                        </span>
+                        {group.customerName && (
+                          <span style={{ fontSize: 12, color: "#64748b" }}>
+                            • {group.customerName}
+                          </span>
+                        )}
+                        <span style={{ fontSize: 11, background: "#dbeafe", color: "#1e40af", padding: "1px 6px", borderRadius: 10, fontWeight: 600 }}>
+                          {group.items.length} {group.items.length === 1 ? "item" : "items"}
+                        </span>
+                      </div>
+                      {group.orderId !== "manual" && (
+                        <button
+                          type="button"
+                          onClick={() => removeOrder(group.orderId)}
+                          style={{ background: "none", border: "none", color: "#ef4444", fontSize: 12, cursor: "pointer", fontWeight: 500 }}
+                        >
+                          Remove Order
+                        </button>
+                      )}
+                    </div>
+
+                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, textAlign: "left" }}>
+                      <tbody>
+                        {group.items.map((line) => (
+                          <tr key={line.key} style={{ borderBottom: "1px solid #f1f5f9" }}>
+                            <td style={{ padding: "10px 14px" }}>
+                              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                                <Thumbnail imageUrl={line.imageUrl} size={32} />
+                                <div>
+                                  <div style={{ fontWeight: 600, color: "#1e293b" }}>{line.productTitle ?? "—"}</div>
+                                  {line.variantTitle && (
+                                    <div style={{ fontSize: 11, color: "#64748b" }}>{line.variantTitle}</div>
+                                  )}
+                                  {line.sku && <div style={{ fontSize: 11, color: "#94a3b8" }}>SKU: {line.sku}</div>}
+                                </div>
+                              </div>
+                            </td>
+                            <td style={{ padding: "10px 14px", textAlign: "right", width: 140 }}>
+                              <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6 }}>
+                                <span style={{ fontSize: 12, color: "#64748b" }}>Qty:</span>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  value={line.quantityTransfer}
+                                  onChange={(e) => updateQuantity(line.key, e.target.value)}
+                                  style={{
+                                    width: 60,
+                                    border: "1px solid #cbd5e1",
+                                    borderRadius: 6,
+                                    padding: "4px 6px",
+                                    fontSize: 13,
+                                    textAlign: "right",
+                                  }}
+                                />
+                              </div>
+                            </td>
+                            <td style={{ padding: "10px 14px", textAlign: "center", width: 40 }}>
+                              <button
+                                type="button"
+                                onClick={() => removeLine(line.key)}
+                                style={{ background: "none", border: "none", cursor: "pointer", color: "#ef4444", fontSize: 14 }}
+                              >
+                                ✕
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ))}
               </div>
             ) : (
+              // Flat Product Table View
               <div style={{ border: "1px solid #e2e8f0", borderRadius: 8, overflow: "hidden" }}>
                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, textAlign: "left" }}>
                   <thead>
                     <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0", color: "#64748b", fontSize: 11, fontWeight: 600, textTransform: "uppercase" }}>
                       <th style={{ padding: "10px 14px" }}>Product</th>
-                      <th style={{ padding: "10px 14px" }}>SKU</th>
-                      <th style={{ padding: "10px 14px", textAlign: "right" }}>Origin Stock</th>
+                      <th style={{ padding: "10px 14px" }}>Order / Tag</th>
                       <th style={{ padding: "10px 14px", textAlign: "right", width: 140 }}>Transfer Qty</th>
                       <th style={{ padding: "10px 14px", width: 40 }} />
                     </tr>
                   </thead>
                   <tbody>
-                    {lineEntries.map(([vId, line]) => {
-                      const qty = parseInt(line.quantityTransfer, 10) || 0;
-                      const isOverStock = line.originAvailable > 0 && qty > line.originAvailable;
-                      return (
-                        <tr key={vId} style={{ borderBottom: "1px solid #f1f5f9" }}>
-                          <td style={{ padding: "10px 14px" }}>
-                            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                              <Thumbnail imageUrl={line.imageUrl} size={32} />
-                              <div>
-                                <div style={{ fontWeight: 600, color: "#1e293b" }}>
-                                  {line.productTitle ?? "—"}
-                                </div>
-                                {line.variantTitle && line.variantTitle !== "Default Title" && (
-                                  <div style={{ fontSize: 11, color: "#64748b" }}>{line.variantTitle}</div>
-                                )}
-                              </div>
+                    {lineEntries.map(([key, line]) => (
+                      <tr key={key} style={{ borderBottom: "1px solid #f1f5f9" }}>
+                        <td style={{ padding: "10px 14px" }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                            <Thumbnail imageUrl={line.imageUrl} size={32} />
+                            <div>
+                              <div style={{ fontWeight: 600, color: "#1e293b" }}>{line.productTitle ?? "—"}</div>
+                              {line.variantTitle && (
+                                <div style={{ fontSize: 11, color: "#64748b" }}>{line.variantTitle}</div>
+                              )}
+                              {line.sku && <div style={{ fontSize: 11, color: "#94a3b8" }}>SKU: {line.sku}</div>}
                             </div>
-                          </td>
-                          <td style={{ padding: "10px 14px", color: "#64748b", fontSize: 12 }}>
-                            {line.sku || "—"}
-                          </td>
-                          <td style={{ padding: "10px 14px", textAlign: "right", color: "#475569", fontWeight: 500 }}>
-                            {line.originAvailable}
-                          </td>
-                          <td style={{ padding: "10px 14px", textAlign: "right" }}>
-                            <input
-                              type="number"
-                              min={1}
-                              value={line.quantityTransfer}
-                              onChange={(e) => updateQuantity(vId, e.target.value)}
-                              style={{
-                                width: 80,
-                                border: isOverStock ? "1px solid #f59e0b" : "1px solid #cbd5e1",
-                                borderRadius: 6,
-                                padding: "5px 8px",
-                                fontSize: 13,
-                                textAlign: "right",
-                                background: isOverStock ? "#fffbeb" : "#fff",
-                              }}
-                            />
-                            {isOverStock && (
-                              <div style={{ fontSize: 10, color: "#b45309", marginTop: 2 }}>
-                                ⚠️ Exceeds origin stock
-                              </div>
-                            )}
-                          </td>
-                          <td style={{ padding: "10px 14px", textAlign: "center" }}>
-                            <button
-                              type="button"
-                              onClick={() => removeLine(vId)}
-                              style={{
-                                background: "none",
-                                border: "none",
-                                cursor: "pointer",
-                                color: "#ef4444",
-                                fontSize: 14,
-                              }}
-                              title="Remove item"
-                            >
-                              ✕
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
+                          </div>
+                        </td>
+                        <td style={{ padding: "10px 14px" }}>
+                          {line.orderName ? (
+                            <span style={{ fontSize: 11, fontWeight: 600, background: "#eff6ff", color: "#1e40af", padding: "2px 8px", borderRadius: 10 }}>
+                              🛍️ {line.orderName}
+                            </span>
+                          ) : (
+                            <span style={{ fontSize: 11, color: "#94a3b8" }}>Manual</span>
+                          )}
+                        </td>
+                        <td style={{ padding: "10px 14px", textAlign: "right" }}>
+                          <input
+                            type="number"
+                            min={1}
+                            value={line.quantityTransfer}
+                            onChange={(e) => updateQuantity(key, e.target.value)}
+                            style={{
+                              width: 70,
+                              border: "1px solid #cbd5e1",
+                              borderRadius: 6,
+                              padding: "5px 8px",
+                              fontSize: 13,
+                              textAlign: "right",
+                            }}
+                          />
+                        </td>
+                        <td style={{ padding: "10px 14px", textAlign: "center" }}>
+                          <button
+                            type="button"
+                            onClick={() => removeLine(key)}
+                            style={{ background: "none", border: "none", cursor: "pointer", color: "#ef4444", fontSize: 14 }}
+                          >
+                            ✕
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>
@@ -729,7 +1112,7 @@ export function CreateTransferModal({
           </div>
         </form>
 
-        {/* Search Product Picker Overlay */}
+        {/* Product Picker Modal (Product Mode) */}
         {pickerOpen && (
           <div
             style={{
@@ -796,9 +1179,7 @@ export function CreateTransferModal({
                         <input type="checkbox" checked={isSelected} readOnly style={{ width: 16, height: 16 }} />
                         <Thumbnail imageUrl={product.imageUrl} size={32} />
                         <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontSize: 13, fontWeight: 600, color: "#1e293b" }}>
-                            {product.productTitle}
-                          </div>
+                          <div style={{ fontSize: 13, fontWeight: 600, color: "#1e293b" }}>{product.productTitle}</div>
                           <div style={{ fontSize: 11, color: "#64748b" }}>
                             {product.variantTitle !== "Default Title" ? product.variantTitle : ""} {product.sku ? `• SKU: ${product.sku}` : ""}
                           </div>
@@ -827,6 +1208,151 @@ export function CreateTransferModal({
                   }}
                 >
                   Done
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Customer Order Picker Modal (Order Mode) */}
+        {orderPickerOpen && (
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              background: "rgba(0, 0, 0, 0.4)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: 20,
+              zIndex: 10000,
+            }}
+          >
+            <div
+              style={{
+                background: "#fff",
+                borderRadius: 10,
+                width: "100%",
+                maxWidth: 680,
+                maxHeight: "82vh",
+                display: "flex",
+                flexDirection: "column",
+                boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.25)",
+                overflow: "hidden",
+              }}
+            >
+              <div style={{ padding: "14px 18px", borderBottom: "1px solid #e2e8f0", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div>
+                  <h4 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: "#1e293b" }}>
+                    Select Unfulfilled Customer Orders
+                  </h4>
+                  <p style={{ margin: "2px 0 0", fontSize: 12, color: "#64748b" }}>
+                    Choose orders to consolidate into this warehouse shipment.
+                  </p>
+                </div>
+                <button type="button" onClick={() => setOrderPickerOpen(false)} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 18, color: "#94a3b8" }}>✕</button>
+              </div>
+
+              <div style={{ padding: "12px 18px", borderBottom: "1px solid #f1f5f9" }}>
+                <input
+                  type="text"
+                  placeholder="Search by order number (e.g. #1001) or customer name…"
+                  value={orderSearch}
+                  onChange={(e) => setOrderSearch(e.target.value)}
+                  autoFocus
+                  style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "8px 12px", fontSize: 13, boxSizing: "border-box" }}
+                />
+              </div>
+
+              <div style={{ overflowY: "auto", flex: 1, padding: "8px 12px" }}>
+                {loadingOrders ? (
+                  <div style={{ padding: 24, textAlign: "center", color: "#64748b", fontSize: 13 }}>Loading unfulfilled orders…</div>
+                ) : unfulfilledOrders.length === 0 ? (
+                  <div style={{ padding: 24, textAlign: "center", color: "#94a3b8", fontSize: 13 }}>
+                    No unfulfilled orders found in your store
+                  </div>
+                ) : (
+                  unfulfilledOrders.map((order) => {
+                    const isSelected = selectedOrderIds.has(order.id);
+                    const totalUnits = order.lineItems.reduce((s, i) => s + i.quantity, 0);
+
+                    return (
+                      <div
+                        key={order.id}
+                        onClick={() => toggleOrderSelection(order)}
+                        style={{
+                          padding: "12px 14px",
+                          borderRadius: 8,
+                          background: isSelected ? "#eff6ff" : "#fff",
+                          border: isSelected ? "1px solid #bfdbfe" : "1px solid #f1f5f9",
+                          cursor: "pointer",
+                          marginBottom: 8,
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                            <input type="checkbox" checked={isSelected} readOnly style={{ width: 16, height: 16 }} />
+                            <div>
+                              <span style={{ fontSize: 14, fontWeight: 700, color: "#1e293b" }}>{order.name}</span>
+                              {order.customerName && (
+                                <span style={{ fontSize: 12, color: "#64748b", marginLeft: 8 }}>
+                                  ({order.customerName})
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                            <span style={{ fontSize: 12, fontWeight: 600, color: "#0f172a" }}>
+                              {totalUnits} {totalUnits === 1 ? "unit" : "units"}
+                            </span>
+                            <span style={{ fontSize: 11, color: "#94a3b8" }}>
+                              {new Date(order.createdAt).toLocaleDateString()}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Mini preview of order items */}
+                        <div style={{ paddingLeft: 26, display: "flex", gap: 6, flexWrap: "wrap" }}>
+                          {order.lineItems.map((li) => (
+                            <span
+                              key={li.lineItemId}
+                              style={{
+                                fontSize: 11,
+                                background: "#f1f5f9",
+                                color: "#475569",
+                                padding: "2px 6px",
+                                borderRadius: 4,
+                              }}
+                            >
+                              {li.productTitle} {li.variantTitle ? `(${li.variantTitle})` : ""} × {li.quantity}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              <div style={{ padding: "12px 18px", borderTop: "1px solid #e2e8f0", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span style={{ fontSize: 12, color: "#64748b" }}>
+                  Selected: <strong>{selectedOrderIds.size} orders</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setOrderPickerOpen(false)}
+                  style={{
+                    padding: "7px 18px",
+                    borderRadius: 6,
+                    border: "none",
+                    background: "#0f172a",
+                    color: "#fff",
+                    fontSize: 13,
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  Done Selecting
                 </button>
               </div>
             </div>

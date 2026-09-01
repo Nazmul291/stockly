@@ -19,9 +19,13 @@ export type CreateTransferLine = {
   sku?: string | null;
   imageUrl?: string | null;
   quantityTransfer: number;
+  orderId?: string | null;
+  orderName?: string | null;
+  customerName?: string | null;
 };
 
 export type CreateTransferInput = {
+  transferType?: string;
   originLocationId: string;
   originLocationName?: string | null;
   destinationLocationId: string;
@@ -140,6 +144,9 @@ export async function createInventoryTransfer(
       variantTitle: l.variantTitle || tracking?.variantTitle || null,
       sku: l.sku || tracking?.sku || null,
       imageUrl: l.imageUrl || tracking?.imageUrl || null,
+      orderId: l.orderId?.trim() || null,
+      orderName: l.orderName?.trim() || null,
+      customerName: l.customerName?.trim() || null,
       quantityTransfer: l.quantityTransfer,
       quantityReceived: 0,
     };
@@ -153,6 +160,7 @@ export async function createInventoryTransfer(
       data: {
         shop,
         transferNumber,
+        transferType: input.transferType || (resolvedLines.some((l) => l.orderName) ? "order_based" : "product_based"),
         status: autoShip ? "in_transit" : "draft",
         originLocationId,
         originLocationName: originLocationName || originLocationId,
@@ -425,6 +433,7 @@ export async function getInventoryTransfersList(
             { originLocationName: { contains: search, mode: "insensitive" as const } },
             { destinationLocationName: { contains: search, mode: "insensitive" as const } },
             { referenceNumber: { contains: search, mode: "insensitive" as const } },
+            { lineItems: { some: { orderName: { contains: search, mode: "insensitive" as const } } } },
           ],
         }
       : {}),

@@ -25,26 +25,32 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     getShopLocations(admin).catch(() => []),
   ]);
 
-  const serializedTransfers: TransferSummary[] = transfers.map((t) => ({
-    id: t.id,
-    transferNumber: t.transferNumber,
-    status: t.status,
-    originLocationName: t.originLocationName,
-    destinationLocationName: t.destinationLocationName,
-    carrier: t.carrier,
-    trackingNumber: t.trackingNumber,
-    trackingUrl: t.trackingUrl,
-    expectedArrivalAt: t.expectedArrivalAt?.toISOString() ?? null,
-    shippedAt: t.shippedAt?.toISOString() ?? null,
-    receivedAt: t.receivedAt?.toISOString() ?? null,
-    createdAt: t.createdAt.toISOString(),
-    lineItems: t.lineItems.map((li) => ({
-      id: li.id,
-      productTitle: li.productTitle,
-      quantityTransfer: li.quantityTransfer,
-      quantityReceived: li.quantityReceived,
-    })),
-  }));
+  const serializedTransfers: TransferSummary[] = transfers.map((t) => {
+    const orderNames = Array.from(new Set(t.lineItems.map((li) => li.orderName).filter(Boolean))) as string[];
+    return {
+      id: t.id,
+      transferNumber: t.transferNumber,
+      status: t.status,
+      transferType: t.transferType,
+      originLocationName: t.originLocationName,
+      destinationLocationName: t.destinationLocationName,
+      carrier: t.carrier,
+      trackingNumber: t.trackingNumber,
+      trackingUrl: t.trackingUrl,
+      expectedArrivalAt: t.expectedArrivalAt?.toISOString() ?? null,
+      shippedAt: t.shippedAt?.toISOString() ?? null,
+      receivedAt: t.receivedAt?.toISOString() ?? null,
+      createdAt: t.createdAt.toISOString(),
+      orderNames,
+      lineItems: t.lineItems.map((li) => ({
+        id: li.id,
+        productTitle: li.productTitle,
+        orderName: li.orderName,
+        quantityTransfer: li.quantityTransfer,
+        quantityReceived: li.quantityReceived,
+      })),
+    };
+  });
 
   return {
     transfers: serializedTransfers,

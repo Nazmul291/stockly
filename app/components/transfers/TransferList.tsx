@@ -6,6 +6,7 @@ export type TransferSummary = {
   id: string;
   transferNumber: string;
   status: TransferStatus;
+  transferType?: string;
   originLocationName: string;
   destinationLocationName: string;
   carrier: string | null;
@@ -15,9 +16,11 @@ export type TransferSummary = {
   shippedAt: string | null;
   receivedAt: string | null;
   createdAt: string;
+  orderNames?: string[];
   lineItems: Array<{
     id: string;
     productTitle: string | null;
+    orderName?: string | null;
     quantityTransfer: number;
     quantityReceived: number;
   }>;
@@ -310,8 +313,15 @@ export function TransferList({
                       >
                         {t.transferNumber}
                       </Link>
-                      <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 2 }}>
-                        {t.lineItems.length} {t.lineItems.length === 1 ? "product" : "products"}
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 3 }}>
+                        <span style={{ fontSize: 11, color: "#94a3b8" }}>
+                          {t.lineItems.length} {t.lineItems.length === 1 ? "line" : "lines"}
+                        </span>
+                        {t.orderNames && t.orderNames.length > 0 && (
+                          <span style={{ fontSize: 10, fontWeight: 700, background: "#dbeafe", color: "#1e40af", padding: "1px 5px", borderRadius: 8 }}>
+                            🛍️ {t.orderNames.length} {t.orderNames.length === 1 ? "Order" : "Orders"}
+                          </span>
+                        )}
                       </div>
                     </td>
 
