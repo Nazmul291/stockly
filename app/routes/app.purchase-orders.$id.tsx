@@ -10,6 +10,7 @@ import { receivePurchaseOrderItems, getVariantLocationsForPicker, type VariantLo
 import { PurchaseOrderDetail, type PurchaseOrderDetailData } from "../components/purchase-orders/PurchaseOrderDetail";
 import { canReceive as canReceiveStatus, canSendToSupplier } from "../lib/purchase-order-status";
 import { confirmationState, setConfirmedByMerchant } from "../lib/po-confirm.server";
+import { getShopBaseCurrency, getExchangeRates } from "../lib/currency-exchange.server";
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
@@ -37,18 +38,24 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
 
   // Who the goods are being bought by — cached for 24h, so this is a Shopify
   // call at most once a day rather than once per purchase order view.
-  const [buyerName, buyerEmail, buyerAddress] = await Promise.all([
+  const poCurrency = po.currency || po.supplier?.currency || "USD";
+  const [buyerName, buyerEmail, buyerAddress, shopCurrency, rates] = await Promise.all([
     getCachedShopName(shop).catch(() => null),
     getCachedShopEmail(shop).catch(() => null),
     getCachedShopAddress(shop).catch(() => null),
+    getShopBaseCurrency(admin, shop).catch(() => "USD"),
+    getExchangeRates(poCurrency).catch(() => ({} as Record<string, number>)),
   ]);
+  const fxRate = rates[shopCurrency] || 1;
 
   const data: PurchaseOrderDetailData = {
     id: po.id,
     poNumber: po.poNumber,
     status: po.status,
     orderType: po.orderType ?? "direct",
-    currency: po.currency || po.supplier?.currency || "USD",
+    currency: poCurrency,
+    shopCurrency,
+    fxRate,
     platformName: po.platformName,
     platformUrl: po.platformUrl,
     platformOrderId: po.platformOrderId,

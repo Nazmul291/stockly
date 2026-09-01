@@ -919,6 +919,19 @@ export function CreatePurchaseOrderModal({
             </div>
           </div>
 
+          {/* Multi-Currency Exchange Rate Notice Banner */}
+          {isForeignCurrency && (
+            <div style={{ padding: "8px 12px", background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 8, marginBottom: 10, display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 6, fontSize: 12 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 6, color: "#166534" }}>
+                <span style={{ fontSize: 14 }}>💱</span>
+                <span><strong>Currency Conversion Active:</strong> Supplier in <strong>{currency}</strong> · Store in <strong>{shopCurrency}</strong></span>
+              </div>
+              <div style={{ color: "#15803d", fontWeight: 700, background: "#dcfce7", padding: "2px 8px", borderRadius: 12, border: "1px solid #86efac" }}>
+                1 {currency} ⇄ {fxRate >= 1 ? fxRate.toFixed(2) : fxRate.toFixed(4)} {shopCurrency}
+              </div>
+            </div>
+          )}
+
           {/* Variant table */}
           {lineEntries.length > 0 && (
             <div style={{ border: "1px solid #f3f4f6", borderRadius: 8, overflow: "hidden", marginBottom: 8 }}>
@@ -926,8 +939,14 @@ export function CreatePurchaseOrderModal({
                 <span style={{ width: 24 }} />
                 <span style={{ flex: 1 }}>Product</span>
                 <span style={{ width: 80 }}>SKU</span>
-                <span style={{ width: 65, textAlign: "right" }}>Price</span>
-                <span style={{ width: 90, textAlign: "right" }}>Unit cost</span>
+                <span style={{ width: 85, textAlign: "right" }}>
+                  Price
+                  {isForeignCurrency && <span style={{ display: "block", fontSize: 10, color: "#4f46e5", fontWeight: 600 }}>({shopCurrency} ⇄ {currency})</span>}
+                </span>
+                <span style={{ width: 105, textAlign: "right" }}>
+                  Unit cost ({currency})
+                  {isForeignCurrency && <span style={{ display: "block", fontSize: 10, color: "#059669", fontWeight: 600 }}>(⇄ {shopCurrency})</span>}
+                </span>
                 <span style={{ width: 70, textAlign: "right" }}>Quantity</span>
                 <span style={{ width: 16 }} />
               </div>
@@ -950,25 +969,34 @@ export function CreatePurchaseOrderModal({
                       aria-label={`SKU for ${l.productTitle ?? "product"}`}
                       style={{ width: 80, boxSizing: "border-box", border: "1px solid #d1d5db", borderRadius: 6, padding: "3px 8px", fontSize: 12 }}
                     />
-                    <div style={{ width: 65, textAlign: "right", flexShrink: 0 }}>
+                    <div style={{ width: 85, textAlign: "right", flexShrink: 0 }}>
                       {l.price != null && !isNaN(parseFloat(l.price)) && (
-                        <div style={{ fontSize: 13, color: "#374151" }}>{formatMoney(parseFloat(l.price), currency)}</div>
+                        <>
+                          <div style={{ fontSize: 13, color: "#374151" }}>{formatMoney(parseFloat(l.price), shopCurrency)}</div>
+                          {isForeignCurrency && (
+                            <div style={{ fontSize: 10.5, color: "#4f46e5", fontWeight: 600, marginTop: 1 }}>
+                              ⇄ {formatMoney(parseFloat(l.price) / fxRate, currency)}
+                            </div>
+                          )}
+                        </>
                       )}
                       {l.compareAtPrice != null && !isNaN(parseFloat(l.compareAtPrice)) && (
-                        <div style={{ fontSize: 11, color: "#9ca3af", textDecoration: "line-through" }}>{formatMoney(parseFloat(l.compareAtPrice), currency)}</div>
+                        <div style={{ fontSize: 11, color: "#9ca3af", textDecoration: "line-through" }}>{formatMoney(parseFloat(l.compareAtPrice), shopCurrency)}</div>
                       )}
                     </div>
-                    <div style={{ width: 90, textAlign: "right", flexShrink: 0 }}>
+                    <div style={{ width: 105, textAlign: "right", flexShrink: 0 }}>
                       <input
                         type="number" min={0} step={0.01}
+                        placeholder={`0.00 ${currency}`}
                         value={l.unitCost}
                         onChange={(e) => updateLine(variantId, { unitCost: e.target.value })}
                         aria-label={`Unit cost for ${l.productTitle ?? "product"}`}
                         style={{ width: "100%", boxSizing: "border-box", border: "1px solid #d1d5db", borderRadius: 6, padding: "3px 8px", fontSize: 13, textAlign: "right" }}
                       />
-                      {isForeignCurrency && l.unitCost && !isNaN(parseFloat(l.unitCost)) && parseFloat(l.unitCost) > 0 && (
-                        <div style={{ fontSize: 10, color: "#059669", fontWeight: 600, marginTop: 2, whiteSpace: "nowrap" }} title={`Converted for Shopify: ${formatMoney(Math.ceil(parseFloat(l.unitCost) * fxRate * 100) / 100, shopCurrency)}`}>
-                          ≈ {formatMoney(Math.ceil(parseFloat(l.unitCost) * fxRate * 100) / 100, shopCurrency)}
+                      {isForeignCurrency && (
+                        <div style={{ fontSize: 11, color: l.unitCost && parseFloat(l.unitCost) > 0 ? "#059669" : "#9ca3af", fontWeight: 600, marginTop: 2, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3 }} title={`Converted for Shopify: ${formatMoney(Math.ceil((parseFloat(l.unitCost) || 0) * fxRate * 100) / 100, shopCurrency)}`}>
+                          <span>⇄</span>
+                          <span>{formatMoney(Math.ceil((parseFloat(l.unitCost) || 0) * fxRate * 100) / 100, shopCurrency)}</span>
                         </div>
                       )}
                     </div>

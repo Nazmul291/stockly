@@ -20,6 +20,8 @@ export type PurchaseOrderDetailData = {
   status: PurchaseOrderStatusValue;
   orderType?: string;
   currency?: string | null;
+  shopCurrency?: string;
+  fxRate?: number;
   platformName?: string | null;
   platformUrl?: string | null;
   platformOrderId?: string | null;
@@ -272,6 +274,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
   // enforces this too (receivePurchaseOrderItems), this just avoids a
   // round trip for the common case of forgetting to pick one.
   const receiveLocationMissing = isReceiveLocationMissing(po.lineItems, receiveEdits, receiveLocationEdits);
+  const isForeignCurrency = !!(po.currency && po.shopCurrency && po.currency.toUpperCase() !== po.shopCurrency.toUpperCase());
 
   return (
     <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: 10, padding: 18 }}>
@@ -318,6 +321,18 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
         )}
         {po.receivedAt && <span style={{ fontSize: 13, color: "#6b7280" }}>Received {new Date(po.receivedAt).toLocaleDateString()}</span>}
       </div>
+
+      {isForeignCurrency && (
+        <div style={{ padding: "8px 12px", background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 8, marginBottom: 12, display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 6, fontSize: 12 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, color: "#166534" }}>
+            <span style={{ fontSize: 14 }}>💱</span>
+            <span><strong>Currency Conversion Active:</strong> Order in <strong>{po.currency}</strong> · Store base in <strong>{po.shopCurrency}</strong></span>
+          </div>
+          <div style={{ color: "#15803d", fontWeight: 700, background: "#dcfce7", padding: "2px 8px", borderRadius: 12, border: "1px solid #86efac" }}>
+            1 {po.currency} ⇄ {(po.fxRate || 1) >= 1 ? (po.fxRate || 1).toFixed(2) : (po.fxRate || 1).toFixed(4)} {po.shopCurrency}
+          </div>
+        </div>
+      )}
 
       {!isPlatform && (
         <ConfirmationBanner po={po} busy={busy} onUndo={() => actionFetcher.submit({ intent: "unconfirm" }, { method: "post" })} />
@@ -486,7 +501,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
           <thead>
             <tr style={{ borderBottom: "2px solid #e5e7eb" }}>
-              {["Product", "SKU", "Qty Ordered", "Unit Cost", "Received", ...(canReceive ? ["Receive Now"] : [])].map((label) => (
+              {["Product", "SKU", "Qty Ordered", `Unit Cost (${po.currency ?? "USD"}${isForeignCurrency ? ` ⇄ ${po.shopCurrency}` : ""})`, "Received", ...(canReceive ? ["Receive Now"] : [])].map((label) => (
                 <th key={label} style={{ textAlign: "left", padding: "8px 12px", fontWeight: 600, color: "#374151" }}>{label}</th>
               ))}
             </tr>
@@ -511,13 +526,29 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                 </td>
                 <td style={{ padding: "8px 12px" }}>
                   {isDraft ? (
-                    <input
-                      type="number" min={0} step={0.01}
-                      value={lineEdits[li.id]?.unitCost ?? ""}
-                      onChange={(e) => setLineEdits((prev) => ({ ...prev, [li.id]: { ...prev[li.id], unitCost: e.target.value } }))}
-                      style={{ width: 80, border: "1px solid #d1d5db", borderRadius: 6, padding: "3px 8px", fontSize: 13 }}
-                    />
-                  ) : li.unitCost != null ? formatMoney(li.unitCost, po.currency ?? "USD") : "—"}
+                    <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                      <input
+                        type="number" min={0} step={0.01}
+                        value={lineEdits[li.id]?.unitCost ?? ""}
+                        onChange={(e) => setLineEdits((prev) => ({ ...prev, [li.id]: { ...prev[li.id], unitCost: e.target.value } }))}
+                        style={{ width: 85, border: "1px solid #d1d5db", borderRadius: 6, padding: "3px 8px", fontSize: 13 }}
+                      />
+                      {isForeignCurrency && lineEdits[li.id]?.unitCost && !isNaN(parseFloat(lineEdits[li.id].unitCost)) && (
+                        <span style={{ fontSize: 11, color: "#059669", fontWeight: 600 }}>
+                          ⇄ {formatMoney(Math.ceil(parseFloat(lineEdits[li.id].unitCost) * (po.fxRate || 1) * 100) / 100, po.shopCurrency ?? "USD")}
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <div>
+                      <div>{li.unitCost != null ? formatMoney(li.unitCost, po.currency ?? "USD") : "—"}</div>
+                      {isForeignCurrency && li.unitCost != null && (
+                        <div style={{ fontSize: 11, color: "#059669", fontWeight: 600, marginTop: 1 }}>
+                          ⇄ {formatMoney(Math.ceil(li.unitCost * (po.fxRate || 1) * 100) / 100, po.shopCurrency ?? "USD")}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </td>
                 <td style={{ padding: "8px 12px" }}>{li.quantityReceived} / {li.quantityOrdered}</td>
                 {canReceive && (
