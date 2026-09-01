@@ -381,6 +381,29 @@ export function CreateTransferModal({
     }
   }
 
+  function handleOriginChange(newOriginId: string) {
+    if (newOriginId === destinationLocationId) {
+      const fallback = locations.find((l) => l.id !== newOriginId)?.id || originLocationId;
+      setDestinationLocationId(fallback);
+    }
+    setOriginLocationId(newOriginId);
+  }
+
+  function handleDestinationChange(newDestId: string) {
+    if (newDestId === originLocationId) {
+      const fallback = locations.find((l) => l.id !== newDestId)?.id || destinationLocationId;
+      setOriginLocationId(fallback);
+    }
+    setDestinationLocationId(newDestId);
+  }
+
+  function handleSwapLocations() {
+    const prevOrigin = originLocationId;
+    const prevDest = destinationLocationId;
+    setOriginLocationId(prevDest);
+    setDestinationLocationId(prevOrigin);
+  }
+
   return createPortal(
     <div
       style={{
@@ -567,7 +590,7 @@ export function CreateTransferModal({
                 </label>
                 <select
                   value={originLocationId}
-                  onChange={(e) => setOriginLocationId(e.target.value)}
+                  onChange={(e) => handleOriginChange(e.target.value)}
                   style={{
                     width: "100%",
                     border: "1px solid #cbd5e1",
@@ -578,26 +601,49 @@ export function CreateTransferModal({
                   }}
                 >
                   {locations.map((loc) => (
-                    <option key={loc.id} value={loc.id} disabled={loc.id === destinationLocationId}>
-                      {loc.name} {loc.id === destinationLocationId ? "(Destination)" : ""}
+                    <option key={loc.id} value={loc.id}>
+                      {loc.name}
                     </option>
                   ))}
                 </select>
               </div>
 
-              {/* Arrow Indicator */}
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  paddingTop: 18,
-                  fontSize: 20,
-                  color: "#64748b",
-                  fontWeight: 700,
-                }}
-              >
-                ➔
+              {/* Swap Button / Arrow */}
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", paddingTop: 18 }}>
+                <button
+                  type="button"
+                  onClick={handleSwapLocations}
+                  title="Swap Origin and Destination"
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    width: 36,
+                    height: 36,
+                    borderRadius: "50%",
+                    border: "1px solid #cbd5e1",
+                    background: "#fff",
+                    color: "#2563eb",
+                    fontSize: 16,
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    boxShadow: "0 1px 2px rgba(0,0,0,0.05)",
+                    transition: "all 0.15s ease",
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.background = "#eff6ff";
+                    e.currentTarget.style.borderColor = "#93c5fd";
+                    e.currentTarget.style.transform = "scale(1.08)";
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.background = "#fff";
+                    e.currentTarget.style.borderColor = "#cbd5e1";
+                    e.currentTarget.style.transform = "scale(1)";
+                  }}
+                >
+                  ⇄
+                </button>
+                <span style={{ fontSize: 10, color: "#64748b", marginTop: 2, fontWeight: 500 }}>Swap</span>
               </div>
 
               {/* Destination Location */}
@@ -607,7 +653,7 @@ export function CreateTransferModal({
                 </label>
                 <select
                   value={destinationLocationId}
-                  onChange={(e) => setDestinationLocationId(e.target.value)}
+                  onChange={(e) => handleDestinationChange(e.target.value)}
                   style={{
                     width: "100%",
                     border: "1px solid #cbd5e1",
@@ -618,8 +664,8 @@ export function CreateTransferModal({
                   }}
                 >
                   {locations.map((loc) => (
-                    <option key={loc.id} value={loc.id} disabled={loc.id === originLocationId}>
-                      {loc.name} {loc.id === originLocationId ? "(Origin)" : ""}
+                    <option key={loc.id} value={loc.id}>
+                      {loc.name}
                     </option>
                   ))}
                 </select>
