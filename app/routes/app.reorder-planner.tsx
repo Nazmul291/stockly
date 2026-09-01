@@ -43,7 +43,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
   const [preview, supervisedGroups, suppliers, locations] = await Promise.all([
     previewPurchaseOrders(shop),
-    getSupervisedReorderGroups(shop),
+    getSupervisedReorderGroups(shop, admin),
     prisma.supplier.findMany({ where: { shop }, select: { id: true, name: true, paymentTerms: true }, orderBy: { name: "asc" } }),
     getShopLocations(admin).catch(() => []),
   ]);

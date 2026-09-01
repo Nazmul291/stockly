@@ -242,14 +242,16 @@ export type SupervisedReorderGroup = {
   lines: PreviewLine[];
 };
 
-export async function getSupervisedReorderGroups(shop: string): Promise<SupervisedReorderGroup[]> {
+export async function getSupervisedReorderGroups(
+  shop: string,
+  admin?: AdminApiContext,
+): Promise<SupervisedReorderGroup[]> {
   const [suppliers, rows, settings] = await Promise.all([
     prisma.supplier.findMany({ where: { shop }, orderBy: { name: "asc" } }),
     prisma.inventoryTracking.findMany({
       where: {
         shop,
-        monitoringEnabled: true,
-        currentQuantity: { lt: 0 }, // Negative stock / backorders
+        currentQuantity: { lt: 0 }, // Negative stock / oversold / backorders
       },
       orderBy: { currentQuantity: "asc" }, // Most negative first
     }),
@@ -258,14 +260,15 @@ export async function getSupervisedReorderGroups(shop: string): Promise<Supervis
 
   const defaultLeadTime = settings?.supplierLeadTimeDays ?? 7;
   const suppliersById = new Map(suppliers.map((s) => [s.id, s]));
+  const seenVariantIds = new Set(rows.map((r) => r.variantId.toString()));
 
   const byGroup = new Map<string, { meta: SupervisedReorderGroup; lines: PreviewLine[] }>();
   const unassignedKey = "__unassigned__";
 
-  for (const row of rows) {
-    const deficit = Math.abs(row.currentQuantity);
-    const supplier = row.supplierId ? suppliersById.get(row.supplierId) : null;
-    const isPlatform = row.lastOrderType === "platform" || (!row.supplierId && !!row.supplierUrl);
+  // Helper to add a row to the appropriate group
+  function addRowToGroup(line: PreviewLine, supplierId?: string | null, supplierUrl?: string | null, lastOrderType?: string | null, lastPlatformName?: string | null, lastCurrency?: string | null) {
+    const isPlatform = lastOrderType === "platform" || (!supplierId && !!supplierUrl);
+    const supplier = supplierId ? suppliersById.get(supplierId) : null;
 
     let groupKey: string;
 
@@ -281,14 +284,14 @@ export async function getSupervisedReorderGroups(shop: string): Promise<Supervis
             platformName: null,
             platformUrl: null,
             leadTimeDays: supplier.leadTimeDays ?? defaultLeadTime,
-            currency: row.lastCurrency ?? supplier.currency ?? null,
+            currency: lastCurrency ?? supplier.currency ?? null,
             lines: [],
           },
           lines: [],
         });
       }
     } else if (isPlatform) {
-      const platformName = row.lastPlatformName || (row.supplierUrl ? cleanPlatformUrl(row.supplierUrl).detectedPlatform : null) || "Platform";
+      const platformName = lastPlatformName || (supplierUrl ? cleanPlatformUrl(supplierUrl).detectedPlatform : null) || "Platform";
       groupKey = `platform:${platformName}`;
       if (!byGroup.has(groupKey)) {
         byGroup.set(groupKey, {
@@ -298,9 +301,9 @@ export async function getSupervisedReorderGroups(shop: string): Promise<Supervis
             isUnassigned: false,
             isPlatform: true,
             platformName,
-            platformUrl: row.supplierUrl ?? null,
+            platformUrl: supplierUrl ?? null,
             leadTimeDays: defaultLeadTime,
-            currency: row.lastCurrency ?? null,
+            currency: lastCurrency ?? null,
             lines: [],
           },
           lines: [],
@@ -326,6 +329,14 @@ export async function getSupervisedReorderGroups(shop: string): Promise<Supervis
       }
     }
 
+    byGroup.get(groupKey)!.lines.push(line);
+  }
+
+  // 1. Add tracked rows from DB
+  for (const row of rows) {
+    const deficit = Math.abs(row.currentQuantity);
+    const isPlatform = row.lastOrderType === "platform" || (!row.supplierId && !!row.supplierUrl);
+
     const line: PreviewLine = {
       productId: row.productId.toString(),
       variantId: row.variantId.toString(),
@@ -341,7 +352,7 @@ export async function getSupervisedReorderGroups(shop: string): Promise<Supervis
       unitCost: row.unitCost,
       price: null,
       compareAtPrice: null,
-      suggestedQuantity: deficit, // Exact deficit quantity to fulfill negative stock
+      suggestedQuantity: deficit,
       matchedRuleName: "Oversold Backorder",
       supplierUrl: row.supplierUrl ?? null,
       lastOrderType: row.lastOrderType ?? (isPlatform ? "platform" : "direct"),
@@ -349,7 +360,128 @@ export async function getSupervisedReorderGroups(shop: string): Promise<Supervis
       lastCurrency: row.lastCurrency ?? null,
     };
 
-    byGroup.get(groupKey)!.lines.push(line);
+    addRowToGroup(line, row.supplierId, row.supplierUrl, row.lastOrderType, row.lastPlatformName, row.lastCurrency);
+  }
+
+  // 2. Query live Shopify Admin GraphQL to catch any freshly oversold / negative inventory items
+  if (admin) {
+    const SHOPIFY_NEGATIVE_QUERY = `
+      query GetLiveNegativeProducts($first: Int!) {
+        products(first: $first, sortKey: UPDATED_AT, reverse: true) {
+          edges {
+            node {
+              id
+              title
+              featuredMedia { preview { image { url altText } } }
+              variants(first: 30) {
+                edges {
+                  node {
+                    id
+                    title
+                    sku
+                    inventoryQuantity
+                    image { url }
+                    inventoryItem {
+                      id
+                      unitCost { amount }
+                      inventoryLevels(first: 10) {
+                        edges {
+                          node {
+                            location { id name }
+                            quantities(names: ["available"]) { name quantity }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    `;
+
+    try {
+      const res = await admin.graphql(SHOPIFY_NEGATIVE_QUERY, { variables: { first: 25 } });
+      const json = await res.json();
+
+      for (const pEdge of json.data?.products?.edges ?? []) {
+        const p = pEdge.node;
+        const productId = p.id.split("/").pop() || p.id;
+        const featuredImage = p.featuredMedia?.preview?.image?.url || null;
+        const featuredAlt = p.featuredMedia?.preview?.image?.altText || null;
+
+        for (const vEdge of p.variants?.edges ?? []) {
+          const v = vEdge.node;
+          const variantId = v.id.split("/").pop() || v.id;
+          const rawQty = v.inventoryQuantity ?? 0;
+
+          // Check if variant has negative available quantity across any location or total
+          const locationLevels = (v.inventoryItem?.inventoryLevels?.edges ?? []).map((lEdge: any) => {
+            const avail = lEdge.node.quantities?.find((q: any) => q.name === "available")?.quantity ?? 0;
+            return avail;
+          });
+          const minLocQty = locationLevels.length > 0 ? Math.min(...locationLevels) : rawQty;
+          const effectiveQty = Math.min(rawQty, minLocQty);
+
+          if (effectiveQty < 0 && !seenVariantIds.has(String(variantId))) {
+            seenVariantIds.add(String(variantId));
+            const deficit = Math.abs(effectiveQty);
+            const unitCostNum = parseFloat(v.inventoryItem?.unitCost?.amount ?? "");
+
+            const line: PreviewLine = {
+              productId: String(productId),
+              variantId: String(variantId),
+              productTitle: p.title || "Product",
+              variantTitle: v.title !== "Default Title" ? v.title : null,
+              sku: v.sku || null,
+              imageUrl: v.image?.url || featuredImage,
+              imageAlt: featuredAlt,
+              currentQuantity: effectiveQty,
+              stockOutDays: 0,
+              avgDailySales: 0,
+              manualDailySales: null,
+              unitCost: isNaN(unitCostNum) ? null : unitCostNum,
+              price: null,
+              compareAtPrice: null,
+              suggestedQuantity: deficit,
+              matchedRuleName: "Oversold Backorder (Live)",
+              supplierUrl: null,
+              lastOrderType: "direct",
+              lastPlatformName: null,
+              lastCurrency: null,
+            };
+
+            addRowToGroup(line, null, null, null, null, null);
+
+            // Sync to inventoryTracking in the background so it is persisted
+            prisma.inventoryTracking.upsert({
+              where: { shop_variantId: { shop, variantId: BigInt(variantId) } },
+              create: {
+                shop,
+                productId: BigInt(productId),
+                variantId: BigInt(variantId),
+                productTitle: p.title || "Product",
+                variantTitle: v.title !== "Default Title" ? v.title : null,
+                sku: v.sku || null,
+                imageUrl: v.image?.url || featuredImage,
+                imageAlt: featuredAlt,
+                currentQuantity: effectiveQty,
+                inventoryStatus: "out_of_stock",
+                monitoringEnabled: true,
+              },
+              update: {
+                currentQuantity: effectiveQty,
+                inventoryStatus: "out_of_stock",
+              },
+            }).catch((err) => console.warn("Background negative stock sync failed:", err));
+          }
+        }
+      }
+    } catch (err) {
+      console.warn("Failed to check live negative inventory from Shopify:", err);
+    }
   }
 
   return Array.from(byGroup.values()).map((g) => ({
