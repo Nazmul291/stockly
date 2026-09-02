@@ -1,7 +1,7 @@
 # Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
 
 client_id = "38a870cdc7f41175fd49a52689539f9d"
-application_url = "https://stock-alert.nazmulcodes.org/app"
+application_url = "https://stockly.nazmulcodes.org/app"
 embedded = true
 name = "Stockly"
 handle = "stockly-gen8"
@@ -22,23 +22,23 @@ scopes = "read_inventory,read_products,write_inventory,write_products,read_locat
 api_version = "2026-04"
 
   [[webhooks.subscriptions]]
-  uri = "https://stock-alert.nazmulcodes.org/webhooks/app/uninstalled"
+  uri = "https://stockly.nazmulcodes.org/webhooks/app/uninstalled"
   topics = [ "app/uninstalled" ]
 
   [[webhooks.subscriptions]]
-  uri = "https://stock-alert.nazmulcodes.org/webhooks/app/scopes_update"
+  uri = "https://stockly.nazmulcodes.org/webhooks/app/scopes_update"
   topics = [ "app/scopes_update" ]
 
   [[webhooks.subscriptions]]
-  uri = "https://stock-alert.nazmulcodes.org/webhooks/app/subscriptions_update"
+  uri = "https://stockly.nazmulcodes.org/webhooks/app/subscriptions_update"
   topics = [ "app_subscriptions/update" ]
 
   [[webhooks.subscriptions]]
-  uri = "https://stock-alert.nazmulcodes.org/webhooks/compliance"
+  uri = "https://stockly.nazmulcodes.org/webhooks/compliance"
   compliance_topics = [ "customers/data_request", "customers/redact", "shop/redact" ]
 
 [app_proxy]
-url = "https://stock-alert.nazmulcodes.org/api"
+url = "https://stockly.nazmulcodes.org/api"
 subpath = "stock-alert"
 prefix = "apps"
 
@@ -47,9 +47,9 @@ embedded = false
 
 [auth]
 redirect_urls = [
-  "https://stock-alert.nazmulcodes.org/auth/callback",
-  "https://stock-alert.nazmulcodes.org/auth/shopify/callback",
-  "https://stock-alert.nazmulcodes.org/api/auth/callback"
+  "https://stockly.nazmulcodes.org/auth/callback",
+  "https://stockly.nazmulcodes.org/auth/shopify/callback",
+  "https://stockly.nazmulcodes.org/api/auth/callback"
 ]
 
 [build]
