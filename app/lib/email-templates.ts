@@ -125,7 +125,7 @@ function shell(previewText: string, body: string, brand: BrandConfig = {}, maxWi
       <!-- Footer -->
       <tr><td style="background:#f9fafb;border-top:1px solid #e5e7eb;padding:24px 32px;text-align:center;font-size:13px;color:#9ca3af;line-height:1.6;">
         Sent by
-        <a href="https://stock-alert.nazmulcodes.org" style="color:${accentColor};text-decoration:none;font-weight:500;">Stockly</a>
+        <a href="https://stockly.nazmulcodes.org" style="color:${accentColor};text-decoration:none;font-weight:500;">Stockly</a>
         &nbsp;&middot;&nbsp;
         Automated inventory monitoring for Shopify
         &nbsp;&middot;&nbsp;
