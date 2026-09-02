@@ -1,0 +1,109 @@
+# Stockly — SEO & Backlink Marketing Tracker 🚀
+
+A living dashboard to monitor and audit all published backlinks, directory listings, social content, and ongoing performance for **Stockly**.
+
+---
+
+## 📊 Summary Overview
+
+| Metric | Value |
+|---|---|
+| **Total Active Platforms** | 8 High-Authority Channels |
+| **Average Domain Authority (DA)** | **87+** |
+| **Primary Domain Target** | `https://stock-alert.nazmulcodes.org` (Redirecting to `https://stockly.nazmulcodes.org`) |
+| **Shopify App Store Target** | `https://apps.shopify.com/stock-alert-4` |
+| **Last Updated** | September 2026 |
+
+---
+
+## 🔗 Master Backlinks Directory
+
+| # | Platform | DA | Status | Type | Direct Link / URL | Target Keywords & Competitors |
+|---|---|---|---|---|---|---|
+| **1** | **Indie Hackers** | **88** | 🟢 Live | Product Page & Story | [Indie Hackers Product Page](https://www.indiehackers.com/products/stockly) | `Shopify`, `Inventory Alerts`, `Back in Stock`, `SaaS` |
+| **2** | **SaaSHub** | **78** | 🟢 Live / Queue | SaaS Directory & Badge | [SaaSHub Stockly Profile](https://www.saashub.com/stockly) · [Manage](https://www.saashub.com/manage/stockly) | `Back in Stock`, `Klaviyo`, `Alert Me`, `Appikon` |
+| **3** | **AlternativeTo** | **85** | 🟡 Under Review | Comparison Directory | [AlternativeTo Software Page](https://alternativeto.net/software/stockly/) | `Klaviyo`, `Zoho Inventory`, `Katana`, `inFlow` |
+| **4** | **Uneed.best** | **72** | 🟢 Submitted | Curated Tool Directory | [Uneed.best Tool Listing](https://www.uneed.best/tool/stockly) | `E-commerce`, `Stock Alerts`, `Shopify Automation` |
+| **5** | **Dev.to** | **91** | 🟢 Live | Technical Case Study | [Dev.to Technical Article](https://dev.to) | `Shopify`, `Webhooks`, `Inventory Alert`, `Remix` |
+| **6** | **Medium** | **95** | 🟢 Live | Editorial Case Study | [Medium Publication](https://medium.com) | `Inventory Forecasting`, `Shopify Apps`, `Stockouts` |
+| **7** | **LinkedIn** | **98** | 🟢 Live | Founder Thought Leadership | [LinkedIn Post & Profile](https://www.linkedin.com) | `B2B E-Commerce`, `DTC Brands`, `Stockout Prevention` |
+| **8** | **Quora** | **93** | 🟢 Live | High-Intent Q&A Answers | [Quora Answer Thread](https://www.quora.com) | `Shopify Back in Stock`, `Low Stock Notifications` |
+
+---
+
+## 📋 Platform Details & Performance Checkpoints
+
+### 1. Indie Hackers
+* **Profile / Product Link:** [https://www.indiehackers.com/products/stockly](https://www.indiehackers.com/products/stockly)
+* **Maker Profile:** `nazmulcodes`
+* **Published Story:** *“Why I built Stockly: Solving the hidden revenue loss from Shopify stockouts & reorder delays”*
+* **Engagement:** Active community discussion on predictive stockout wedges vs. stack consolidation.
+* **Checkpoint Action:** Check weekly for upvotes, comments, and new founder inquiries.
+
+---
+
+### 2. SaaSHub
+* **Public Page:** [https://www.saashub.com/stockly](https://www.saashub.com/stockly)
+* **Management URL:** [https://www.saashub.com/manage/stockly](https://www.saashub.com/manage/stockly)
+* **Maker Public Profile:** [https://www.saashub.com/u/nazmulcodes](https://www.saashub.com/u/nazmulcodes)
+* **Submitted Features:** Real-Time Sync, Multi-Channel Alerts (Email & Slack Connect), Automated Back-in-Stock, Multi-Currency POs, Demand Forecasting.
+* **Trophies & Badges:** Nominated for *Product of the Day* in SaaSHub Experts Program.
+* **Checkpoint Action:** Check for live approval, trophy badges, and referral traffic.
+
+---
+
+### 3. AlternativeTo
+* **Submission URL:** [https://alternativeto.net/software/stockly/](https://alternativeto.net/software/stockly/)
+* **License:** Commercial / Paid Subscription ($3.99/mo to $19.99/mo with 7-Day Free Trial)
+* **Platforms Listed:** Shopify, Online, SaaS, Web
+* **Competitor Alternatives:** `Klaviyo`, `Katana`, `Zoho Inventory`, `inFlow Inventory`, `Back in Stock`
+* **Checkpoint Action:** Verify admin approval status and ensure it displays on competitor alternative comparison pages.
+
+---
+
+### 4. Uneed.best
+* **Submission URL:** [https://www.uneed.best/tool/stockly](https://www.uneed.best/tool/stockly)
+* **Tagline:** `Real-time Shopify inventory alerts & automated back-in-stock notifications.`
+* **Category:** E-commerce / Productivity / SaaS
+* **Checkpoint Action:** Check daily ranking, upvotes, and incoming direct referral clicks.
+
+---
+
+### 5. Dev.to
+* **Article Title:** *Building a Real-Time Shopify Inventory Alert & Restock Engine*
+* **Branding Asset:** Stockly custom AI dark-mode cybernetic promotional banner.
+* **Tags:** `#shopify #webdev #saas #javascript`
+* **Checkpoint Action:** Check views, reactions (❤️/🦄), and reading list saves.
+
+---
+
+### 6. Medium
+* **Article Focus:** In-depth merchant guide on eliminating inventory blindspots and automating restock recovery.
+* **Target Audience:** Shopify merchants, DTC founders, and e-commerce operators.
+* **Checkpoint Action:** Monitor member read time, claps, and organic search indexing.
+
+---
+
+### 7. LinkedIn
+* **Content:** Founder post analyzing stockout bottlenecks, reactive vs. predictive alerts, and introducing Stockly.
+* **Target Audience:** B2B e-commerce founders, agency owners, and Shopify store managers.
+* **Checkpoint Action:** Monitor post impressions, profile views, and direct connection requests.
+
+---
+
+### 8. Quora
+* **Q&A Target:** Solving *“How do I send back in stock notifications to customers in Shopify?”* and *“Best app for low stock alert”*.
+* **Backlink Target:** Direct links to Shopify App Store listing.
+* **Checkpoint Action:** Monitor answer upvotes and recurring monthly view volume.
+
+---
+
+## 🎯 Next Opportunities Pipeline
+
+The following high-value platforms are queued for upcoming submissions:
+
+* [ ] **BetaList:** [https://betalist.com/submit](https://betalist.com/submit) (DA 80+) — Startup early-adopter community.
+* [ ] **Launching Next:** [https://www.launchingnext.com/submit/](https://www.launchingnext.com/submit/) (DA 50+) — Startup directory with fast review.
+* [ ] **Product Hunt:** [https://www.producthunt.com](https://www.producthunt.com) (DA 90+) — Scheduled launch day.
+* [ ] **Shopify Community Forums:** [https://community.shopify.com](https://community.shopify.com) — Direct merchant question answering.
+* [ ] **Reddit Communities:** `r/SideProject`, `r/SaaS`, `r/shopify_developers` — Maker discussions.

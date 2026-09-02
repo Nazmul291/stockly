@@ -40,7 +40,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 };
 
 export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
-  const appUrl = loaderData?.appUrl ?? "https://stock-alert.nazmulcodes.org";
+  const appUrl = loaderData?.appUrl ?? "https://stockly.nazmulcodes.org";
   return [
     { title: TITLE },
     { name: "description", content: DESCRIPTION },

@@ -9,4 +9,4 @@ Disallow: /api
 Disallow: /auth
 Disallow: /webhooks
 
-Sitemap: https://stock-alert.nazmulcodes.org/sitemap.xml
+Sitemap: https://stockly.nazmulcodes.org/sitemap.xml
