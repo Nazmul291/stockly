@@ -509,7 +509,7 @@ function ProductDetailContent({ plan }: { plan: string }) {
     <>
       {/* Main (left) column — overview, purchase orders, transfers, and activity history. */}
       <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
-        <s-section heading="Overview">
+        <s-section heading="">
           <ProductDetailHeader
             product={product}
             loading={loading}

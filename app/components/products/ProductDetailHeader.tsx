@@ -22,22 +22,11 @@ export function ProductDetailHeader({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-        {loading ? (
-          <div className="skeleton-text" style={{ width: 64, height: 64, borderRadius: 8, flexShrink: 0 }} />
-        ) : product.imageUrl ? (
-          <img src={product.imageUrl} alt={product.imageAlt} width={64} height={64} loading="lazy"
-            style={{ borderRadius: 8, objectFit: "cover", border: "1px solid #e5e7eb", flexShrink: 0 }} />
-        ) : (
-          <div style={{ width: 64, height: 64, borderRadius: 8, background: "#f3f4f6", border: "1px solid #e5e7eb", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#9ca3af", fontSize: 26 }}>
-            📦
-          </div>
-        )}
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <p className={loading ? "skeleton-text" : undefined} style={{ margin: 0, fontWeight: 700, fontSize: 18, color: "#111827" }}>{product.productTitle}</p>
-          {product.sku && <p className={loading ? "skeleton-text" : undefined} style={{ margin: "2px 0 0", fontSize: 13, color: "#9ca3af" }}>SKU: {product.sku}</p>}
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
+      {/* Top Header Row: "Overview" heading on left, Actions & Status on right */}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12, borderBottom: "1px solid #f1f5f9", paddingBottom: 12 }}>
+        <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: "#111827" }}>Overview</h2>
+
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           {product.supplierName && (
             <span
               style={{
@@ -118,6 +107,24 @@ export function ProductDetailHeader({
             color={loading ? "#6b7280" : s.color}
             size="md"
           />
+        </div>
+      </div>
+
+      {/* Product Row: Image + Title and SKU with full horizontal space */}
+      <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+        {loading ? (
+          <div className="skeleton-text" style={{ width: 64, height: 64, borderRadius: 8, flexShrink: 0 }} />
+        ) : product.imageUrl ? (
+          <img src={product.imageUrl} alt={product.imageAlt} width={64} height={64} loading="lazy"
+            style={{ borderRadius: 8, objectFit: "cover", border: "1px solid #e5e7eb", flexShrink: 0 }} />
+        ) : (
+          <div style={{ width: 64, height: 64, borderRadius: 8, background: "#f3f4f6", border: "1px solid #e5e7eb", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#9ca3af", fontSize: 26 }}>
+            📦
+          </div>
+        )}
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <p className={loading ? "skeleton-text" : undefined} style={{ margin: 0, fontWeight: 700, fontSize: 18, color: "#111827", lineHeight: 1.3 }}>{product.productTitle}</p>
+          {product.sku && <p className={loading ? "skeleton-text" : undefined} style={{ margin: "4px 0 0", fontSize: 13, color: "#6b7280", fontFamily: "monospace" }}>SKU: {product.sku}</p>}
         </div>
       </div>
 
