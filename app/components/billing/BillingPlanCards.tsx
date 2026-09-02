@@ -1,5 +1,5 @@
 import { Form, useNavigation } from "react-router";
-import { PLAN_LIMITS, TRIAL_DAYS, formatMaxProducts } from "../../lib/plan-limits";
+import { PLAN_LIMITS, TRIAL_DAYS } from "../../lib/plan-limits";
 
 // Purchasable, in ascending tier order — drives both the display order and
 // the "Upgrade to X" vs "Switch to X" button label (comparing index).
@@ -29,10 +29,7 @@ export function BillingPlanCards({ activePlan }: { activePlan: "basic" | "pro" |
         const accent = PLAN_ACCENT[key];
         const isCurrent = activePlan === key;
         const isPurchasable = plan.status === "active";
-        const productsBullet = Number.isFinite(plan.maxProducts)
-          ? `Up to ${formatMaxProducts(plan.maxProducts)} products`
-          : "Unlimited products";
-        const bullets = [...plan.features, productsBullet, `${TRIAL_DAYS}-day free trial`];
+        const bullets = plan.features;
 
         const tierIndex = isPurchasable ? PURCHASABLE_PLAN_KEYS.indexOf(key as "basic" | "pro" | "enterprise") : -1;
         const buttonLabel =
