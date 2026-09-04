@@ -32,6 +32,7 @@ import {
   FORECAST_COLLECTIONS_QUEUE_NAME,
   GEMINI_CACHE_QUEUE_NAME,
   CHAT_RETENTION_QUEUE_NAME,
+  PROMOTIONS_CRON_QUEUE_NAME,
   type BufferPayload,
   type InventoryBufferJobData,
   type InventoryEventJobData,
@@ -47,6 +48,10 @@ import { refreshForecastCollectionMembers } from "../app/lib/forecast-collection
 import { refreshCacheIfNeeded } from "../app/lib/gemini.server.js";
 import { purgeExpiredConversations } from "../app/lib/chat.server.js";
 import { getCachedShopName } from "../app/lib/shop-cache.server.js";
+import {
+  checkAndSendPromoExpiryReminders,
+  checkAndRevokeExpiredPromoWebhooks,
+} from "../app/services/promotions.server.js";
 
 // ── pg-boss instance ──────────────────────────────────────────────────────────
 const boss = new PgBoss({ connectionString: process.env.DATABASE_URL! });
@@ -252,6 +257,27 @@ await boss.work<Record<string, never>>(CHAT_RETENTION_QUEUE_NAME, async () => {
   } catch (err) {
     // Housekeeping must never take the worker down with it.
     console.error("[ChatRetention] purge failed:", err instanceof Error ? err.message : err);
+  }
+});
+
+// ── Promotional trial monitor & reminder cron ────────────────────────────
+// Runs hourly to:
+// 1. Send 24-hour expiration reminder emails to subscribed merchants.
+// 2. Revoke Shopify webhooks for expired, unpaid promotional trials.
+await boss.schedule(PROMOTIONS_CRON_QUEUE_NAME, "0 * * * *", {});
+console.log("[Worker] Promotions trial & reminder cron scheduled — fires hourly");
+
+await boss.work<Record<string, never>>(PROMOTIONS_CRON_QUEUE_NAME, async () => {
+  try {
+    const reminderResult = await checkAndSendPromoExpiryReminders();
+    const webhookResult = await checkAndRevokeExpiredPromoWebhooks();
+    if (reminderResult.sent > 0 || webhookResult.revoked > 0) {
+      console.log(
+        `[Promotions] Processed: ${reminderResult.sent} reminder(s) sent, ${webhookResult.revoked} webhook(s) revoked`,
+      );
+    }
+  } catch (err) {
+    console.error("[Promotions] Worker task failed:", err instanceof Error ? err.message : err);
   }
 });
 

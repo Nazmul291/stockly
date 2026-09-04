@@ -825,3 +825,32 @@ model DashboardSnapshot {
   @@index([shop])
   @@map("dashboard_snapshot")
 }
+
+enum PromotionalStatus {
+  SUBSCRIBED
+  UNSUBSCRIBED
+}
+
+// Persistent promotional leads database.
+// Intentionally NOT cascaded from Session so contact records and subscriber state
+// are never deleted on app uninstall.
+model PromotionalLead {
+  id                      String            @id @default(uuid()) @db.Uuid
+  shop                    String            @unique @db.VarChar(255)
+  storeName               String?           @map("store_name") @db.VarChar(255)
+  ownerEmail              String            @map("owner_email") @db.VarChar(255)
+  status                  PromotionalStatus @default(SUBSCRIBED)
+  promotionalDurationDays Int               @default(14) @map("promotional_duration_days")
+  promotionalGrantedAt    DateTime?         @map("promotional_granted_at") @db.Timestamptz
+  promotionalEndsAt       DateTime?         @map("promotional_ends_at") @db.Timestamptz
+  unsubscribedAt              DateTime?         @map("unsubscribed_at") @db.Timestamptz
+  promoExpiryReminderSentAt   DateTime?         @map("promo_expiry_reminder_sent_at") @db.Timestamptz
+  webhooksRevokedAt           DateTime?         @map("webhooks_revoked_at") @db.Timestamptz
+  createdAt                   DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt                   DateTime          @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([status])
+  @@index([promotionalEndsAt])
+  @@index([promoExpiryReminderSentAt])
+  @@map("promotional_leads")
+}

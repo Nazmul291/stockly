@@ -6,10 +6,11 @@ import { useSSECacheStore } from "../hooks/use-sse-cache-store";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
-import { getCachedSettings, getCachedShopEmail } from "../lib/shop-cache.server";
+import { getCachedSettings, getCachedShopEmail, getCachedShopName } from "../lib/shop-cache.server";
 import { getWizardProgress } from "../lib/wizard-progress.server";
 import { deriveShopDisplayName } from "../lib/shop-display";
 import { requestPlanSubscription } from "../lib/billing-request.server";
+import { enrollPromotionalAccess } from "../services/promotions.server";
 import type { PlanKey } from "../lib/billing-plans";
 import type { DashboardData } from "../lib/dashboard-data.server";
 import { useDashboardStore, type DashboardStore } from "../stores/dashboard-store";
@@ -136,6 +137,18 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     return requestPlanSubscription(auth, form.get("plan") as string);
   }
 
+  if (intent === "claim_promotional_access") {
+    const [storeName, ownerEmail] = await Promise.all([
+      getCachedShopName(shop),
+      getCachedShopEmail(shop),
+    ]);
+    await enrollPromotionalAccess(shop, {
+      storeName: storeName || undefined,
+      ownerEmail: ownerEmail || undefined,
+    });
+    return null;
+  }
+
   return null;
 };
 
@@ -197,6 +210,16 @@ export default function Dashboard() {
       <PlanSelectionStep
         activePlan={(progress.activePlan ?? null) as PlanKey | null}
         error={actionData && "error" in actionData ? actionData.error : null}
+        isPromoConsumed={progress.isPromoConsumed}
+        onSubmitPromo={() =>
+          patchProgress({
+            hasPlan: true,
+            activePlan: "enterprise",
+            isPromotionalActive: true,
+            isPromoConsumed: false,
+            promotionalDaysRemaining: 14,
+          })
+        }
       />
     );
   }

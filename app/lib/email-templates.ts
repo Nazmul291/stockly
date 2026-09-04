@@ -1048,3 +1048,88 @@ export function getInventoryReportTemplate(data: InventoryReportData, brand: Bra
 
   return { subject: `⚠️ ${title}`, html: shell(title, body, brand, 680) };
 }
+
+export interface PromoExpiryReminderEmailData {
+  storeName: string;
+  shopDomain: string;
+  billingUrl: string;
+  expiryDateFormatted: string;
+}
+
+export function getPromoExpiryReminderEmailTemplate(
+  data: PromoExpiryReminderEmailData,
+  brand: BrandConfig = {}
+): { subject: string; html: string } {
+  const accent = brand.color || DEFAULT_COLOR;
+  const storeDisplay = esc(data.storeName || data.shopDomain);
+  const title = `Your Stockly Free Access expires tomorrow — Upgrade now to keep tracking`;
+
+  const body = `
+    <!-- Header Hero Banner -->
+    <tr><td style="padding:28px 28px 20px;text-align:center;background:linear-gradient(135deg, #1e1b4b 0%, #312e81 100%);color:#fff;border-radius:12px 12px 0 0;">
+      <div style="display:inline-block;background:rgba(255,255,255,0.15);padding:4px 12px;border-radius:20px;font-size:12px;font-weight:700;letter-spacing:0.5px;color:#a5b4fc;margin-bottom:12px;">
+        ⏳ PROMOTIONAL ACCESS ENDING SOON
+      </div>
+      <h1 style="margin:0 0 10px;font-size:22px;font-weight:800;color:#fff;line-height:1.3;">
+        Your Free Full Access Expires in 24 Hours
+      </h1>
+      <p style="margin:0;font-size:14px;color:#c7d2fe;line-height:1.5;">
+        Continue protecting your inventory and sales without interruption.
+      </p>
+    </td></tr>
+
+    <!-- Body content -->
+    <tr><td style="padding:28px 28px 20px;background:#fff;">
+      <div style="font-size:16px;font-weight:700;color:#0f172a;margin-bottom:12px;">
+        Hi ${storeDisplay},
+      </div>
+      <p style="font-size:14px;color:#475569;line-height:1.7;margin:0 0 18px;">
+        Your promotional trial for <strong>Stockly Enterprise</strong> is scheduled to end tomorrow on <strong>${esc(data.expiryDateFormatted)}</strong>.
+      </p>
+      <p style="font-size:14px;color:#475569;line-height:1.7;margin:0 0 20px;">
+        To keep your automated inventory alerts, purchase order workflows, and stock tracking active, select a plan for your store:
+      </p>
+
+      <!-- Key features to retain -->
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:24px;">
+        <tr><td style="padding:18px;">
+          <div style="font-size:13.5px;font-weight:800;color:#1e293b;margin-bottom:10px;">
+            ✨ What you get to keep with a Stockly plan:
+          </div>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+            <tr>
+              <td style="padding:4px 0;font-size:13px;color:#334155;">🔔 <strong>Real-time Stock Alerts:</strong> Instant Email, Slack &amp; Klaviyo notifications</td>
+            </tr>
+            <tr>
+              <td style="padding:4px 0;font-size:13px;color:#334155;">📦 <strong>Smart Reorder &amp; POs:</strong> Automate supplier replenishment and purchase orders</td>
+            </tr>
+            <tr>
+              <td style="padding:4px 0;font-size:13px;color:#334155;">🤖 <strong>AI Forecasts &amp; Rules:</strong> Demand velocity predictions and custom seasonal rules</td>
+            </tr>
+            <tr>
+              <td style="padding:4px 0;font-size:13px;color:#334155;">🔄 <strong>Auto-Hide &amp; Republish:</strong> Zero manual work when inventory changes</td>
+            </tr>
+          </table>
+        </td></tr>
+      </table>
+
+      <!-- Bonus Trial Callout -->
+      <div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;padding:12px 16px;margin-bottom:24px;font-size:13px;color:#065f46;">
+        🎁 <strong>Special Offer:</strong> Every paid plan includes an <strong>additional 7-day Shopify free trial</strong>. You can choose a plan now with zero upfront risk!
+      </div>
+
+      <!-- Action Button -->
+      <div style="text-align:center;margin:28px 0;">
+        <a href="${esc(data.billingUrl)}" style="display:inline-block;background:${accent};color:#fff;font-size:15px;font-weight:700;text-decoration:none;padding:14px 32px;border-radius:8px;box-shadow:0 4px 12px rgba(79,70,229,0.3);">
+          Upgrade to a Plan &amp; Keep Full Access &rarr;
+        </a>
+      </div>
+
+      <p style="font-size:12.5px;color:#94a3b8;text-align:center;margin:16px 0 0;">
+        Questions or need help choosing a plan? Reply directly to this email or visit our in-app live support.
+      </p>
+    </td></tr>
+  `;
+
+  return { subject: title, html: shell(title, body, brand, 620) };
+}

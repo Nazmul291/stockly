@@ -58,6 +58,15 @@ export async function getCachedSession(shop: string) {
   const cached = await readCache<Awaited<ReturnType<typeof prisma.session.findFirst>>>(key);
   if (cached !== undefined) return cached;
   const data = await prisma.session.findFirst({ where: { shop, isOnline: false } });
+  if (data && !data.plan) {
+    const promo = await prisma.promotionalLead.findUnique({
+      where: { shop },
+      select: { promotionalEndsAt: true },
+    });
+    if (promo?.promotionalEndsAt && new Date(promo.promotionalEndsAt).getTime() > Date.now()) {
+      data.plan = "enterprise";
+    }
+  }
   await writeCache(key, data);
   return data;
 }
@@ -168,16 +177,17 @@ export async function refreshShopIdentity(shop: string): Promise<{ name: string 
   return { name, email };
 }
 
-// Call after any mutation to storeSettings or session.plan so the stale
+// Call after any mutation to storeSettings, session.plan, or promotional state so the stale
 // entry is evicted before the next page load reads from cache.
 export async function invalidateShopCache(shop: string): Promise<void> {
   memoryFallback.delete(`settings:${shop}`);
   memoryFallback.delete(`session:${shop}`);
   memoryFallback.delete(`test-store:${shop}`);
   memoryFallback.delete(`billing:${shop}`);
+  memoryFallback.delete(`promo:${shop}`);
   if (!redis) return;
   try {
-    await redis.del(`settings:${shop}`, `session:${shop}`, `test-store:${shop}`, `billing:${shop}`);
+    await redis.del(`settings:${shop}`, `session:${shop}`, `test-store:${shop}`, `billing:${shop}`, `promo:${shop}`);
   } catch {
     // best-effort — a stale cache entry self-heals after its TTL anyway
   }

@@ -17,6 +17,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
 const NAV = [
   { to: "/admin", label: "Dashboard", end: true },
+  { to: "/admin/promotions", label: "Promotions / Leads" },
   { to: "/admin/support", label: "Support" },
   { to: "/admin/users", label: "Users" },
   { to: "/admin/system", label: "System & Tools" },

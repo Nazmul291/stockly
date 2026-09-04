@@ -163,6 +163,31 @@ export default function App() {
           <s-link href="/app/billing">Billing</s-link>
         </s-app-nav>
       )}
+      {progress.isPromotionalActive && (
+        <div style={{
+          background: "linear-gradient(90deg, #ecfdf5 0%, #f0fdf4 100%)",
+          borderBottom: "1px solid #a7f3d0",
+          padding: "9px 20px",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          fontSize: "13px",
+          color: "#065f46",
+          fontWeight: 500,
+          flexWrap: "wrap",
+          gap: "8px",
+        }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <span style={{ fontSize: "15px" }}>🎁</span>
+            <span>
+              <strong>Promotional Full Access Active:</strong> All Enterprise features are unlocked for free ({progress.promotionalDaysRemaining ?? 14} days remaining).
+            </span>
+          </div>
+          <s-link href="/app/billing">
+            Upgrade anytime (includes 7-day Shopify trial) →
+          </s-link>
+        </div>
+      )}
       <Outlet />
       <ChatWidget shop={shop} />
       <div style={{ marginTop: 48, paddingTop: 16, borderTop: "1px solid #f3f4f6", textAlign: "center" }}>
