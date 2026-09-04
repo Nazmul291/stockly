@@ -30,6 +30,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     | "ALL"
     | "SUBSCRIBED"
     | "UNSUBSCRIBED"
+    | "PENDING_CLAIM"
     | "ACTIVE_PROMO"
     | "EXPIRED_PROMO";
   const page = parseInt(url.searchParams.get("page") ?? "1", 10) || 1;
@@ -86,20 +87,12 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         sendEmail,
       });
 
-      const expiryStr = res.lead.promotionalEndsAt
-        ? new Date(res.lead.promotionalEndsAt).toLocaleDateString("en-US", {
-            month: "short",
-            day: "numeric",
-            year: "numeric",
-          })
-        : "";
-
       return {
-        success: `Successfully granted ${res.lead.promotionalDurationDays} days of Enterprise promotional access to ${res.lead.shop} (Expires: ${expiryStr}).${
+        success: `Successfully created ${res.lead.promotionalDurationDays}-day promotional offer for ${res.lead.shop} (Pending merchant claim).${
           res.emailSent
-            ? ` Welcome email sent to ${res.lead.ownerEmail}.`
+            ? ` Invitation email sent to ${res.lead.ownerEmail}.`
             : res.emailError
-            ? ` (Note: Welcome email could not be sent: ${res.emailError})`
+            ? ` (Note: Invitation email could not be sent: ${res.emailError})`
             : ""
         }`,
       };
@@ -260,9 +253,10 @@ export default function AdminPromotionsPage() {
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12, marginBottom: 20 }}>
         <AdminStat label="Total Captured Leads" value={data.stats.totalLeads} accent />
-        <AdminStat label="Active Subscribed Leads" value={data.stats.subscribedCount} />
-        <AdminStat label="Unsubscribed Leads" value={data.stats.unsubscribedCount} />
+        <AdminStat label="Offers Sent (Pending)" value={data.stats.pendingClaimCount} />
         <AdminStat label="Active Promo Trials" value={data.stats.activePromoCount} />
+        <AdminStat label="Expired Promos" value={data.stats.expiredPromoCount} />
+        <AdminStat label="Subscribed Leads" value={data.stats.subscribedCount} />
       </div>
 
       <AdminCard>
@@ -285,7 +279,7 @@ export default function AdminPromotionsPage() {
             />
           </div>
 
-          <div style={{ width: 180 }}>
+          <div style={{ width: 220 }}>
             <select
               value={data.statusFilter}
               onChange={(e) => {
@@ -297,10 +291,11 @@ export default function AdminPromotionsPage() {
               style={adminInput}
             >
               <option value="ALL">All Statuses</option>
-              <option value="SUBSCRIBED">Subscribed Only</option>
-              <option value="UNSUBSCRIBED">Unsubscribed Only</option>
+              <option value="PENDING_CLAIM">Offer Sent (Pending Claim)</option>
               <option value="ACTIVE_PROMO">Active Promo Trials</option>
               <option value="EXPIRED_PROMO">Expired Promo Trials</option>
+              <option value="SUBSCRIBED">Subscribed Only</option>
+              <option value="UNSUBSCRIBED">Unsubscribed Only</option>
             </select>
           </div>
         </div>
@@ -330,7 +325,7 @@ export default function AdminPromotionsPage() {
               ) : (
                 data.leads.map((lead) => {
                   const endsAt = lead.promotionalEndsAt ? new Date(lead.promotionalEndsAt).getTime() : 0;
-                  const isPromoActive = endsAt > now;
+                  const isPromoActive = Boolean(endsAt && endsAt > now);
                   const daysLeft = isPromoActive ? Math.max(1, Math.ceil((endsAt - now) / 86400000)) : 0;
                   const hasRealEmail = lead.ownerEmail && !lead.ownerEmail.endsWith("@shopify-merchant.com");
 
@@ -377,7 +372,21 @@ export default function AdminPromotionsPage() {
                         </span>
                       </td>
                       <td style={adminTd}>
-                        {isPromoActive ? (
+                        {lead.promotionalGrantedAt === null ? (
+                          <span
+                            style={{
+                              display: "inline-block",
+                              padding: "2px 8px",
+                              borderRadius: 12,
+                              fontSize: 11.5,
+                              fontWeight: 700,
+                              background: "#fef3c7",
+                              color: "#92400e",
+                            }}
+                          >
+                            Offer Sent ({lead.promotionalDurationDays}d pending)
+                          </span>
+                        ) : isPromoActive ? (
                           <span
                             style={{
                               display: "inline-block",
@@ -391,20 +400,34 @@ export default function AdminPromotionsPage() {
                           >
                             Active ({daysLeft}d left)
                           </span>
-                        ) : lead.promotionalEndsAt ? (
-                          <span style={{ color: "#9ca3af", fontSize: 12 }}>Expired</span>
                         ) : (
-                          <span style={{ color: "#9ca3af", fontSize: 12 }}>None</span>
+                          <span
+                            style={{
+                              display: "inline-block",
+                              padding: "2px 8px",
+                              borderRadius: 12,
+                              fontSize: 11.5,
+                              fontWeight: 700,
+                              background: "#fee2e2",
+                              color: "#991b1b",
+                            }}
+                          >
+                            Expired
+                          </span>
                         )}
                       </td>
                       <td style={{ ...adminTd, fontSize: 12.5, color: "#4b5563" }}>
-                        {lead.promotionalEndsAt
-                          ? new Date(lead.promotionalEndsAt).toLocaleDateString("en-US", {
-                              month: "short",
-                              day: "numeric",
-                              year: "numeric",
-                            })
-                          : "—"}
+                        {lead.promotionalGrantedAt === null ? (
+                          <span style={{ color: "#92400e", fontStyle: "italic" }}>Starts on claim</span>
+                        ) : lead.promotionalEndsAt ? (
+                          new Date(lead.promotionalEndsAt).toLocaleDateString("en-US", {
+                            month: "short",
+                            day: "numeric",
+                            year: "numeric",
+                          })
+                        ) : (
+                          "—"
+                        )}
                       </td>
                       <td style={{ ...adminTd, fontSize: 12.5, color: "#6b7280" }}>
                         {new Date(lead.createdAt).toLocaleDateString("en-US", {

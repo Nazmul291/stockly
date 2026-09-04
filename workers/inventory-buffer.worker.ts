@@ -33,6 +33,7 @@ import {
   GEMINI_CACHE_QUEUE_NAME,
   CHAT_RETENTION_QUEUE_NAME,
   PROMOTIONS_CRON_QUEUE_NAME,
+  PROMOTIONS_AUTOMATION_QUEUE_NAME,
   type BufferPayload,
   type InventoryBufferJobData,
   type InventoryEventJobData,
@@ -51,6 +52,7 @@ import { getCachedShopName } from "../app/lib/shop-cache.server.js";
 import {
   checkAndSendPromoExpiryReminders,
   checkAndRevokeExpiredPromoWebhooks,
+  checkAndSendAbandonedInstallPromoOffers,
 } from "../app/services/promotions.server.js";
 
 // ── pg-boss instance ──────────────────────────────────────────────────────────
@@ -72,7 +74,9 @@ await boss.createQueue(DASHBOARD_SNAPSHOT_QUEUE_NAME);
 await boss.createQueue(FORECAST_COLLECTIONS_QUEUE_NAME);
 await boss.createQueue(GEMINI_CACHE_QUEUE_NAME);
 await boss.createQueue(CHAT_RETENTION_QUEUE_NAME);
-console.log("[Worker] pg-boss started. Listening on queues:", QUEUE_NAME, INVENTORY_EVENT_QUEUE_NAME, DIGEST_QUEUE_NAME, VELOCITY_QUEUE_NAME, ALERT_BATCH_QUEUE_NAME, DASHBOARD_SNAPSHOT_QUEUE_NAME, FORECAST_COLLECTIONS_QUEUE_NAME, GEMINI_CACHE_QUEUE_NAME, CHAT_RETENTION_QUEUE_NAME);
+await boss.createQueue(PROMOTIONS_CRON_QUEUE_NAME);
+await boss.createQueue(PROMOTIONS_AUTOMATION_QUEUE_NAME);
+console.log("[Worker] pg-boss started. Listening on queues:", QUEUE_NAME, INVENTORY_EVENT_QUEUE_NAME, DIGEST_QUEUE_NAME, VELOCITY_QUEUE_NAME, ALERT_BATCH_QUEUE_NAME, DASHBOARD_SNAPSHOT_QUEUE_NAME, FORECAST_COLLECTIONS_QUEUE_NAME, GEMINI_CACHE_QUEUE_NAME, CHAT_RETENTION_QUEUE_NAME, PROMOTIONS_CRON_QUEUE_NAME, PROMOTIONS_AUTOMATION_QUEUE_NAME);
 
 // ── Job handler ───────────────────────────────────────────────────────────────
 // pg-boss v12 WorkHandler always receives Job<T>[] — an array.
@@ -278,6 +282,22 @@ await boss.work<Record<string, never>>(PROMOTIONS_CRON_QUEUE_NAME, async () => {
     }
   } catch (err) {
     console.error("[Promotions] Worker task failed:", err instanceof Error ? err.message : err);
+  }
+});
+
+// ── Promotional Marketing Automation (10-minute abandoned install offer) ──
+// Runs every 5 minutes to detect stores installed >= 10m ago with no plan/promo claimed
+await boss.schedule(PROMOTIONS_AUTOMATION_QUEUE_NAME, "*/5 * * * *", {});
+console.log("[Worker] Promotions marketing automation scheduled — fires every 5 minutes");
+
+await boss.work<Record<string, never>>(PROMOTIONS_AUTOMATION_QUEUE_NAME, async () => {
+  try {
+    const res = await checkAndSendAbandonedInstallPromoOffers();
+    if (res.sent > 0) {
+      console.log(`[Promotions:MarketingAutomation] Sent ${res.sent} abandoned install promo offer email(s)`);
+    }
+  } catch (err) {
+    console.error("[Promotions:MarketingAutomation] Task failed:", err instanceof Error ? err.message : err);
   }
 });
 

@@ -1140,6 +1140,7 @@ export interface PromoWelcomeEmailData {
   durationDays: number;
   expiryDateFormatted: string;
   dashboardUrl: string;
+  isPendingClaim?: boolean;
 }
 
 export function getPromoWelcomeEmailTemplate(
@@ -1149,6 +1150,10 @@ export function getPromoWelcomeEmailTemplate(
   const accent = brand.color || DEFAULT_COLOR;
   const storeDisplay = esc(data.storeName || data.shopDomain);
   const title = `🎁 You've been granted ${data.durationDays} days of free Stockly Enterprise access!`;
+
+  const validityText = data.isPendingClaim
+    ? `available to claim inside your app dashboard`
+    : `valid until <strong>${esc(data.expiryDateFormatted)}</strong>`;
 
   const body = `
     <!-- Header Hero Banner -->
@@ -1170,10 +1175,10 @@ export function getPromoWelcomeEmailTemplate(
         Hi ${storeDisplay},
       </div>
       <p style="font-size:14px;color:#475569;line-height:1.7;margin:0 0 18px;">
-        Great news! Your store (<strong>${esc(data.shopDomain)}</strong>) has been granted <strong>${data.durationDays} days of free Full Access</strong> to the Stockly Enterprise plan, valid until <strong>${esc(data.expiryDateFormatted)}</strong>.
+        Great news! Your store (<strong>${esc(data.shopDomain)}</strong>) has been granted <strong>${data.durationDays} days of free Full Access</strong> to the Stockly Enterprise plan (${validityText}).
       </p>
       <p style="font-size:14px;color:#475569;line-height:1.7;margin:0 0 20px;">
-        All Enterprise features have been unlocked for your account with <strong>zero restrictions</strong> and no credit card required:
+        All Enterprise features are ready for your account with <strong>zero restrictions</strong> and no credit card required:
       </p>
 
       <!-- Key features -->
@@ -1210,7 +1215,7 @@ export function getPromoWelcomeEmailTemplate(
       <!-- Action Button -->
       <div style="text-align:center;margin:28px 0;">
         <a href="${esc(data.dashboardUrl)}" style="display:inline-block;background:${accent};color:#fff;font-size:15px;font-weight:700;text-decoration:none;padding:14px 32px;border-radius:8px;box-shadow:0 4px 12px rgba(6,95,70,0.3);">
-          Open Stockly Dashboard &rarr;
+          ${data.isPendingClaim ? "Claim Your 14 Days Free Access &rarr;" : "Open Stockly Dashboard &rarr;"}
         </a>
       </div>
 
@@ -1222,3 +1227,77 @@ export function getPromoWelcomeEmailTemplate(
 
   return { subject: title, html: shell(title, body, brand, 620) };
 }
+
+export function getAbandonedInstallPromoEmailTemplate(
+  data: PromoWelcomeEmailData,
+  brand: BrandConfig = {}
+): { subject: string; html: string } {
+  const accent = brand.color || DEFAULT_COLOR;
+  const storeDisplay = esc(data.storeName || data.shopDomain);
+  const title = `🎁 Special Gift: 14 Days Free Enterprise Access for ${storeDisplay}`;
+
+  const body = `
+    <!-- Header Hero Banner -->
+    <tr><td style="padding:28px 28px 20px;text-align:center;background:linear-gradient(135deg, #064e3b 0%, #065f46 50%, #047857 100%);color:#fff;border-radius:12px 12px 0 0;">
+      <div style="display:inline-block;background:rgba(255,255,255,0.2);padding:4px 12px;border-radius:20px;font-size:12px;font-weight:700;letter-spacing:0.5px;color:#a7f3d0;margin-bottom:12px;">
+        ⭐ EXCLUSIVE WELCOME GIFT
+      </div>
+      <h1 style="margin:0 0 10px;font-size:22px;font-weight:800;color:#fff;line-height:1.3;">
+        Claim 14 Days of Free Enterprise Access
+      </h1>
+      <p style="margin:0;font-size:14px;color:#d1fae5;line-height:1.5;">
+        Automate your inventory monitoring, avoid stockouts, and grow sales.
+      </p>
+    </td></tr>
+
+    <!-- Body content -->
+    <tr><td style="padding:28px 28px 20px;background:#fff;">
+      <div style="font-size:16px;font-weight:700;color:#0f172a;margin-bottom:12px;">
+        Hi ${storeDisplay},
+      </div>
+      <p style="font-size:14px;color:#475569;line-height:1.7;margin:0 0 18px;">
+        We noticed you recently installed Stockly on <strong>${esc(data.shopDomain)}</strong>. We'd love to help you get the most out of your store's inventory management from day one!
+      </p>
+      <p style="font-size:14px;color:#475569;line-height:1.7;margin:0 0 20px;">
+        We’ve reserved a <strong>14-day free Enterprise pass</strong> for you. Zero commitments, no upfront payment required:
+      </p>
+
+      <!-- Key features -->
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:24px;">
+        <tr><td style="padding:18px;">
+          <div style="font-size:13.5px;font-weight:800;color:#1e293b;margin-bottom:10px;">
+            ✨ What you get with Enterprise Access:
+          </div>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+            <tr>
+              <td style="padding:4px 0;font-size:13px;color:#334155;">🔔 <strong>Instant Stock Alerts:</strong> Real-time alerts via Email, Slack, Klaviyo &amp; WhatsApp</td>
+            </tr>
+            <tr>
+              <td style="padding:4px 0;font-size:13px;color:#334155;">📦 <strong>Automated POs:</strong> Smart reorder points with lead-time tracking</td>
+            </tr>
+            <tr>
+              <td style="padding:4px 0;font-size:13px;color:#334155;">🤖 <strong>AI Demand Forecasting:</strong> Predict when you'll run out of stock</td>
+            </tr>
+            <tr>
+              <td style="padding:4px 0;font-size:13px;color:#334155;">🏢 <strong>Unlimited Scale:</strong> Track unlimited products and manage multiple locations</td>
+            </tr>
+          </table>
+        </td></tr>
+      </table>
+
+      <!-- Action Button -->
+      <div style="text-align:center;margin:28px 0;">
+        <a href="${esc(data.dashboardUrl)}" style="display:inline-block;background:${accent};color:#fff;font-size:15px;font-weight:700;text-decoration:none;padding:14px 32px;border-radius:8px;box-shadow:0 4px 12px rgba(6,95,70,0.3);">
+          Claim Your 14 Days Free Access &rarr;
+        </a>
+      </div>
+
+      <p style="font-size:12.5px;color:#94a3b8;text-align:center;margin:16px 0 0;">
+        Have questions or need assistance setting up? Reply directly to this email or chat with our team.
+      </p>
+    </td></tr>
+  `;
+
+  return { subject: title, html: shell(title, body, brand, 620) };
+}
+

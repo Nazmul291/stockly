@@ -845,6 +845,7 @@ model PromotionalLead {
   promotionalEndsAt       DateTime?         @map("promotional_ends_at") @db.Timestamptz
   unsubscribedAt              DateTime?         @map("unsubscribed_at") @db.Timestamptz
   promoExpiryReminderSentAt   DateTime?         @map("promo_expiry_reminder_sent_at") @db.Timestamptz
+  promoFollowupSentAt         DateTime?         @map("promo_followup_sent_at") @db.Timestamptz
   webhooksRevokedAt           DateTime?         @map("webhooks_revoked_at") @db.Timestamptz
   createdAt                   DateTime          @default(now()) @map("created_at") @db.Timestamptz
   updatedAt                   DateTime          @updatedAt @map("updated_at") @db.Timestamptz
@@ -852,5 +853,6 @@ model PromotionalLead {
   @@index([status])
   @@index([promotionalEndsAt])
   @@index([promoExpiryReminderSentAt])
+  @@index([promoFollowupSentAt])
   @@map("promotional_leads")
 }
