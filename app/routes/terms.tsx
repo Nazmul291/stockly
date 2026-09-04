@@ -9,9 +9,9 @@ import blogCss from "../styles/blog.css?raw";
 const APP_NAME = "Stockly";
 const APP_STORE_URL = "https://apps.shopify.com/stock-alert-4";
 const TITLE = "Terms of Service — Stockly";
-const DESCRIPTION = "The terms that govern your use of the Stockly Shopify app.";
+const DESCRIPTION = "The terms that govern your use of the Stockly Shopify app, including store protection, data isolation, and service guidelines.";
 const contactEmail = "nazmul291@gmail.com";
-const lastUpdated = "September 1, 2026";
+const lastUpdated = "September 4, 2026";
 const pageCss = `${chromeCss}\n${blogCss}`;
 
 // Static content — cache aggressively, same rationale as the landing page.
@@ -57,122 +57,176 @@ export default function TermsOfService() {
 
           <div className="sa-blogBody">
             <p>
-              These Terms of Service ("Terms") govern your use of the Stockly Shopify app
-              ("Service") operated by Nazmul Codes ("we", "us", "our").
-              By installing the app you agree to these Terms.
+              These Terms of Service ("Terms") constitute a legally binding agreement between you ("Merchant", "you", or "your")
+              and Nazmul Codes ("we", "us", "our"), the operator of the Stockly Shopify application ("Stockly" or the "Service").
+              By installing, accessing, or using Stockly, you acknowledge that you have read, understood, and agree to be bound by these Terms.
             </p>
 
             <h2>1. Description of Service</h2>
             <p>
-              Stockly monitors your Shopify store's inventory levels, automates purchase orders,
-              calculates supplier reorder points, tracks shipments across international couriers,
-              and sends notifications (email or Slack, with WhatsApp coming soon) when products reach
-              low-stock or out-of-stock thresholds. You may also connect Asana, Klaviyo, Shopify Flow,
-              AI metadata extractors, or your own outbound webhook endpoint. Multi-currency purchase order
-              cost conversions and automated inventory cost sync are provided for operational convenience.
-              Features vary by plan (Basic / Professional / Enterprise).
+              Stockly provides inventory level monitoring, multi-channel stock notifications (Email, Slack, with WhatsApp coming soon),
+              automated purchase order drafting, supplier relationship management, inventory transfers, shipment tracking,
+              sales velocity estimation, and demand forecasting tools for Shopify merchants. Features vary depending on your selected subscription plan
+              (Basic, Professional, Enterprise, or promotional access).
             </p>
 
-            <h2>2. Eligibility</h2>
+            <h2>2. Merchant Store Protection &amp; Non-Destructive Operations</h2>
             <p>
-              You must have an active Shopify store to use Stockly. You represent that you
-              have the authority to bind your business to these Terms.
+              We are committed to the highest standards of safety, stability, and data integrity for your Shopify store:
             </p>
-
-            <h2>3. Subscriptions and Billing</h2>
             <ul>
-              <li><strong>Basic, Professional, and Enterprise plans</strong> — billed monthly through Shopify's in-app billing system. The current price for each is displayed in the app during upgrade.</li>
-              <li>Charges appear on your Shopify invoice. Shopify handles all payment processing.</li>
-              <li>You may cancel at any time by uninstalling the app. Charges are pro-rated per Shopify's billing policies.</li>
-              <li>We reserve the right to change pricing with 30 days' notice.</li>
+              <li>
+                <strong>Read-Mostly, Non-Invasive Architecture:</strong> Core monitoring functions—including stock-level tracking, threshold checks,
+                digest summaries, and sales velocity calculations—are purely observational and read-only. Stockly does not modify product descriptions,
+                pricing, product images, customer information, checkout flows, or storefront theme code.
+              </li>
+              <li>
+                <strong>Isolated &amp; Explicit Write Actions:</strong> Stockly only modifies store inventory quantities or product visibility when you explicitly
+                trigger an action (such as receiving an inventory transfer, executing an inventory adjustment, or deliberately enabling optional features like "Auto-hide out-of-stock products").
+              </li>
+              <li>
+                <strong>Namespaced Metadata Isolation:</strong> All custom data stored on your Shopify products or variants (such as supplier links, custom reorder points,
+                and purchase order references) is written strictly within Stockly's dedicated, isolated metafield namespace (<code>stockly</code>).
+                This ensures complete isolation with zero risk of conflicting with your store's theme, custom liquid code, or other third-party apps.
+              </li>
+              <li>
+                <strong>Shopify API Leaky-Bucket Protection:</strong> All API requests, background synchronizations, and webhook processors operate with rate-limiting guards
+                to ensure Stockly never exhausts your Shopify API rate limits or impairs your store's admin or checkout performance.
+              </li>
             </ul>
 
-            <h2>4. Acceptable Use</h2>
-            <p>You agree not to:</p>
+            <h2>3. Eligibility &amp; Authority</h2>
+            <p>
+              You must have an active Shopify store in good standing to install and use Stockly. You represent and warrant that you
+              have the full legal right, power, and authority to bind your business or store entity to these Terms.
+            </p>
+
+            <h2>4. Subscriptions, Free Trials, and Billing</h2>
             <ul>
-              <li>Use the Service for any unlawful purpose or in violation of Shopify's Terms of Service.</li>
-              <li>Attempt to reverse-engineer, decompile, or extract the source code of the Service.</li>
-              <li>Use the Service to send unsolicited commercial email (spam).</li>
-              <li>Overload our infrastructure through automated requests beyond normal use.</li>
+              <li>
+                <strong>In-App Subscription Plans:</strong> Stockly offers Basic, Professional, and Enterprise plans billed on a recurring 30-day cycle
+                processed entirely through Shopify's official Billing API.
+              </li>
+              <li>
+                <strong>Promotional &amp; Trial Access:</strong> Complimentary promotional trials grant full plan access for a specified duration without upfront credit card charges.
+                Upon promotional expiration, store monitoring transitions to the free tier unless you choose to upgrade.
+              </li>
+              <li>
+                <strong>Cancellation:</strong> You may cancel your subscription at any time simply by uninstalling the app from your Shopify admin.
+                Charges and credits are handled per Shopify's standard billing policies.
+              </li>
             </ul>
 
-            <h2>5. Shopify API and Permissions</h2>
+            <h2>5. Shopify API, Permissions &amp; Access Tokens</h2>
             <p>
-              Stockly requires access to your store's product, inventory, and order data via the
-              Shopify API. We request only the scopes necessary to provide the Service. You can
-              revoke access at any time by uninstalling the app.
+              Stockly connects to your store via Shopify's official OAuth mechanism. We request only the minimum scopes necessary to monitor inventory and fulfill app features.
+              In accordance with Shopify's security framework:
+            </p>
+            <ul>
+              <li>Offline access tokens and 90-day refresh tokens are encrypted at rest and rotated securely.</li>
+              <li>If an access token is approaching expiration, Stockly provides automated reminders for 1-click renewal via your Shopify admin.</li>
+              <li>Uninstalling the application immediately revokes all OAuth permissions and terminates active webhook listeners.</li>
+            </ul>
+
+            <h2>6. Advisory Nature of Analytics &amp; Forecasting</h2>
+            <p>
+              Stockly's reorder recommendations, days-of-stock estimates, demand forecasts, and lead-time calculations are computational estimates intended for operational guidance only.
+              You acknowledge and agree that:
+            </p>
+            <ul>
+              <li>Actual customer demand, seasonal spikes, supplier production speeds, and shipping transit times are subject to external market conditions outside our control.</li>
+              <li>You remain solely responsible for reviewing and confirming all purchase orders, inventory counts, and supplier agreements prior to execution.</li>
+            </ul>
+
+            <h2>7. Third-Party Integrations &amp; Courier Tracking</h2>
+            <p>
+              Stockly allows optional connections to third-party services—including Slack, Asana, Klaviyo, Shopify Flow, foreign exchange rate providers, and international courier tracking APIs (e.g., DHL, FedEx, USPS, 17TRACK).
+              You acknowledge that:
+            </p>
+            <ul>
+              <li>We do not control and are not responsible for the uptime, tracking precision, carrier status delays, or data policies of independent third-party platforms.</li>
+              <li>Exchange rates for multi-currency purchase orders are sourced from public financial feeds for estimation purposes; actual bank settlement rates may vary.</li>
+            </ul>
+
+            <h2>8. Acceptable Use Policy</h2>
+            <p>You agree that you will not:</p>
+            <ul>
+              <li>Use the Service in violation of any applicable laws, regulations, or Shopify's Partner and Merchant Terms of Service.</li>
+              <li>Attempt to reverse-engineer, decompile, compromise, or bypass any security features or rate limiters of the Service.</li>
+              <li>Use the notification features to transmit unsolicited commercial spam or defamatory material.</li>
+              <li>Interfere with or disrupt the integrity or performance of the Service or its related systems.</li>
+            </ul>
+
+            <h2>9. Data Privacy, GDPR &amp; Multi-Tenant Isolation</h2>
+            <p>
+              Your store's data is strictly partitioned by your unique Shopify store domain in an isolated multi-tenant architecture.
+              We do not sell, rent, or monetize your store, inventory, supplier, or customer data.
+              For complete details regarding our data collection, encryption, and GDPR compliance (including <code>customers/data_request</code>,
+              <code>customers/redact</code>, and <code>shop/redact</code> handling), please review our{" "}
+              <a href="/privacy">Privacy Policy</a>.
             </p>
 
-            <h2>6. Third-Party Integrations, Currency Rates & Tracking</h2>
+            <h2>10. Availability &amp; Service Level Disclaimer</h2>
             <p>
-              Stockly lets you optionally connect third-party services — Slack, WhatsApp, Asana,
-              Klaviyo, Shopify Flow, external courier trackers (e.g. 17TRACK, DHL, FedEx, USPS), and
-              outbound webhook endpoints. Currency exchange rates are retrieved from public financial
-              feeds and are intended for operational estimation; actual bank or credit card FX rates may vary.
-              We are not responsible for the availability, courier accuracy, or handling of data by third-party
-              services you connect.
+              While we strive for 99.9% application uptime and reliable notifications, Stockly is provided on an "AS IS" and "AS AVAILABLE" basis.
+              We are not liable for delayed, queued, or missed notifications resulting from:
+            </p>
+            <ul>
+              <li>Shopify platform downtime, API outages, or webhook delivery backlogs;</li>
+              <li>Third-party email provider outages, spam filtering, or network disruptions;</li>
+              <li>Internet routing failures or telecommunication outages.</li>
+            </ul>
+
+            <h2>11. Disclaimer of Warranties</h2>
+            <p>
+              TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, WE EXPRESSLY DISCLAIM ALL WARRANTIES OF ANY KIND, WHETHER EXPRESS, IMPLIED, STATUTORY, OR OTHERWISE,
+              INCLUDING BUT NOT LIMITED TO THE IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE, AND NON-INFRINGEMENT.
+              WE DO NOT GUARANTEE THAT THE SERVICE WILL BE UNINTERRUPTED, TIMELY, SECURE, OR COMPLETELY ERROR-FREE.
             </p>
 
-            <h2>7. Data and Privacy</h2>
+            <h2>12. Limitation of Liability</h2>
             <p>
-              Our collection and use of your data is governed by our{" "}
-              <a href="/privacy">Privacy Policy</a>, which is incorporated into these Terms by reference.
+              TO THE MAXIMUM EXTENT PERMITTED BY LAW, IN NO EVENT SHALL NAZMUL CODES, ITS AFFILIATES, OFFICERS, DIRECTORS, EMPLOYEES, OR AGENTS BE LIABLE TO YOU OR ANY THIRD PARTY FOR:
+            </p>
+            <ul>
+              <li>ANY INDIRECT, INCIDENTAL, SPECIAL, PUNITIVE, COVER, OR CONSEQUENTIAL DAMAGES;</li>
+              <li>ANY LOSS OF PROFITS, REVENUE, SALES, GOODWILL, USE, CONTENT, OR BUSINESS OPPORTUNITIES;</li>
+              <li>ANY LOSS OF INVENTORY VALUE, OUT-OF-STOCK OCCURRENCES, OVERSTOCK COSTS, OR SUPPLIER DISPUTES, REGARDLESS OF CAUSE OR THEORY OF LIABILITY.</li>
+            </ul>
+            <p>
+              OUR TOTAL AGGREGATE LIABILITY ARISING OUT OF OR RELATING TO THESE TERMS OR THE SERVICE SHALL NOT EXCEED THE TOTAL AMOUNT ACTUALLY PAID BY YOU TO US
+              FOR THE USE OF STOCKLY DURING THE THREE (3) MONTHS IMMEDIATELY PRECEDING THE EVENT GIVING RISE TO THE CLAIM.
             </p>
 
-            <h2>8. Availability and Uptime</h2>
+            <h2>13. Indemnification</h2>
             <p>
-              We aim for high availability but do not guarantee uninterrupted service. We are not
-              liable for missed alerts caused by downtime, Shopify API outages, email delivery
-              failures, or network issues beyond our control.
+              You agree to defend, indemnify, and hold harmless Nazmul Codes and its affiliates from and against any third-party claims, damages, liabilities, costs,
+              and expenses (including reasonable attorneys' fees) arising out of or related to your breach of these Terms, your store's operations, or your misuse of the Service.
             </p>
 
-            <h2>9. Disclaimer of Warranties</h2>
+            <h2>14. Termination &amp; Data Erasure</h2>
             <p>
-              The Service is provided "as is" and "as available" without warranties of any kind,
-              express or implied, including but not limited to merchantability, fitness for a
-              particular purpose, or non-infringement. We do not warrant that the Service will be
-              error-free or that alerts will be delivered within any specific timeframe.
+              Either party may terminate this agreement at any time. You may terminate immediately by uninstalling Stockly from your Shopify store.
+              Upon uninstallation or receipt of Shopify's <code>shop/redact</code> webhook, all stored sessions, cached inventory records, alert histories,
+              and configuration settings associated with your store will be permanently purged in accordance with our Privacy Policy.
             </p>
 
-            <h2>10. Limitation of Liability</h2>
+            <h2>15. Modifications to Terms</h2>
             <p>
-              To the maximum extent permitted by law, our total liability to you for any claim
-              arising from your use of the Service shall not exceed the fees you paid us in the
-              three months preceding the claim. We are not liable for any indirect, incidental,
-              special, consequential, or punitive damages, including lost profits or lost inventory
-              value, even if we have been advised of the possibility of such damages.
+              We reserve the right to revise these Terms at any time. When changes are made, we will update the "Last updated" date at the top of this page.
+              Your continued installation or use of Stockly following any modification constitutes your acceptance of the updated Terms.
             </p>
 
-            <h2>11. Indemnification</h2>
+            <h2>16. Governing Law &amp; Dispute Resolution</h2>
             <p>
-              You agree to indemnify and hold us harmless from any claims, damages, or expenses
-              (including reasonable legal fees) arising from your use of the Service or violation
-              of these Terms.
+              These Terms shall be governed by and construed in accordance with the applicable laws of the jurisdiction in which Nazmul Codes operates,
+              without regard to conflict of law principles. Any dispute arising out of or relating to these Terms shall be resolved through good-faith mutual negotiation
+              prior to seeking formal legal remedies.
             </p>
 
-            <h2>12. Termination</h2>
+            <h2>17. Contact Information</h2>
             <p>
-              Either party may terminate the agreement at any time. You may terminate by
-              uninstalling the app. We may suspend or terminate your access if you violate these
-              Terms. Upon termination, your data will be deleted per our Privacy Policy.
-            </p>
-
-            <h2>13. Changes to These Terms</h2>
-            <p>
-              We may update these Terms from time to time. The "last updated" date at the top
-              reflects any changes. Continued use of the Service after changes constitutes
-              acceptance of the updated Terms.
-            </p>
-
-            <h2>14. Governing Law</h2>
-            <p>
-              These Terms are governed by the laws of the jurisdiction in which we operate,
-              without regard to conflict of law provisions.
-            </p>
-
-            <h2>15. Contact</h2>
-            <p>
-              For questions about these Terms, contact us at:{" "}
+              If you have any questions, feedback, or concerns regarding these Terms, please reach out to our legal and support team at:{" "}
               <a href={`mailto:${contactEmail}`}>{contactEmail}</a>
             </p>
           </div>

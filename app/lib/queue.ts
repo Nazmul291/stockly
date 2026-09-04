@@ -10,6 +10,7 @@ export const FORECAST_COLLECTIONS_QUEUE_NAME = "forecast-collections-daily";
 export const GEMINI_CACHE_QUEUE_NAME = "gemini-cache-refresh";
 export const CHAT_RETENTION_QUEUE_NAME = "chat-retention-daily";
 export const PROMOTIONS_CRON_QUEUE_NAME = "promotions-cron-hourly";
+export const PROMOTIONS_AUTOMATION_QUEUE_NAME = "promotions-automation-frequent";
 export const DEBOUNCE_SECONDS = 10;
 export const JOB_RETRY_LIMIT = 3;
 export const JOB_RETRY_DELAY = 60;

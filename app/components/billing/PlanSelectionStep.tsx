@@ -56,13 +56,13 @@ export function PlanSelectionStep({
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 20 }}>
               <div style={{ flex: "1 1 500px" }}>
                 <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(255,255,255,0.2)", borderRadius: 20, padding: "3px 10px", marginBottom: 12, backdropFilter: "blur(4px)" }}>
-                  <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: 0.5, color: "#a7f3d0" }}>🎁 LIMITED-TIME PROMOTIONAL ACCESS</span>
+                  <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: 0.5, color: "#a7f3d0" }}>🎉 CONGRATULATIONS! SPECIAL GIFT</span>
                 </div>
                 <h2 style={{ margin: "0 0 8px", fontSize: 22, fontWeight: 800, color: "#fff" }}>
-                  Start with 14 Days Full Free Access
+                  Congratulations, You Got 14 Days Free Full Access!
                 </h2>
                 <p style={{ margin: "0 0 16px", fontSize: 14, color: "#d1fae5", lineHeight: 1.5 }}>
-                  Experience every single Enterprise feature with <strong>zero restrictions</strong> and <strong>no credit card required</strong>. Explore the full power of Stockly before deciding on a plan.
+                  Enjoy every single Enterprise feature with <strong>zero restrictions</strong> and <strong>no credit card required</strong>. Explore the full power of Stockly before deciding on a plan.
                 </p>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 8, fontSize: 13, color: "#ecfdf5" }}>
                   <div>✓ Unlimited products & suppliers</div>
@@ -93,10 +93,10 @@ export function PlanSelectionStep({
                     onMouseOver={(e) => (e.currentTarget.style.transform = "scale(1.02)")}
                     onMouseOut={(e) => (e.currentTarget.style.transform = "scale(1)")}
                   >
-                    🚀 Get Started for Free Now
+                    🎁 Claim 14 Days Free Access Now
                   </button>
                 </Form>
-                <p style={{ margin: "8px 0 0", fontSize: 12, color: "#a7f3d0" }}>No credit card required · Instant access</p>
+                <p style={{ margin: "8px 0 0", fontSize: 12, color: "#a7f3d0" }}>100% Free · No credit card required</p>
               </div>
             </div>
           </div>

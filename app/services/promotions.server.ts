@@ -7,7 +7,9 @@ import { unauthenticated } from "../shopify.server";
 import { registerPaidWebhooks, revokePaidWebhooks } from "../lib/webhook-manager.server";
 import {
   getPromoExpiryReminderEmailTemplate,
+  getPromoExpiryWithDigestEmailTemplate,
   getPromoWelcomeEmailTemplate,
+  getAbandonedInstallPromoEmailTemplate,
   htmlToPlainText,
 } from "../lib/email-templates";
 import type { PromotionalStatus, PromotionalLead } from "@prisma/client";
@@ -62,6 +64,7 @@ export function invalidatePromoCache(shop: string): void {
 export type PromotionalStatusInfo = {
   isPromotionalActive: boolean;
   isPromoConsumed: boolean;
+  hasAvailablePromo: boolean;
   promotionalEndsAt: Date | null;
   promotionalGrantedAt: Date | null;
   daysRemaining: number;
@@ -79,6 +82,7 @@ export async function getPromotionalStatus(shop: string): Promise<PromotionalSta
   const cached = await readPromoCache<{
     isPromotionalActive: boolean;
     isPromoConsumed: boolean;
+    hasAvailablePromo: boolean;
     promotionalEndsAt: string | null;
     promotionalGrantedAt: string | null;
     daysRemaining: number;
@@ -103,12 +107,16 @@ export async function getPromotionalStatus(shop: string): Promise<PromotionalSta
   const now = Date.now();
   const endsAtTime = lead?.promotionalEndsAt ? new Date(lead.promotionalEndsAt).getTime() : 0;
   const isPromotionalActive = Boolean(endsAtTime > now);
+  // A promo is consumed if it was previously activated/granted and is now expired
   const isPromoConsumed = Boolean(lead?.promotionalGrantedAt && !isPromotionalActive);
+  // An available pending promo exists if lead is registered (e.g. by admin or marketing) and not yet claimed
+  const hasAvailablePromo = Boolean(lead && lead.promotionalGrantedAt === null);
   const daysRemaining = isPromotionalActive ? Math.max(1, Math.ceil((endsAtTime - now) / (1000 * 60 * 60 * 24))) : 0;
 
   const result: PromotionalStatusInfo = {
     isPromotionalActive,
     isPromoConsumed,
+    hasAvailablePromo,
     promotionalEndsAt: lead?.promotionalEndsAt ?? null,
     promotionalGrantedAt: lead?.promotionalGrantedAt ?? null,
     daysRemaining,
@@ -128,7 +136,7 @@ export async function getPromotionalStatus(shop: string): Promise<PromotionalSta
 }
 
 /**
- * Dispatches a promotional welcome email to a store owner.
+ * Dispatches a promotional welcome/invite email to a store owner.
  */
 export async function sendPromoWelcomeEmail(data: {
   shop: string;
@@ -136,6 +144,7 @@ export async function sendPromoWelcomeEmail(data: {
   ownerEmail: string;
   durationDays: number;
   promotionalEndsAt?: Date | null;
+  isPendingClaim?: boolean;
 }): Promise<{ success: boolean; error?: string }> {
   try {
     if (!data.ownerEmail || !data.ownerEmail.includes("@") || data.ownerEmail.endsWith("@shopify-merchant.com")) {
@@ -147,6 +156,7 @@ export async function sendPromoWelcomeEmail(data: {
     const dashboardUrl = `https://admin.shopify.com/store/${cleanShop}/apps/${appHandle}/app`;
 
     const storeName = data.storeName || deriveShopDisplayName(data.shop);
+    const isPending = data.isPendingClaim ?? (data.promotionalEndsAt == null);
     const expiryDateFormatted = data.promotionalEndsAt
       ? new Date(data.promotionalEndsAt).toLocaleDateString("en-US", {
           weekday: "short",
@@ -154,7 +164,7 @@ export async function sendPromoWelcomeEmail(data: {
           day: "numeric",
           year: "numeric",
         })
-      : `${data.durationDays} days from now`;
+      : `${data.durationDays} days upon activation`;
 
     const template = getPromoWelcomeEmailTemplate({
       storeName,
@@ -162,6 +172,7 @@ export async function sendPromoWelcomeEmail(data: {
       durationDays: data.durationDays,
       expiryDateFormatted,
       dashboardUrl,
+      isPendingClaim: isPending,
     });
 
     const senderEmail = process.env.EMAIL_FROM || process.env.EMAIL_USER || "support@stockly.app";
@@ -175,11 +186,59 @@ export async function sendPromoWelcomeEmail(data: {
       text: htmlToPlainText(template.html),
     });
 
-    console.log(`[Promotions] Sent promo welcome email to ${data.ownerEmail} for shop ${data.shop}`);
+    console.log(`[Promotions] Sent promo ${isPending ? "offer" : "welcome"} email to ${data.ownerEmail} for shop ${data.shop}`);
     return { success: true };
   } catch (err) {
     const errorMsg = err instanceof Error ? err.message : String(err);
     console.error(`[Promotions] Failed to send welcome email to ${data.ownerEmail}:`, errorMsg);
+    return { success: false, error: errorMsg };
+  }
+}
+
+/**
+ * Dispatches an automated 10-minute abandoned install promotional email.
+ */
+export async function sendAbandonedInstallPromoEmail(data: {
+  shop: string;
+  storeName?: string | null;
+  ownerEmail: string;
+  durationDays: number;
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    if (!data.ownerEmail || !data.ownerEmail.includes("@") || data.ownerEmail.endsWith("@shopify-merchant.com")) {
+      return { success: false, error: "Valid store owner email is required." };
+    }
+
+    const appHandle = process.env.SHOPIFY_API_KEY || "stock-alert";
+    const cleanShop = data.shop.replace(".myshopify.com", "");
+    const dashboardUrl = `https://admin.shopify.com/store/${cleanShop}/apps/${appHandle}/app`;
+
+    const storeName = data.storeName || deriveShopDisplayName(data.shop);
+    const template = getAbandonedInstallPromoEmailTemplate({
+      storeName,
+      shopDomain: data.shop,
+      durationDays: data.durationDays,
+      expiryDateFormatted: `${data.durationDays} days upon activation`,
+      dashboardUrl,
+      isPendingClaim: true,
+    });
+
+    const senderEmail = process.env.EMAIL_FROM || process.env.EMAIL_USER || "support@stockly.app";
+    const transporter = getTransporter();
+
+    await transporter.sendMail({
+      from: `"Stockly" <${senderEmail}>`,
+      to: data.ownerEmail,
+      subject: template.subject,
+      html: template.html,
+      text: htmlToPlainText(template.html),
+    });
+
+    console.log(`[Promotions:MarketingAutomation] Sent 10-min abandoned install promo email to ${data.ownerEmail} for shop ${data.shop}`);
+    return { success: true };
+  } catch (err) {
+    const errorMsg = err instanceof Error ? err.message : String(err);
+    console.error(`[Promotions:MarketingAutomation] Failed to send abandoned install email to ${data.ownerEmail}:`, errorMsg);
     return { success: false, error: errorMsg };
   }
 }
@@ -194,7 +253,8 @@ export interface CreateManualPromoInput {
 
 /**
  * Manually creates or grants promotional access for a store (Admin action).
- * Immediately unlocks Enterprise access and sends a welcome email.
+ * Puts the lead into a pending-claim state (no session lookup required)
+ * and sends an invitation/welcome email to the merchant.
  */
 export async function createManualPromotionalLead(
   input: CreateManualPromoInput
@@ -230,9 +290,8 @@ export async function createManualPromotionalLead(
     ownerEmail = (await getCachedShopEmail(shop)) || "";
   }
 
-  const now = new Date();
-  const endsAt = new Date(now.getTime() + duration * 24 * 60 * 60 * 1000);
-
+  // Admin manually creates the offer in a pending-claim state (waitlist / offer sent).
+  // The duration timer will only start when the merchant visits the app and claims it.
   const lead = await prisma.promotionalLead.upsert({
     where: { shop },
     update: {
@@ -240,8 +299,8 @@ export async function createManualPromotionalLead(
       ownerEmail: ownerEmail || undefined,
       status: "SUBSCRIBED",
       promotionalDurationDays: duration,
-      promotionalGrantedAt: now,
-      promotionalEndsAt: endsAt,
+      promotionalGrantedAt: null,
+      promotionalEndsAt: null,
       promoExpiryReminderSentAt: null,
       webhooksRevokedAt: null,
       unsubscribedAt: null,
@@ -252,18 +311,10 @@ export async function createManualPromotionalLead(
       ownerEmail: ownerEmail || `${shop}@shopify-merchant.com`,
       status: "SUBSCRIBED",
       promotionalDurationDays: duration,
-      promotionalGrantedAt: now,
-      promotionalEndsAt: endsAt,
+      promotionalGrantedAt: null,
+      promotionalEndsAt: null,
     },
   });
-
-  // Best effort webhook registration in case the store has an active session
-  try {
-    const { admin } = await unauthenticated.admin(shop);
-    await registerPaidWebhooks(admin, shop);
-  } catch (err) {
-    console.warn(`[Promotions] Could not register webhooks for ${shop} during manual promo grant:`, err);
-  }
 
   invalidatePromoCache(shop);
   await invalidateShopCache(shop);
@@ -283,7 +334,8 @@ export async function createManualPromotionalLead(
       storeName: lead.storeName,
       ownerEmail: targetEmail,
       durationDays: lead.promotionalDurationDays,
-      promotionalEndsAt: lead.promotionalEndsAt,
+      promotionalEndsAt: null,
+      isPendingClaim: true,
     });
     emailSent = mailResult.success;
     emailError = mailResult.error;
@@ -295,8 +347,8 @@ export async function createManualPromotionalLead(
 /**
  * Enrolls or activates promotional full access for a shop.
  * Collects Store Name, Domain, and Store Owner Email into the persistent database.
- * Also registers paid webhooks so live updates work during the promotional trial.
- */
+  * Also registers paid webhooks so live updates work during the promotional trial.
+  */
 export async function enrollPromotionalAccess(
   shop: string,
   options?: {
@@ -347,18 +399,8 @@ export async function enrollPromotionalAccess(
   invalidatePromoCache(shop);
   await invalidateShopCache(shop);
 
-  // Send welcome email if store owner email is available
-  if (lead.ownerEmail && !lead.ownerEmail.endsWith("@shopify-merchant.com")) {
-    sendPromoWelcomeEmail({
-      shop: lead.shop,
-      storeName: lead.storeName,
-      ownerEmail: lead.ownerEmail,
-      durationDays: lead.promotionalDurationDays,
-      promotionalEndsAt: lead.promotionalEndsAt,
-    }).catch((err) => {
-      console.warn(`[Promotions] Async promo welcome email failed for ${lead.shop}:`, err);
-    });
-  }
+  // Note: Automatic promo welcome email is intentionally NOT sent upon claiming
+  // inside the app to avoid redundant/spammy onboarding emails.
 
   return lead;
 }
@@ -440,27 +482,298 @@ export async function extendPromotionalAccess(
 }
 
 /**
- * Checks for stores whose promo expires within 24 hours and sends a warning email.
+ * Sets specific remaining days or expiration date on a promotional lead (Admin testing tool).
+ */
+export async function setPromotionalRemainingDays(
+  shop: string,
+  days: number
+): Promise<PromotionalLead> {
+  const now = new Date();
+  const targetEndsAt =
+    days <= 0
+      ? new Date(now.getTime() - 60 * 1000)
+      : new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
+
+  const currentLead = await prisma.promotionalLead.findUnique({ where: { shop } });
+
+  const lead = await prisma.promotionalLead.upsert({
+    where: { shop },
+    update: {
+      promotionalGrantedAt: now,
+      promotionalEndsAt: targetEndsAt,
+      promotionalDurationDays: Math.max(1, days),
+      promoExpiryReminderSentAt: null, // Reset so expiration warnings can be re-tested
+      webhooksRevokedAt: days <= 0 ? new Date() : null,
+    },
+    create: {
+      shop,
+      storeName: (await getCachedShopName(shop)) || deriveShopDisplayName(shop),
+      ownerEmail: (await getCachedShopEmail(shop)) || `${shop}@shopify-merchant.com`,
+      status: "SUBSCRIBED",
+      promotionalDurationDays: Math.max(1, days),
+      promotionalGrantedAt: now,
+      promotionalEndsAt: targetEndsAt,
+    },
+  });
+
+  if (days > 0) {
+    try {
+      const { admin } = await unauthenticated.admin(shop);
+      await registerPaidWebhooks(admin, shop);
+    } catch (err) {
+      console.warn(`[Promotions] Could not register webhooks for ${shop}:`, err);
+    }
+  }
+
+  invalidatePromoCache(shop);
+  await invalidateShopCache(shop);
+
+  return lead;
+}
+
+/**
+ * Fetches store stock health summary (counts and sample items) for digest/report emails.
+ */
+export async function fetchStoreStockHealthSummary(shop: string) {
+  const [settings, outOfStockCount, lowStockCount, totalTrackedCount, sampleOut, sampleLow] =
+    await Promise.all([
+      prisma.storeSettings.findUnique({
+        where: { shop },
+        select: {
+          brandColor: true,
+          brandLogoUrl: true,
+          brandSenderName: true,
+          lowStockThreshold: true,
+        },
+      }),
+      prisma.inventoryTracking.count({
+        where: { shop, inventoryStatus: "out_of_stock", monitoringEnabled: true },
+      }),
+      prisma.inventoryTracking.count({
+        where: { shop, inventoryStatus: "low_stock", monitoringEnabled: true },
+      }),
+      prisma.inventoryTracking.count({
+        where: { shop, monitoringEnabled: true },
+      }),
+      prisma.inventoryTracking.findMany({
+        where: { shop, inventoryStatus: "out_of_stock", monitoringEnabled: true },
+        take: 5,
+        orderBy: { updatedAt: "desc" },
+        select: {
+          productTitle: true,
+          variantTitle: true,
+          sku: true,
+          currentQuantity: true,
+          imageUrl: true,
+          productId: true,
+          variantId: true,
+        },
+      }),
+      prisma.inventoryTracking.findMany({
+        where: { shop, inventoryStatus: "low_stock", monitoringEnabled: true },
+        take: 5,
+        orderBy: { currentQuantity: "asc" },
+        select: {
+          productTitle: true,
+          variantTitle: true,
+          sku: true,
+          currentQuantity: true,
+          imageUrl: true,
+          productId: true,
+          variantId: true,
+        },
+      }),
+    ]);
+
+  return {
+    settings,
+    outOfStockCount,
+    lowStockCount,
+    totalTrackedCount,
+    sampleOut,
+    sampleLow,
+  };
+}
+
+/**
+ * Sends a promotional expiry warning email with a live store stock health report digest.
+ */
+export async function sendPromoExpiryReminderWithDigest(data: {
+  shop: string;
+  storeName?: string | null;
+  ownerEmail: string;
+  promotionalEndsAt?: Date | null;
+  daysRemaining?: number;
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    if (!data.ownerEmail || !data.ownerEmail.includes("@") || data.ownerEmail.endsWith("@shopify-merchant.com")) {
+      return { success: false, error: "Valid store owner email is required." };
+    }
+
+    const appHandle = process.env.SHOPIFY_API_KEY || "stock-alert";
+    const cleanShop = data.shop.replace(".myshopify.com", "");
+    const billingUrl = `https://admin.shopify.com/store/${cleanShop}/apps/${appHandle}/app/billing`;
+    const storeName = data.storeName || (await getCachedShopName(data.shop)) || deriveShopDisplayName(data.shop);
+
+    const expiryDateFormatted = data.promotionalEndsAt
+      ? new Date(data.promotionalEndsAt).toLocaleDateString("en-US", {
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+        })
+      : "soon";
+
+    const daysRemaining =
+      data.daysRemaining !== undefined
+        ? data.daysRemaining
+        : data.promotionalEndsAt
+        ? Math.max(1, Math.ceil((new Date(data.promotionalEndsAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24)))
+        : 1;
+
+    const health = await fetchStoreStockHealthSummary(data.shop);
+
+    const template = getPromoExpiryWithDigestEmailTemplate(
+      {
+        storeName,
+        shopDomain: data.shop,
+        billingUrl,
+        expiryDateFormatted,
+        daysRemaining,
+        totalTrackedCount: health.totalTrackedCount,
+        outOfStockCount: health.outOfStockCount,
+        lowStockCount: health.lowStockCount,
+        outOfStockItems: health.sampleOut.map((i) => ({
+          productTitle: i.productTitle,
+          variantTitle: i.variantTitle,
+          sku: i.sku,
+          currentQuantity: i.currentQuantity,
+          imageUrl: i.imageUrl,
+        })),
+        lowStockItems: health.sampleLow.map((i) => ({
+          productTitle: i.productTitle,
+          variantTitle: i.variantTitle,
+          sku: i.sku,
+          currentQuantity: i.currentQuantity,
+          imageUrl: i.imageUrl,
+          threshold: health.settings?.lowStockThreshold ?? 5,
+        })),
+      },
+      {
+        color: health.settings?.brandColor ?? undefined,
+        logoUrl: health.settings?.brandLogoUrl ?? undefined,
+        senderName: health.settings?.brandSenderName ?? undefined,
+      }
+    );
+
+    const senderEmail = process.env.EMAIL_FROM || process.env.EMAIL_USER || "support@stockly.app";
+    const transporter = getTransporter();
+
+    await transporter.sendMail({
+      from: `"Stockly" <${senderEmail}>`,
+      to: data.ownerEmail,
+      subject: template.subject,
+      html: template.html,
+      text: htmlToPlainText(template.html),
+    });
+
+    console.log(`[Promotions] Sent promo expiry + stock digest email to ${data.ownerEmail} for shop ${data.shop}`);
+    return { success: true };
+  } catch (err) {
+    const errorMsg = err instanceof Error ? err.message : String(err);
+    console.error(`[Promotions] Failed to send promo expiry + digest email to ${data.ownerEmail}:`, errorMsg);
+    return { success: false, error: errorMsg };
+  }
+}
+
+/**
+ * Sends a selected test promotional email to a store (Admin action).
+ */
+export async function sendTestPromotionalEmail(
+  shop: string,
+  emailType: "abandoned_install" | "promo_welcome" | "expiry_reminder_health",
+  overrideEmail?: string
+): Promise<{ success: boolean; error?: string; recipient: string }> {
+  const lead = await prisma.promotionalLead.findUnique({ where: { shop } });
+  const [cachedName, cachedEmail] = await Promise.all([
+    getCachedShopName(shop).catch(() => null),
+    getCachedShopEmail(shop).catch(() => null),
+  ]);
+
+  const targetEmail =
+    overrideEmail?.trim() ||
+    (lead?.ownerEmail && !lead.ownerEmail.endsWith("@shopify-merchant.com") ? lead.ownerEmail : null) ||
+    (cachedEmail && !cachedEmail.endsWith("@shopify-merchant.com") ? cachedEmail : null);
+
+  if (!targetEmail || !targetEmail.includes("@")) {
+    return {
+      success: false,
+      error: `No valid owner email found for ${shop}. Please provide a recipient email.`,
+      recipient: "",
+    };
+  }
+
+  const storeName = lead?.storeName || cachedName || deriveShopDisplayName(shop);
+
+  if (emailType === "abandoned_install") {
+    const res = await sendAbandonedInstallPromoEmail({
+      shop,
+      storeName,
+      ownerEmail: targetEmail,
+      durationDays: lead?.promotionalDurationDays ?? DEFAULT_PROMOTIONAL_DURATION_DAYS,
+    });
+    return { ...res, recipient: targetEmail };
+  }
+
+  if (emailType === "promo_welcome") {
+    const res = await sendPromoWelcomeEmail({
+      shop,
+      storeName,
+      ownerEmail: targetEmail,
+      durationDays: lead?.promotionalDurationDays ?? DEFAULT_PROMOTIONAL_DURATION_DAYS,
+      promotionalEndsAt: lead?.promotionalEndsAt,
+      isPendingClaim: lead?.promotionalGrantedAt === null,
+    });
+    return { ...res, recipient: targetEmail };
+  }
+
+  if (emailType === "expiry_reminder_health") {
+    const res = await sendPromoExpiryReminderWithDigest({
+      shop,
+      storeName,
+      ownerEmail: targetEmail,
+      promotionalEndsAt: lead?.promotionalEndsAt,
+      daysRemaining: lead?.promotionalEndsAt
+        ? Math.max(1, Math.ceil((new Date(lead.promotionalEndsAt).getTime() - Date.now()) / 86400000))
+        : 1,
+    });
+    return { ...res, recipient: targetEmail };
+  }
+
+  return { success: false, error: `Invalid email type: ${emailType}`, recipient: targetEmail };
+}
+
+/**
+ * Checks for stores whose promo expires within 48 hours (1 to 2 days) and sends a warning email with live stock digest.
  */
 export async function checkAndSendPromoExpiryReminders(): Promise<{ sent: number; errors: string[] }> {
   const now = new Date();
-  const in24Hours = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+  const in48Hours = new Date(now.getTime() + 48 * 60 * 60 * 1000);
 
-  // Leads expiring in <= 24 hours that haven't received reminder and are still SUBSCRIBED
+  // Leads expiring in <= 48 hours that haven't received reminder and are still SUBSCRIBED
   const expiringLeads = await prisma.promotionalLead.findMany({
     where: {
       status: "SUBSCRIBED",
       promoExpiryReminderSentAt: null,
       promotionalEndsAt: {
         gt: now,
-        lte: in24Hours,
+        lte: in48Hours,
       },
     },
   });
 
   let sent = 0;
   const errors: string[] = [];
-  const transporter = getTransporter();
 
   for (const lead of expiringLeads) {
     try {
@@ -479,50 +792,31 @@ export async function checkAndSendPromoExpiryReminders(): Promise<{ sent: number
         continue;
       }
 
-      const storeName = lead.storeName || deriveShopDisplayName(lead.shop);
-      const recipientEmail = lead.ownerEmail || (await getCachedShopEmail(lead.shop));
+      const recipientEmail =
+        lead.ownerEmail && !lead.ownerEmail.endsWith("@shopify-merchant.com")
+          ? lead.ownerEmail
+          : await getCachedShopEmail(lead.shop);
 
-      if (!recipientEmail) {
+      if (!recipientEmail || recipientEmail.endsWith("@shopify-merchant.com")) {
         continue;
       }
 
-      const appHandle = process.env.SHOPIFY_API_KEY || "stock-alert";
-      const cleanShop = lead.shop.replace(".myshopify.com", "");
-      const billingUrl = `https://admin.shopify.com/store/${cleanShop}/apps/${appHandle}/app/billing`;
-      const expiryDateFormatted = lead.promotionalEndsAt
-        ? new Date(lead.promotionalEndsAt).toLocaleDateString("en-US", {
-            weekday: "short",
-            month: "short",
-            day: "numeric",
-            hour: "numeric",
-            minute: "2-digit",
-          })
-        : "tomorrow";
-
-      const template = getPromoExpiryReminderEmailTemplate({
-        storeName,
-        shopDomain: lead.shop,
-        billingUrl,
-        expiryDateFormatted,
+      const result = await sendPromoExpiryReminderWithDigest({
+        shop: lead.shop,
+        storeName: lead.storeName,
+        ownerEmail: recipientEmail,
+        promotionalEndsAt: lead.promotionalEndsAt,
       });
 
-      const senderEmail = process.env.EMAIL_FROM || process.env.EMAIL_USER || "support@stockly.app";
-
-      await transporter.sendMail({
-        from: `"Stockly" <${senderEmail}>`,
-        to: recipientEmail,
-        subject: template.subject,
-        html: template.html,
-        text: htmlToPlainText(template.html),
-      });
-
-      await prisma.promotionalLead.update({
-        where: { shop: lead.shop },
-        data: { promoExpiryReminderSentAt: now },
-      });
-
-      sent++;
-      console.log(`[Promotions:Worker] Sent 24h promo expiry reminder to ${recipientEmail} for shop ${lead.shop}`);
+      if (result.success) {
+        await prisma.promotionalLead.update({
+          where: { shop: lead.shop },
+          data: { promoExpiryReminderSentAt: now },
+        });
+        sent++;
+      } else if (result.error) {
+        errors.push(`[${lead.shop}] ${result.error}`);
+      }
     } catch (err) {
       const msg = `Failed to send reminder for ${lead.shop}: ${err instanceof Error ? err.message : String(err)}`;
       console.error(`[Promotions:Worker] ${msg}`);
@@ -590,11 +884,111 @@ export async function checkAndRevokeExpiredPromoWebhooks(): Promise<{ revoked: n
 }
 
 /**
+ * Marketing Automation:
+ * Scans for stores that installed the app >= 10 minutes ago, have no active plan,
+ * have not yet claimed promo, and have not received the automated offer email.
+ * Dispatches 14 days free Enterprise access offer.
+ */
+export async function checkAndSendAbandonedInstallPromoOffers(): Promise<{ sent: number; skipped: number; errors: string[] }> {
+  const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000);
+
+  // Query offline sessions installed at least 10 minutes ago with no active plan
+  const sessions = await prisma.session.findMany({
+    where: {
+      isOnline: false,
+      plan: null,
+      createdAt: { lte: tenMinutesAgo },
+    },
+    select: {
+      shop: true,
+      createdAt: true,
+    },
+    orderBy: { createdAt: "desc" },
+    take: 100,
+  });
+
+  let sent = 0;
+  let skipped = 0;
+  const errors: string[] = [];
+
+  for (const session of sessions) {
+    const shop = session.shop;
+    try {
+      const lead = await prisma.promotionalLead.findUnique({
+        where: { shop },
+      });
+
+      // Skip if promo was already claimed/active/expired, or if 10-min follow-up was already sent, or unsubscribed
+      if (lead) {
+        if (lead.promotionalGrantedAt !== null || lead.promoFollowupSentAt !== null || lead.status === "UNSUBSCRIBED") {
+          skipped++;
+          continue;
+        }
+      }
+
+      const [storeName, ownerEmail] = await Promise.all([
+        getCachedShopName(shop).catch(() => null),
+        getCachedShopEmail(shop).catch(() => null),
+      ]);
+
+      const targetEmail = (lead?.ownerEmail && !lead.ownerEmail.endsWith("@shopify-merchant.com"))
+        ? lead.ownerEmail
+        : (ownerEmail && !ownerEmail.endsWith("@shopify-merchant.com"))
+        ? ownerEmail
+        : null;
+
+      if (!targetEmail) {
+        skipped++;
+        continue;
+      }
+
+      const mailResult = await sendAbandonedInstallPromoEmail({
+        shop,
+        storeName: lead?.storeName || storeName || deriveShopDisplayName(shop),
+        ownerEmail: targetEmail,
+        durationDays: lead?.promotionalDurationDays ?? DEFAULT_PROMOTIONAL_DURATION_DAYS,
+      });
+
+      if (mailResult.success) {
+        const now = new Date();
+        await prisma.promotionalLead.upsert({
+          where: { shop },
+          update: {
+            ownerEmail: targetEmail,
+            promoFollowupSentAt: now,
+            storeName: lead?.storeName || storeName || undefined,
+          },
+          create: {
+            shop,
+            storeName: storeName || deriveShopDisplayName(shop),
+            ownerEmail: targetEmail,
+            status: "SUBSCRIBED",
+            promotionalDurationDays: DEFAULT_PROMOTIONAL_DURATION_DAYS,
+            promotionalGrantedAt: null,
+            promotionalEndsAt: null,
+            promoFollowupSentAt: now,
+          },
+        });
+        sent++;
+      } else if (mailResult.error) {
+        errors.push(`[${shop}] ${mailResult.error}`);
+      }
+    } catch (err) {
+      const msg = `Failed abandoned install promo check for ${shop}: ${err instanceof Error ? err.message : String(err)}`;
+      console.error(`[Promotions:MarketingAutomation] ${msg}`);
+      errors.push(msg);
+    }
+  }
+
+  return { sent, skipped, errors };
+}
+
+/**
  * Queries promotional leads for the admin panel with search, filters, and KPI stats.
  */
 export async function getPromotionalLeadsAdmin(options?: {
   query?: string;
-  statusFilter?: "ALL" | "SUBSCRIBED" | "UNSUBSCRIBED" | "ACTIVE_PROMO" | "EXPIRED_PROMO";
+  statusFilter?: "ALL" | "SUBSCRIBED" | "UNSUBSCRIBED" | "PENDING_CLAIM" | "ACTIVE_PROMO" | "EXPIRED_PROMO";
   page?: number;
   pageSize?: number;
 }) {
@@ -620,26 +1014,40 @@ export async function getPromotionalLeadsAdmin(options?: {
     where.status = "SUBSCRIBED";
   } else if (filter === "UNSUBSCRIBED") {
     where.status = "UNSUBSCRIBED";
+  } else if (filter === "PENDING_CLAIM") {
+    where.promotionalGrantedAt = null;
   } else if (filter === "ACTIVE_PROMO") {
+    where.promotionalGrantedAt = { not: null };
     where.promotionalEndsAt = { gt: now };
   } else if (filter === "EXPIRED_PROMO") {
+    where.promotionalGrantedAt = { not: null };
     where.promotionalEndsAt = { lte: now };
   }
 
-  const [leads, totalCount, totalLeads, subscribedCount, unsubscribedCount, activePromoCount] =
-    await Promise.all([
-      prisma.promotionalLead.findMany({
-        where,
-        orderBy: { createdAt: "desc" },
-        skip,
-        take: pageSize,
-      }),
-      prisma.promotionalLead.count({ where }),
-      prisma.promotionalLead.count(),
-      prisma.promotionalLead.count({ where: { status: "SUBSCRIBED" } }),
-      prisma.promotionalLead.count({ where: { status: "UNSUBSCRIBED" } }),
-      prisma.promotionalLead.count({ where: { promotionalEndsAt: { gt: now } } }),
-    ]);
+  const [
+    leads,
+    totalCount,
+    totalLeads,
+    subscribedCount,
+    unsubscribedCount,
+    pendingClaimCount,
+    activePromoCount,
+    expiredPromoCount,
+  ] = await Promise.all([
+    prisma.promotionalLead.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      skip,
+      take: pageSize,
+    }),
+    prisma.promotionalLead.count({ where }),
+    prisma.promotionalLead.count(),
+    prisma.promotionalLead.count({ where: { status: "SUBSCRIBED" } }),
+    prisma.promotionalLead.count({ where: { status: "UNSUBSCRIBED" } }),
+    prisma.promotionalLead.count({ where: { promotionalGrantedAt: null } }),
+    prisma.promotionalLead.count({ where: { promotionalGrantedAt: { not: null }, promotionalEndsAt: { gt: now } } }),
+    prisma.promotionalLead.count({ where: { promotionalGrantedAt: { not: null }, promotionalEndsAt: { lte: now } } }),
+  ]);
 
   return {
     leads,
@@ -651,9 +1059,23 @@ export async function getPromotionalLeadsAdmin(options?: {
       totalLeads,
       subscribedCount,
       unsubscribedCount,
+      pendingClaimCount,
       activePromoCount,
+      expiredPromoCount,
     },
   };
+}
+
+/**
+ * Deletes a promotional lead record by shop domain (Admin only).
+ * Clears cached promo state and shop cache.
+ */
+export async function deletePromotionalLead(shop: string): Promise<void> {
+  await prisma.promotionalLead.deleteMany({
+    where: { shop },
+  });
+  invalidatePromoCache(shop);
+  await invalidateShopCache(shop);
 }
 
 /**

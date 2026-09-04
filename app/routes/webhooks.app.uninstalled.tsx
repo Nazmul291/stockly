@@ -17,6 +17,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     prisma.inventoryBuffer.deleteMany({ where: { shop } }),
     prisma.syncState.deleteMany({ where: { shop } }),
     prisma.chatConversation.deleteMany({ where: { shopId: shop } }),
+    prisma.promotionalLead.deleteMany({ where: { shop } }),
     prisma.alertHistory.deleteMany({ where: { shop } }),
     prisma.inventoryTracking.deleteMany({ where: { shop } }),
     prisma.storeSettings.deleteMany({ where: { shop } }),

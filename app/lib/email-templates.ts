@@ -1049,17 +1049,188 @@ export function getInventoryReportTemplate(data: InventoryReportData, brand: Bra
   return { subject: `⚠️ ${title}`, html: shell(title, body, brand, 680) };
 }
 
+export interface PromoStockHealthItem {
+  productTitle: string | null;
+  variantTitle?: string | null;
+  sku?: string | null;
+  currentQuantity: number;
+  imageUrl?: string | null;
+  productUrl?: string | null;
+  threshold?: number | null;
+}
+
 export interface PromoExpiryReminderEmailData {
   storeName: string;
   shopDomain: string;
   billingUrl: string;
   expiryDateFormatted: string;
+  daysRemaining?: number;
+  totalTrackedCount?: number;
+  outOfStockCount?: number;
+  lowStockCount?: number;
+  outOfStockItems?: PromoStockHealthItem[];
+  lowStockItems?: PromoStockHealthItem[];
+}
+
+export interface PromoExpiryWithDigestEmailData extends PromoExpiryReminderEmailData {
+  outOfStockCount: number;
+  lowStockCount: number;
+}
+
+export function getPromoExpiryWithDigestEmailTemplate(
+  data: PromoExpiryWithDigestEmailData,
+  brand: BrandConfig = {}
+): { subject: string; html: string } {
+  const accent = brand.color || DEFAULT_COLOR;
+  const storeDisplay = esc(data.storeName || data.shopDomain);
+  const daysText = data.daysRemaining && data.daysRemaining <= 1 ? "in 24 Hours" : `in ${data.daysRemaining || 2} Days`;
+  const subject = `⏳ Action Required: 14-Day Free Access Expiring (${daysText}) · Stock Health Report for ${storeDisplay}`;
+
+  const outOfStockItems = data.outOfStockItems || [];
+  const lowStockItems = data.lowStockItems || [];
+
+  const outRows = outOfStockItems.slice(0, 5).map((i) => `
+    <tr>
+      ${productCell({
+        productTitle: i.productTitle,
+        variantTitle: i.variantTitle ?? null,
+        sku: i.sku ?? null,
+        currentQuantity: i.currentQuantity,
+        imageUrl: i.imageUrl,
+      })}
+      <td style="padding:10px 12px;border-bottom:1px solid #eef2f7;font-size:12px;color:#475569;">${i.sku ? esc(i.sku) : "—"}</td>
+      <td style="padding:10px 12px;border-bottom:1px solid #eef2f7;">${pill("Sold Out", "#fee2e2", "#b91c1c")}</td>
+    </tr>
+  `).join("");
+
+  const lowRows = lowStockItems.slice(0, 5).map((i) => `
+    <tr>
+      ${productCell({
+        productTitle: i.productTitle,
+        variantTitle: i.variantTitle ?? null,
+        sku: i.sku ?? null,
+        currentQuantity: i.currentQuantity,
+        imageUrl: i.imageUrl,
+      })}
+      <td style="padding:10px 12px;border-bottom:1px solid #eef2f7;font-size:12px;color:#475569;">${i.sku ? esc(i.sku) : "—"}</td>
+      <td style="padding:10px 12px;border-bottom:1px solid #eef2f7;font-size:12px;font-weight:700;color:#c2410c;">${i.currentQuantity} Left</td>
+    </tr>
+  `).join("");
+
+  const body = `
+    <!-- Header Hero Banner -->
+    <tr><td style="padding:28px 28px 22px;text-align:center;background:linear-gradient(135deg, #1e1b4b 0%, #312e81 60%, #4338ca 100%);color:#fff;border-radius:12px 12px 0 0;">
+      <div style="display:inline-block;background:rgba(255,255,255,0.18);padding:4px 14px;border-radius:20px;font-size:11.5px;font-weight:700;letter-spacing:0.5px;color:#c7d2fe;margin-bottom:12px;">
+        ⏳ PROMOTIONAL ENTERPRISE PASS ENDING
+      </div>
+      <h1 style="margin:0 0 10px;font-size:22px;font-weight:800;color:#fff;line-height:1.3;">
+        Your Free Access Expires ${daysText}
+      </h1>
+      <p style="margin:0;font-size:14px;color:#e0e7ff;line-height:1.5;">
+        Review your store's live inventory health and upgrade now to keep automated monitoring active.
+      </p>
+    </td></tr>
+
+    <!-- Greeting -->
+    <tr><td style="padding:24px 28px 0;background:#fff;">
+      <div style="font-size:16px;font-weight:700;color:#0f172a;margin-bottom:10px;">
+        Hi ${storeDisplay},
+      </div>
+      <p style="font-size:14px;color:#475569;line-height:1.65;margin:0 0 16px;">
+        Your 14-day promotional period for <strong>Stockly Enterprise</strong> is concluding on <strong>${esc(data.expiryDateFormatted)}</strong>. Over the last two weeks, Stockly has continuously monitored your inventory to prevent stockouts and protect revenue.
+      </p>
+    </td></tr>
+
+    <!-- Stock Health Cards -->
+    <tr><td style="padding:0 28px 16px;background:#fff;">
+      <div style="font-size:14px;font-weight:800;color:#0f172a;margin-bottom:12px;text-transform:uppercase;letter-spacing:0.04em;">
+        📊 Live Store Stock Health
+      </div>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+        <tr>
+          <td class="sa-col" valign="top" width="33%" style="padding-right:6px;">
+            ${statCard(String(data.outOfStockCount), "Out of Stock", "#fee2e2", "#b91c1c", "&#128680;")}
+          </td>
+          <td class="sa-col" valign="top" width="34%" style="padding-left:3px;padding-right:3px;">
+            ${statCard(String(data.lowStockCount), "Low Stock Items", "#ffedd5", "#c2410c", "&#9888;")}
+          </td>
+          <td class="sa-col" valign="top" width="33%" style="padding-left:6px;">
+            ${statCard(String(data.totalTrackedCount ?? 0), "Total Monitored", "#e0e7ff", "#4338ca", "&#128230;")}
+          </td>
+        </tr>
+      </table>
+    </td></tr>
+
+    ${outRows ? `
+      <tr><td style="padding:0 28px 16px;background:#fff;">
+        <div style="font-size:13.5px;font-weight:700;color:#b91c1c;margin-bottom:8px;">
+          🚨 Items Currently Sold Out (${data.outOfStockCount})
+        </div>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e8edf5;border-radius:8px;overflow:hidden;">
+          <tr style="background:${REPORT_DARK};">
+            ${reportTh("Product")}${reportTh("SKU")}${reportTh("Status")}
+          </tr>
+          ${outRows}
+        </table>
+      </td></tr>
+    ` : ""}
+
+    ${lowRows ? `
+      <tr><td style="padding:0 28px 16px;background:#fff;">
+        <div style="font-size:13.5px;font-weight:700;color:#c2410c;margin-bottom:8px;">
+          ⚠️ Items Running Low (${data.lowStockCount})
+        </div>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e8edf5;border-radius:8px;overflow:hidden;">
+          <tr style="background:${REPORT_DARK};">
+            ${reportTh("Product")}${reportTh("SKU")}${reportTh("Stock Left")}
+          </tr>
+          ${lowRows}
+        </table>
+      </td></tr>
+    ` : ""}
+
+    <!-- Upgrade Callout & Value Prop -->
+    <tr><td style="padding:8px 28px 24px;background:#fff;">
+      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:18px;margin-bottom:20px;">
+        <div style="font-size:14px;font-weight:800;color:#0f172a;margin-bottom:8px;">
+          ⚠️ You have almost consumed your promotional trial period.
+        </div>
+        <div style="font-size:13px;color:#475569;line-height:1.6;margin-bottom:12px;">
+          When your trial expires, real-time restock alerts, supplier purchase orders, and AI forecast analytics will be paused. Upgrade now to keep full protection active seamlessly.
+        </div>
+        <div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:6px;padding:10px 14px;font-size:12.5px;color:#065f46;font-weight:600;">
+          🎁 Bonus: Every paid plan includes an <strong>additional 7-day Shopify free trial</strong>!
+        </div>
+      </div>
+
+      <!-- Action Button -->
+      <div style="text-align:center;margin:24px 0 10px;">
+        <a href="${esc(data.billingUrl)}" style="display:inline-block;background:${accent};color:#fff;font-size:15px;font-weight:700;text-decoration:none;padding:14px 32px;border-radius:8px;box-shadow:0 4px 14px rgba(79,70,229,0.35);">
+          Upgrade to a Plan &amp; Continue Full Access &rarr;
+        </a>
+      </div>
+
+      <p style="font-size:12px;color:#94a3b8;text-align:center;margin:12px 0 0;">
+        Have questions about plans? Simply reply to this email or chat with us in the app.
+      </p>
+    </td></tr>
+  `;
+
+  return { subject, html: shell(subject, body, brand, 620) };
 }
 
 export function getPromoExpiryReminderEmailTemplate(
   data: PromoExpiryReminderEmailData,
   brand: BrandConfig = {}
 ): { subject: string; html: string } {
+  if (data.outOfStockCount !== undefined || data.lowStockCount !== undefined) {
+    return getPromoExpiryWithDigestEmailTemplate({
+      ...data,
+      outOfStockCount: data.outOfStockCount ?? 0,
+      lowStockCount: data.lowStockCount ?? 0,
+    }, brand);
+  }
+
   const accent = brand.color || DEFAULT_COLOR;
   const storeDisplay = esc(data.storeName || data.shopDomain);
   const title = `Your Stockly Free Access expires tomorrow — Upgrade now to keep tracking`;
@@ -1140,6 +1311,7 @@ export interface PromoWelcomeEmailData {
   durationDays: number;
   expiryDateFormatted: string;
   dashboardUrl: string;
+  isPendingClaim?: boolean;
 }
 
 export function getPromoWelcomeEmailTemplate(
@@ -1149,6 +1321,10 @@ export function getPromoWelcomeEmailTemplate(
   const accent = brand.color || DEFAULT_COLOR;
   const storeDisplay = esc(data.storeName || data.shopDomain);
   const title = `🎁 You've been granted ${data.durationDays} days of free Stockly Enterprise access!`;
+
+  const validityText = data.isPendingClaim
+    ? `available to claim inside your app dashboard`
+    : `valid until <strong>${esc(data.expiryDateFormatted)}</strong>`;
 
   const body = `
     <!-- Header Hero Banner -->
@@ -1170,10 +1346,10 @@ export function getPromoWelcomeEmailTemplate(
         Hi ${storeDisplay},
       </div>
       <p style="font-size:14px;color:#475569;line-height:1.7;margin:0 0 18px;">
-        Great news! Your store (<strong>${esc(data.shopDomain)}</strong>) has been granted <strong>${data.durationDays} days of free Full Access</strong> to the Stockly Enterprise plan, valid until <strong>${esc(data.expiryDateFormatted)}</strong>.
+        Great news! Your store (<strong>${esc(data.shopDomain)}</strong>) has been granted <strong>${data.durationDays} days of free Full Access</strong> to the Stockly Enterprise plan (${validityText}).
       </p>
       <p style="font-size:14px;color:#475569;line-height:1.7;margin:0 0 20px;">
-        All Enterprise features have been unlocked for your account with <strong>zero restrictions</strong> and no credit card required:
+        All Enterprise features are ready for your account with <strong>zero restrictions</strong> and no credit card required:
       </p>
 
       <!-- Key features -->
@@ -1210,7 +1386,7 @@ export function getPromoWelcomeEmailTemplate(
       <!-- Action Button -->
       <div style="text-align:center;margin:28px 0;">
         <a href="${esc(data.dashboardUrl)}" style="display:inline-block;background:${accent};color:#fff;font-size:15px;font-weight:700;text-decoration:none;padding:14px 32px;border-radius:8px;box-shadow:0 4px 12px rgba(6,95,70,0.3);">
-          Open Stockly Dashboard &rarr;
+          ${data.isPendingClaim ? "Claim Your 14 Days Free Access &rarr;" : "Open Stockly Dashboard &rarr;"}
         </a>
       </div>
 
@@ -1222,3 +1398,176 @@ export function getPromoWelcomeEmailTemplate(
 
   return { subject: title, html: shell(title, body, brand, 620) };
 }
+
+export function getAbandonedInstallPromoEmailTemplate(
+  data: PromoWelcomeEmailData,
+  brand: BrandConfig = {}
+): { subject: string; html: string } {
+  const accent = brand.color || DEFAULT_COLOR;
+  const storeDisplay = esc(data.storeName || data.shopDomain);
+  const title = `🎁 Special Gift: 14 Days Free Enterprise Access for ${storeDisplay}`;
+
+  const body = `
+    <!-- Header Hero Banner -->
+    <tr><td style="padding:28px 28px 20px;text-align:center;background:linear-gradient(135deg, #064e3b 0%, #065f46 50%, #047857 100%);color:#fff;border-radius:12px 12px 0 0;">
+      <div style="display:inline-block;background:rgba(255,255,255,0.2);padding:4px 12px;border-radius:20px;font-size:12px;font-weight:700;letter-spacing:0.5px;color:#a7f3d0;margin-bottom:12px;">
+        ⭐ EXCLUSIVE WELCOME GIFT
+      </div>
+      <h1 style="margin:0 0 10px;font-size:22px;font-weight:800;color:#fff;line-height:1.3;">
+        Claim 14 Days of Free Enterprise Access
+      </h1>
+      <p style="margin:0;font-size:14px;color:#d1fae5;line-height:1.5;">
+        Automate your inventory monitoring, avoid stockouts, and grow sales.
+      </p>
+    </td></tr>
+
+    <!-- Body content -->
+    <tr><td style="padding:28px 28px 20px;background:#fff;">
+      <div style="font-size:16px;font-weight:700;color:#0f172a;margin-bottom:12px;">
+        Hi ${storeDisplay},
+      </div>
+      <p style="font-size:14px;color:#475569;line-height:1.7;margin:0 0 18px;">
+        We noticed you recently installed Stockly on <strong>${esc(data.shopDomain)}</strong>. We'd love to help you get the most out of your store's inventory management from day one!
+      </p>
+      <p style="font-size:14px;color:#475569;line-height:1.7;margin:0 0 20px;">
+        We’ve reserved a <strong>14-day free Enterprise pass</strong> for you. Zero commitments, no upfront payment required:
+      </p>
+
+      <!-- Key features -->
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:24px;">
+        <tr><td style="padding:18px;">
+          <div style="font-size:13.5px;font-weight:800;color:#1e293b;margin-bottom:10px;">
+            ✨ What you get with Enterprise Access:
+          </div>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+            <tr>
+              <td style="padding:4px 0;font-size:13px;color:#334155;">🔔 <strong>Instant Stock Alerts:</strong> Real-time alerts via Email, Slack, Klaviyo &amp; WhatsApp</td>
+            </tr>
+            <tr>
+              <td style="padding:4px 0;font-size:13px;color:#334155;">📦 <strong>Automated POs:</strong> Smart reorder points with lead-time tracking</td>
+            </tr>
+            <tr>
+              <td style="padding:4px 0;font-size:13px;color:#334155;">🤖 <strong>AI Demand Forecasting:</strong> Predict when you'll run out of stock</td>
+            </tr>
+            <tr>
+              <td style="padding:4px 0;font-size:13px;color:#334155;">🏢 <strong>Unlimited Scale:</strong> Track unlimited products and manage multiple locations</td>
+            </tr>
+          </table>
+        </td></tr>
+      </table>
+
+      <!-- Action Button -->
+      <div style="text-align:center;margin:28px 0;">
+        <a href="${esc(data.dashboardUrl)}" style="display:inline-block;background:${accent};color:#fff;font-size:15px;font-weight:700;text-decoration:none;padding:14px 32px;border-radius:8px;box-shadow:0 4px 12px rgba(6,95,70,0.3);">
+          Claim Your 14 Days Free Access &rarr;
+        </a>
+      </div>
+
+      <p style="font-size:12.5px;color:#94a3b8;text-align:center;margin:16px 0 0;">
+        Have questions or need assistance setting up? Reply directly to this email or chat with our team.
+      </p>
+    </td></tr>
+  `;
+
+  return { subject: title, html: shell(title, body, brand, 620) };
+}
+
+export interface TokenExpiryWarningEmailData {
+  storeName: string;
+  shopDomain: string;
+  daysRemaining?: number;
+  expiryDateFormatted: string;
+  appUrl: string;
+  isExpired?: boolean;
+}
+
+export function getTokenExpiryWarningEmailTemplate(
+  data: TokenExpiryWarningEmailData,
+  brand: BrandConfig = {}
+): { subject: string; html: string } {
+  const accent = brand.color || DEFAULT_COLOR;
+  const storeDisplay = esc(data.storeName || data.shopDomain);
+  const isUrgent = (data.daysRemaining !== undefined && data.daysRemaining <= 1) || data.isExpired;
+  const isExpired = data.isExpired || (data.daysRemaining !== undefined && data.daysRemaining <= 0);
+
+  const subject = isExpired
+    ? `🚨 Action Required: Reconnect Stockly for ${storeDisplay} (Connection Expired)`
+    : isUrgent
+    ? `🚨 Urgent: Stockly Connection for ${storeDisplay} Expires Tomorrow (Action Required)`
+    : `⚠️ Notice: Stockly Connection for ${storeDisplay} Expires in ${data.daysRemaining || 7} Days`;
+
+  const bannerBadge = isExpired
+    ? "❌ CONNECTION EXPIRED"
+    : isUrgent
+    ? "🚨 URGENT: 24 HOURS REMAINING"
+    : "⏳ CONNECTION REFRESH REQUIRED";
+
+  const bannerTitle = isExpired
+    ? "Stockly Connection Has Expired"
+    : isUrgent
+    ? "Your Shopify Connection Expires Tomorrow"
+    : `Connection Refresh Required in ${data.daysRemaining || 7} Days`;
+
+  const bannerSubtitle = isExpired
+    ? "Please visit the Stockly app to restore real-time stock sync and notifications."
+    : "Please open the Stockly app to refresh your secure connection in 1 click.";
+
+  const body = `
+    <!-- Header Hero Banner -->
+    <tr><td style="padding:28px 28px 22px;text-align:center;background:${isExpired ? "linear-gradient(135deg, #7f1d1d 0%, #991b1b 100%)" : isUrgent ? "linear-gradient(135deg, #7c2d12 0%, #c2410c 100%)" : "linear-gradient(135deg, #1e1b4b 0%, #312e81 60%, #4338ca 100%)"};color:#fff;border-radius:12px 12px 0 0;">
+      <div style="display:inline-block;background:rgba(255,255,255,0.2);padding:4px 14px;border-radius:20px;font-size:11.5px;font-weight:700;letter-spacing:0.5px;color:#fff;margin-bottom:12px;">
+        ${bannerBadge}
+      </div>
+      <h1 style="margin:0 0 10px;font-size:22px;font-weight:800;color:#fff;line-height:1.3;">
+        ${bannerTitle}
+      </h1>
+      <p style="margin:0;font-size:14px;color:rgba(255,255,255,0.9);line-height:1.5;">
+        ${bannerSubtitle}
+      </p>
+    </td></tr>
+
+    <!-- Greeting & Info -->
+    <tr><td style="padding:24px 28px 20px;background:#fff;">
+      <div style="font-size:16px;font-weight:700;color:#0f172a;margin-bottom:12px;">
+        Hi ${storeDisplay},
+      </div>
+      <p style="font-size:14px;color:#475569;line-height:1.65;margin:0 0 16px;">
+        Shopify requires third-party applications to periodically refresh access tokens to safeguard your store's security (<strong>${esc(data.shopDomain)}</strong>).
+      </p>
+      <p style="font-size:14px;color:#475569;line-height:1.65;margin:0 0 20px;">
+        ${isExpired
+          ? `Your store's token expired on <strong>${esc(data.expiryDateFormatted)}</strong>. Automated inventory tracking and out-of-stock alerts are currently paused until you re-authenticate.`
+          : `Your current access token is scheduled to expire on <strong>${esc(data.expiryDateFormatted)}</strong>.`}
+      </p>
+
+      <!-- Why Refresh Box -->
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:24px;">
+        <tr><td style="padding:18px;">
+          <div style="font-size:13.5px;font-weight:800;color:#1e293b;margin-bottom:10px;">
+            🔒 How to refresh your connection (Takes 5 seconds):
+          </div>
+          <ol style="margin:0;padding-left:20px;font-size:13px;color:#334155;line-height:1.7;">
+            <li>Click the button below to open the Stockly app in your Shopify admin.</li>
+            <li>Shopify will automatically renew your secure API token on load.</li>
+            <li>Your inventory alerts and purchase orders will continue running seamlessly!</li>
+          </ol>
+        </td></tr>
+      </table>
+
+      <!-- Action Button -->
+      <div style="text-align:center;margin:28px 0 16px;">
+        <a href="${esc(data.appUrl)}" style="display:inline-block;background:${accent};color:#fff;font-size:15px;font-weight:700;text-decoration:none;padding:14px 34px;border-radius:8px;box-shadow:0 4px 14px rgba(79,70,229,0.35);">
+          ${isExpired ? "Reconnect Stockly Now &rarr;" : "Open Stockly &amp; Refresh Connection &rarr;"}
+        </a>
+      </div>
+
+      <p style="font-size:12px;color:#94a3b8;text-align:center;margin:12px 0 0;">
+        Need help? Reply directly to this email and our support team will assist you immediately.
+      </p>
+    </td></tr>
+  `;
+
+  return { subject, html: shell(subject, body, brand, 620) };
+}
+
+
