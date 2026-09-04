@@ -9,6 +9,7 @@ import {
   extendPromotionalAccess,
   createManualPromotionalLead,
   sendPromoWelcomeEmail,
+  deletePromotionalLead,
 } from "../services/promotions.server";
 import {
   AdminCard,
@@ -143,6 +144,13 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         : "";
       return {
         success: `Extended promotional access for ${shop} by ${days} days (New expiry: ${endsAtStr}).`,
+      };
+    }
+
+    if (intent === "delete_lead") {
+      await deletePromotionalLead(shop);
+      return {
+        success: `Successfully deleted promotional lead record for ${shop}.`,
       };
     }
 
@@ -522,6 +530,37 @@ export default function AdminPromotionsPage() {
                               }}
                             >
                               Extend
+                            </button>
+                          </Form>
+
+                          {/* Delete Lead */}
+                          <Form
+                            method="post"
+                            style={{ display: "inline" }}
+                            onSubmit={(e) => {
+                              if (!confirm(`Are you sure you want to permanently delete the promotional lead record for ${lead.shop}?`)) {
+                                e.preventDefault();
+                              }
+                            }}
+                          >
+                            <input type="hidden" name="intent" value="delete_lead" />
+                            <input type="hidden" name="shop" value={lead.shop} />
+                            <button
+                              type="submit"
+                              disabled={isSubmitting}
+                              title="Delete this promotional record"
+                              style={{
+                                background: "#fef2f2",
+                                border: "1px solid #fecaca",
+                                borderRadius: 6,
+                                padding: "4px 8px",
+                                fontSize: 11.5,
+                                fontWeight: 600,
+                                cursor: "pointer",
+                                color: "#dc2626",
+                              }}
+                            >
+                              🗑️ Delete
                             </button>
                           </Form>
                         </div>

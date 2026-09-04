@@ -824,6 +824,18 @@ export async function getPromotionalLeadsAdmin(options?: {
 }
 
 /**
+ * Deletes a promotional lead record by shop domain (Admin only).
+ * Clears cached promo state and shop cache.
+ */
+export async function deletePromotionalLead(shop: string): Promise<void> {
+  await prisma.promotionalLead.deleteMany({
+    where: { shop },
+  });
+  invalidatePromoCache(shop);
+  await invalidateShopCache(shop);
+}
+
+/**
  * Returns list of all subscribed emails for copy / marketing integration.
  */
 export async function getAllSubscribedLeadEmails(): Promise<{ email: string; storeName: string | null; shop: string }[]> {
