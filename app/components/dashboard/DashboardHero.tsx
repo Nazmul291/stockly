@@ -128,7 +128,7 @@ export function DashboardHero() {
     <div style={{ marginBottom: 20 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
         <div>
-          <p className={loading ? "skeleton-text" : undefined} style={{ fontSize: 22, fontWeight: 800, letterSpacing: "-.4px", color: "#15151f", margin: "0 0 6px" }}>
+          <p className={loading ? "skeleton-text" : undefined} style={{ fontSize: 22, fontWeight: 800, letterSpacing: "-.4px", color: "#15151f", margin: "0 0 6px", minHeight: 28 }}>
             {greeting}{shopDisplayName ? `, ${shopDisplayName}` : ""} <span style={{ fontWeight: 400 }}>👋</span>
           </p>
           <p style={{ fontSize: 13.5, color: "#7b7a8c", fontWeight: 500, margin: 0 }}>Here&apos;s your inventory overview for today.</p>
@@ -136,12 +136,14 @@ export function DashboardHero() {
         {/* Read-only — displays the same 7-day window the trends/sparklines
             use, not an interactive date picker (no data-scoping feature
             behind it). */}
-        {rangeLabel && (
+        {rangeLabel ? (
           <span style={{ display: "inline-flex", alignItems: "center", gap: 10, fontSize: 13.5, fontWeight: 600, color: "#2b2a3c", background: "#fff", border: "1px solid #e4e2ee", borderRadius: 12, padding: "10px 14px" }}>
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#6d4aff" strokeWidth="1.9" strokeLinecap="round"><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M8 3v4M16 3v4M3 10h18" /></svg>
             {rangeLabel}
           </span>
-        )}
+        ) : loading ? (
+          <span className="skeleton-text" style={{ width: 140, height: 38, borderRadius: 12 }} />
+        ) : null}
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 14 }}>
         {cards.map((c) => (

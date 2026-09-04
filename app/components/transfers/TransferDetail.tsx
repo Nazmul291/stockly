@@ -46,7 +46,9 @@ function Thumbnail({ imageUrl, size = 36 }: { imageUrl?: string | null; size?: n
       <img
         src={imageUrl}
         alt=""
-        style={{ width: size, height: size, objectFit: "cover", borderRadius: 6, flexShrink: 0, border: "1px solid #e5e7eb" }}
+        width={size}
+        height={size}
+        style={{ width: size, height: size, aspectRatio: "1 / 1", objectFit: "cover", borderRadius: 6, flexShrink: 0, border: "1px solid #e5e7eb" }}
       />
     );
   }

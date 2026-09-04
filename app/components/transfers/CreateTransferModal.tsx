@@ -96,7 +96,9 @@ function Thumbnail({ imageUrl, imageAlt, size = 32 }: { imageUrl?: string | null
       <img
         src={imageUrl}
         alt={imageAlt || ""}
-        style={{ width: size, height: size, objectFit: "cover", borderRadius: 6, flexShrink: 0, border: "1px solid #e5e7eb" }}
+        width={size}
+        height={size}
+        style={{ width: size, height: size, aspectRatio: "1 / 1", objectFit: "cover", borderRadius: 6, flexShrink: 0, border: "1px solid #e5e7eb" }}
       />
     );
   }

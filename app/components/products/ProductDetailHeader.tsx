@@ -115,8 +115,13 @@ export function ProductDetailHeader({
         {loading ? (
           <div className="skeleton-text" style={{ width: 64, height: 64, borderRadius: 8, flexShrink: 0 }} />
         ) : product.imageUrl ? (
-          <img src={product.imageUrl} alt={product.imageAlt} width={64} height={64} loading="lazy"
-            style={{ borderRadius: 8, objectFit: "cover", border: "1px solid #e5e7eb", flexShrink: 0 }} />
+          <img
+            src={product.imageUrl}
+            alt={product.imageAlt}
+            width={64}
+            height={64}
+            style={{ width: 64, height: 64, aspectRatio: "1 / 1", borderRadius: 8, objectFit: "cover", border: "1px solid #e5e7eb", flexShrink: 0 }}
+          />
         ) : (
           <div style={{ width: 64, height: 64, borderRadius: 8, background: "#f3f4f6", border: "1px solid #e5e7eb", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#9ca3af", fontSize: 26 }}>
             📦

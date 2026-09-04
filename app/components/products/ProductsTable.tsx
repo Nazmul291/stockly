@@ -179,8 +179,14 @@ export function ProductsTable({
                     {loading ? (
                       <div className="skeleton-text" style={{ width: 40, height: 40, borderRadius: 6, flexShrink: 0 }} />
                     ) : p.imageUrl ? (
-                      <img src={p.imageUrl} alt={p.imageAlt} width={40} height={40} loading="lazy"
-                        style={{ borderRadius: 6, objectFit: "cover", border: "1px solid #e5e7eb", flexShrink: 0 }} />
+                      <img
+                        src={p.imageUrl}
+                        alt={p.imageAlt}
+                        width={40}
+                        height={40}
+                        loading="lazy"
+                        style={{ width: 40, height: 40, aspectRatio: "1 / 1", borderRadius: 6, objectFit: "cover", border: "1px solid #e5e7eb", flexShrink: 0 }}
+                      />
                     ) : (
                       <div style={{ width: 40, height: 40, borderRadius: 6, background: "#f3f4f6", border: "1px solid #e5e7eb", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#9ca3af", fontSize: 18 }}>
                         ▢
