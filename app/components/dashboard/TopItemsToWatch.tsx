@@ -71,11 +71,17 @@ export function TopItemsToWatch() {
             role="button" tabIndex={0}
             onClick={() => !loading && navigate(href)}
             onKeyDown={(e) => !loading && e.key === "Enter" && navigate(href)}
-            style={{ display: "flex", alignItems: "center", gap: 12, cursor: loading ? "default" : "pointer" }}
+            style={{ display: "flex", alignItems: "center", gap: 12, minHeight: 44, cursor: loading ? "default" : "pointer" }}
           >
             {p.imageUrl ? (
-              <img src={p.imageUrl} alt={p.imageAlt ?? ""} width={44} height={44} loading="lazy"
-                style={{ borderRadius: 12, objectFit: "cover", border: "1px solid #ecebf3", flexShrink: 0 }} />
+              <img
+                src={p.imageUrl}
+                alt={p.imageAlt ?? ""}
+                width={44}
+                height={44}
+                loading="lazy"
+                style={{ width: 44, height: 44, aspectRatio: "1 / 1", borderRadius: 12, objectFit: "cover", border: "1px solid #ecebf3", flexShrink: 0 }}
+              />
             ) : (
               <div className={loading ? "skeleton-text" : undefined} style={{ width: 44, height: 44, flexShrink: 0, borderRadius: 12, background: "#f2f1f7", border: "1px solid #ecebf3", display: "flex", alignItems: "center", justifyContent: "center" }}>
                 {!loading && (

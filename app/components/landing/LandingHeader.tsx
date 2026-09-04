@@ -5,7 +5,14 @@ export function LandingHeader({ appName, appStoreUrl }: { appName: string; appSt
     <header className="sa-header">
       <div className="sa-headerInner">
         <a href="/" className="sa-brand">
-          <img src={logoMark} alt="" className="sa-brandLogo" loading="lazy" />
+          <img
+            src={logoMark}
+            alt={appName}
+            width={28}
+            height={28}
+            className="sa-brandLogo"
+            style={{ width: 28, height: 28, aspectRatio: "1 / 1" }}
+          />
           <span>{appName}</span>
         </a>
         <nav className="sa-nav">

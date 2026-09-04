@@ -21,40 +21,56 @@ export default function App() {
             cdn.shopify.com overlaps with head parsing instead of starting only once
             the script is reached. */}
         {(isShopifyEmbedded || wantsShopifyFont) && (
-          // crossOrigin is required for the preconnect to cover CORS requests
-          // (scripts and stylesheets from a different origin). Without it the
-          // browser opens a non-CORS socket, then has to open a second CORS
-          // socket when the actual resource request arrives — wasting the hint.
-          <link rel="preconnect" href="https://cdn.shopify.com/" crossOrigin="anonymous" />
+          <>
+            <link rel="preconnect" href="https://cdn.shopify.com/" crossOrigin="anonymous" />
+            <link rel="dns-prefetch" href="https://cdn.shopify.com" />
+          </>
         )}
         {isShopifyEmbedded && (
           <>
             <meta name="shopify-api-key" content={apiKey} />
-            {/* Preload kicks off the download immediately — before the parser
-                reaches the <script> tag below. Combined with the preconnect
-                above (warm TLS), App Bridge is typically already in the
-                browser cache by the time it's needed, eliminating the
-                blocking wait without self-hosting the script. */}
             <link
               rel="preload"
               as="script"
               href="https://cdn.shopify.com/shopifycloud/app-bridge.js"
               crossOrigin="anonymous"
             />
-            {/* Must remain synchronous — defines <s-*> Polaris components and
-                drives the auth session-token bounce before content renders. */}
             <script src="https://cdn.shopify.com/shopifycloud/app-bridge.js" />
           </>
         )}
         {wantsShopifyFont && (
-          // Blocking stylesheet, not preload-then-swap. These pages only ever
-          // load inside admin.shopify.com, which loads this exact stylesheet
-          // itself — Chrome's cache is partitioned by (top-level site,
-          // resource origin), so it's already warm here in the vast majority
-          // of sessions. The old async-swap trick traded a rare cold-cache
-          // wait for a guaranteed FOUT reflow (CLS) on every other load.
-          <link rel="stylesheet" href="https://cdn.shopify.com/static/fonts/inter/v4/styles.css" />
+          <link
+            rel="stylesheet"
+            href="https://cdn.shopify.com/static/fonts/inter/v4/styles.css"
+          />
         )}
+        <style
+          dangerouslySetInnerHTML={{
+            __html: `
+              html, body {
+                font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+                margin: 0;
+                padding: 0;
+                -webkit-font-smoothing: antialiased;
+                text-rendering: optimizeLegibility;
+              }
+              @keyframes nav-spin { to { transform: rotate(360deg); } }
+              @keyframes btn-spin { to { transform: rotate(360deg); } }
+              @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+
+              .skeleton-text {
+                color: transparent !important;
+                background-color: #e5e7eb;
+                border-radius: 4px;
+                animation: pulse 1.5s ease-in-out infinite;
+                display: inline-block;
+                min-height: 1em;
+              }
+              .skeleton-text * { visibility: hidden; }
+              .skeleton-text svg { display: none; }
+            `,
+          }}
+        />
         <Meta />
         <Links />
       </head>

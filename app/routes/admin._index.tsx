@@ -11,7 +11,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
   // One round trip instead of eight sequential ones — this is the portal's
   // landing page and every number here is independent.
-  const [openChats, totalChats, activeAgents, totalAdminUsers, trackedProducts, alerts30d, activeStores] =
+  const [openChats, totalChats, activeAgents, totalAdminUsers, trackedProducts, alerts30d, activeStores, totalPromoLeads, subscribedPromoLeads, activePromoTrials] =
     await Promise.all([
       prisma.chatConversation.count({ where: { status: "OPEN" } }),
       prisma.chatConversation.count(),
@@ -20,9 +20,12 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       countDistinctProducts({ monitoringEnabled: true }),
       prisma.alertHistory.count({ where: { sentAt: { gte: thirtyDaysAgo } } }),
       prisma.session.count({ where: { isOnline: false } }),
+      prisma.promotionalLead.count(),
+      prisma.promotionalLead.count({ where: { status: "SUBSCRIBED" } }),
+      prisma.promotionalLead.count({ where: { promotionalEndsAt: { gt: new Date() } } }),
     ]);
 
-  return { openChats, totalChats, activeAgents, totalAdminUsers, trackedProducts, alerts30d, activeStores };
+  return { openChats, totalChats, activeAgents, totalAdminUsers, trackedProducts, alerts30d, activeStores, totalPromoLeads, subscribedPromoLeads, activePromoTrials };
 };
 
 export default function AdminDashboard() {
@@ -31,6 +34,17 @@ export default function AdminDashboard() {
   return (
     <>
       <h1 style={{ margin: "0 0 20px", fontSize: 20, fontWeight: 700, color: "#111827" }}>Dashboard</h1>
+
+      <AdminCard
+        title="Promotions &amp; Leads"
+        action={<Link to="/admin/promotions" style={{ fontSize: 13, fontWeight: 600, color: ADMIN_ACCENT, textDecoration: "none" }}>Manage leads →</Link>}
+      >
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 12 }}>
+          <AdminStat label="Total Captured Leads" value={d.totalPromoLeads} accent />
+          <AdminStat label="Subscribed Contacts" value={d.subscribedPromoLeads} />
+          <AdminStat label="Active Promo Trials" value={d.activePromoTrials} />
+        </div>
+      </AdminCard>
 
       <AdminCard
         title="Support"
