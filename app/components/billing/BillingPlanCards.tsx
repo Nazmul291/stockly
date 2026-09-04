@@ -16,7 +16,13 @@ const PLAN_ACCENT: Record<(typeof PLAN_CARD_KEYS)[number], { border: string; bad
   enterprise: { border: "#e5e7eb", badgeBg: "#e0e7ff", badgeColor: "#4338ca", buttonBg: null },
 };
 
-export function BillingPlanCards({ activePlan }: { activePlan: "basic" | "pro" | "enterprise" | null }) {
+export function BillingPlanCards({
+  activePlan,
+  isPromotionalActive,
+}: {
+  activePlan: "basic" | "pro" | "enterprise" | null;
+  isPromotionalActive?: boolean;
+}) {
   const nav = useNavigation();
   const loading = nav.state === "submitting";
   const submittingPlan = loading ? (nav.formData?.get("plan") as string | null) : null;
@@ -27,7 +33,8 @@ export function BillingPlanCards({ activePlan }: { activePlan: "basic" | "pro" |
       {PLAN_CARD_KEYS.map((key) => {
         const plan = PLAN_LIMITS[key];
         const accent = PLAN_ACCENT[key];
-        const isCurrent = activePlan === key;
+        const isCurrent = !isPromotionalActive && activePlan === key;
+        const isPromoCard = Boolean(isPromotionalActive && key === "enterprise" && !activePlan);
         const isPurchasable = plan.status === "active";
         const bullets = plan.features;
 
@@ -35,6 +42,10 @@ export function BillingPlanCards({ activePlan }: { activePlan: "basic" | "pro" |
         const buttonLabel =
           submittingPlan === key
             ? "Processing…"
+            : isPromotionalActive
+            ? key === "enterprise"
+              ? "Activate Paid Enterprise"
+              : `Switch to ${plan.name}`
             : activeTierIndex === -1
             ? "Start free trial"
             : tierIndex > activeTierIndex
@@ -45,7 +56,7 @@ export function BillingPlanCards({ activePlan }: { activePlan: "basic" | "pro" |
           <div
             key={key}
             style={{
-              border: isCurrent ? `2px solid ${accent.border}` : "1px solid #e5e7eb",
+              border: isCurrent || isPromoCard ? `2px solid ${accent.border}` : "1px solid #e5e7eb",
               borderRadius: 10, padding: 24, position: "relative", display: "flex", flexDirection: "column",
               opacity: plan.status === "coming_soon" ? 0.85 : 1,
             }}
@@ -55,7 +66,12 @@ export function BillingPlanCards({ activePlan }: { activePlan: "basic" | "pro" |
                 Current Plan
               </span>
             )}
-            {!isCurrent && plan.status === "coming_soon" && (
+            {isPromoCard && (
+              <span style={{ position: "absolute", top: 12, right: 12, background: "#d1fae5", color: "#065f46", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 12 }}>
+                🎁 Active Promo Pass
+              </span>
+            )}
+            {!isCurrent && !isPromoCard && plan.status === "coming_soon" && (
               <span style={{ position: "absolute", top: 12, right: 12, background: accent.badgeBg, color: accent.badgeColor, fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 12 }}>
                 Coming Soon
               </span>
@@ -86,10 +102,10 @@ export function BillingPlanCards({ activePlan }: { activePlan: "basic" | "pro" |
                   disabled={loading}
                   style={{
                     width: "100%", padding: "8px 16px", borderRadius: 6,
-                    border: accent.buttonBg ? "none" : "1px solid #d1d5db",
-                    background: accent.buttonBg ?? "#fff",
-                    color: accent.buttonBg ? "#fff" : "#111827",
-                    cursor: loading ? "not-allowed" : "pointer", fontSize: 14, fontWeight: accent.buttonBg ? 600 : 400,
+                    border: accent.buttonBg || isPromoCard ? "none" : "1px solid #d1d5db",
+                    background: accent.buttonBg ?? (isPromoCard ? "#065f46" : "#fff"),
+                    color: accent.buttonBg || isPromoCard ? "#fff" : "#111827",
+                    cursor: loading ? "not-allowed" : "pointer", fontSize: 14, fontWeight: accent.buttonBg || isPromoCard ? 600 : 400,
                   }}
                 >
                   {buttonLabel}

@@ -1,5 +1,6 @@
 import prisma from '../db.server';
 import { getMaxProducts } from './plan-limits';
+import { getCachedSession } from './shop-cache.server';
 import { countDistinctProducts } from './inventory-rollup.server';
 
 // Statuses that don't count against the plan's product limit: 'deactivated'
@@ -93,7 +94,7 @@ export async function enforcePlanLimits(shop: string, plan: string | null) {
 }
 
 export async function canAddProduct(shop: string): Promise<{ canAdd: boolean; reason?: string }> {
-  const session = await prisma.session.findFirst({ where: { shop, isOnline: false } });
+  const session = await getCachedSession(shop);
   if (!session) return { canAdd: false, reason: 'Store not found' };
 
   const maxProducts = getMaxProducts(session.plan);

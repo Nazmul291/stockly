@@ -1,4 +1,5 @@
 import prisma from "../db.server";
+import { getCachedSession } from "./shop-cache.server";
 import { unauthenticated } from "../shopify.server";
 import { sendRestockAlert, sendBackInStockNotifications } from "./notifications";
 import { realVariantTitle } from "./variant-display";
@@ -151,7 +152,7 @@ export async function processInventoryEvent(data: InventoryEventJobData): Promis
       where: { shop_variantId: { shop, variantId: BigInt(variantId) } },
     }),
     prisma.storeSettings.findUnique({ where: { shop } }),
-    prisma.session.findFirst({ where: { shop, isOnline: false } }),
+    getCachedSession(shop),
   ]);
 
   if (!existingTracking) {

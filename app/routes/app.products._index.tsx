@@ -7,6 +7,7 @@ import { useSSEData } from "../hooks/use-sse-data";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
+import { getCachedSession } from "../lib/shop-cache.server";
 import { getMaxProducts, canUseFeature, formatMaxProducts, getPlanLimits } from "../lib/plan-limits";
 import { enforcePlanLimits } from "../lib/plan-enforcement";
 import { syncState } from "../lib/sync-state.server";
@@ -504,7 +505,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     const current = await syncState.get(shop);
     if (current?.running) return { status: "already_running" };
 
-    const storeSession = await prisma.session.findFirst({ where: { shop, isOnline: false } });
+    const storeSession = await getCachedSession(shop);
     const plan = storeSession?.plan ?? "basic";
     const maxProducts = getMaxProducts(plan);
     const settings = await prisma.storeSettings.findUnique({ where: { shop } });

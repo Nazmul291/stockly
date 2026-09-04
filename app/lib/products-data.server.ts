@@ -1,5 +1,6 @@
 import prisma from "../db.server";
 import { getMaxProducts, canUseFeature } from "./plan-limits";
+import { getCachedSession } from "./shop-cache.server";
 import { syncState } from "./sync-state.server";
 import { classifyProductStatus, countDistinctProducts, paginatedProductIdsByStatus } from "./inventory-rollup.server";
 import type { RollupStatus } from "./inventory-rollup.server";
@@ -161,7 +162,7 @@ export async function loadProductsData({ admin, shop, search, after, filter: raw
   // storeSession fetched first so the supplier query below can be skipped
   // entirely for plans that can never use it, instead of unconditionally
   // querying suppliers on every products-page load regardless of plan.
-  const storeSession = await prisma.session.findFirst({ where: { shop, isOnline: false } });
+  const storeSession = await getCachedSession(shop);
   const plan = storeSession?.plan ?? "basic";
   const canManageSupplier = canUseFeature(plan, "purchaseOrders");
 

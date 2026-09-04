@@ -2,6 +2,7 @@ import type { LoaderFunctionArgs, ActionFunctionArgs, HeadersFunction } from "re
 import { useLoaderData, useActionData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
+import prisma from "../db.server";
 import { getCachedSession } from "../lib/shop-cache.server";
 import { requestPlanSubscription } from "../lib/billing-request.server";
 import type { PlanKey } from "../lib/billing-plans";
@@ -16,7 +17,7 @@ import { getPromotionalStatus } from "../services/promotions.server";
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
   const [dbSession, promo] = await Promise.all([
-    getCachedSession(session.shop),
+    prisma.session.findFirst({ where: { shop: session.shop, isOnline: false }, select: { plan: true } }),
     getPromotionalStatus(session.shop),
   ]);
 
@@ -72,7 +73,7 @@ export default function BillingPage() {
       )}
 
       <s-section heading="Plans">
-        <BillingPlanCards activePlan={activePlan} />
+        <BillingPlanCards activePlan={activePlan} isPromotionalActive={isPromotionalActive} />
       </s-section>
 
       <s-section heading="Compare features">

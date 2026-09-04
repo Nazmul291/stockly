@@ -135,7 +135,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     // (previousStatus already "in_stock" == no transition == no alert).
     const [settings, storeSession, trueInventory] = await Promise.all([
       prisma.storeSettings.findUnique({ where: { shop } }),
-      prisma.session.findFirst({ where: { shop, isOnline: false } }),
+      getCachedSession(shop),
       fetchTrueInventory(admin, productId),
     ]);
     const globalThreshold = settings?.lowStockThreshold ?? 5;
@@ -249,7 +249,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         // silently swallows a real restock alert.
         const [settings, storeSession, trueInventory] = await Promise.all([
           prisma.storeSettings.findUnique({ where: { shop } }),
-          prisma.session.findFirst({ where: { shop, isOnline: false } }),
+          getCachedSession(shop),
           fetchTrueInventory(admin, productId),
         ]);
         const globalThreshold = settings?.lowStockThreshold ?? 5;
