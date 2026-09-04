@@ -1,6 +1,8 @@
 import { useState, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
+import { useRouteLoaderData } from "react-router";
 import type { ShopLocation } from "../../lib/purchase-order.server";
+import { buildShopifyAppDeepLink } from "../../lib/shopify-deep-link";
 
 export type ProductCandidate = {
   productId: string;
@@ -141,6 +143,11 @@ export function CreateTransferModal({
 }) {
   const [transferMode, setTransferMode] = useState<"products" | "orders">("products");
   const [orderGroupView, setOrderGroupView] = useState<"by_order" | "by_product">("by_order");
+
+  const appData = useRouteLoaderData<{ shop?: string }>("routes/app");
+  const rootData = useRouteLoaderData<{ apiKey?: string }>("root");
+  const currentShop = appData?.shop;
+  const apiKey = rootData?.apiKey;
 
   const [originLocationId, setOriginLocationId] = useState<string>(
     defaultOriginLocationId || locations[0]?.id || "",
@@ -1033,7 +1040,7 @@ export function CreateTransferModal({
                                             ⚠️ Insufficient stock at {originLocName} (Available: {avail}, Needed: {qty} — Short: {deficit})
                                           </span>
                                           <a
-                                            href={`/app/products/${line.productId}`}
+                                            href={buildShopifyAppDeepLink(`/app/products/${line.productId}?openPO=1`, { shop: currentShop, apiKey })}
                                             target="_blank"
                                             rel="noopener noreferrer"
                                             style={{
@@ -1150,7 +1157,7 @@ export function CreateTransferModal({
                                       ⚠️ Insufficient stock at {originLocName} (Available: {avail}, Needed: {qty} — Short: {deficit})
                                     </span>
                                     <a
-                                      href={`/app/products/${line.productId}`}
+                                      href={buildShopifyAppDeepLink(`/app/products/${line.productId}?openPO=1`, { shop: currentShop, apiKey })}
                                       target="_blank"
                                       rel="noopener noreferrer"
                                       style={{
