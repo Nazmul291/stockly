@@ -1472,3 +1472,102 @@ export function getAbandonedInstallPromoEmailTemplate(
   return { subject: title, html: shell(title, body, brand, 620) };
 }
 
+export interface TokenExpiryWarningEmailData {
+  storeName: string;
+  shopDomain: string;
+  daysRemaining?: number;
+  expiryDateFormatted: string;
+  appUrl: string;
+  isExpired?: boolean;
+}
+
+export function getTokenExpiryWarningEmailTemplate(
+  data: TokenExpiryWarningEmailData,
+  brand: BrandConfig = {}
+): { subject: string; html: string } {
+  const accent = brand.color || DEFAULT_COLOR;
+  const storeDisplay = esc(data.storeName || data.shopDomain);
+  const isUrgent = (data.daysRemaining !== undefined && data.daysRemaining <= 1) || data.isExpired;
+  const isExpired = data.isExpired || (data.daysRemaining !== undefined && data.daysRemaining <= 0);
+
+  const subject = isExpired
+    ? `🚨 Action Required: Reconnect Stockly for ${storeDisplay} (Connection Expired)`
+    : isUrgent
+    ? `🚨 Urgent: Stockly Connection for ${storeDisplay} Expires Tomorrow (Action Required)`
+    : `⚠️ Notice: Stockly Connection for ${storeDisplay} Expires in ${data.daysRemaining || 7} Days`;
+
+  const bannerBadge = isExpired
+    ? "❌ CONNECTION EXPIRED"
+    : isUrgent
+    ? "🚨 URGENT: 24 HOURS REMAINING"
+    : "⏳ CONNECTION REFRESH REQUIRED";
+
+  const bannerTitle = isExpired
+    ? "Stockly Connection Has Expired"
+    : isUrgent
+    ? "Your Shopify Connection Expires Tomorrow"
+    : `Connection Refresh Required in ${data.daysRemaining || 7} Days`;
+
+  const bannerSubtitle = isExpired
+    ? "Please visit the Stockly app to restore real-time stock sync and notifications."
+    : "Please open the Stockly app to refresh your secure connection in 1 click.";
+
+  const body = `
+    <!-- Header Hero Banner -->
+    <tr><td style="padding:28px 28px 22px;text-align:center;background:${isExpired ? "linear-gradient(135deg, #7f1d1d 0%, #991b1b 100%)" : isUrgent ? "linear-gradient(135deg, #7c2d12 0%, #c2410c 100%)" : "linear-gradient(135deg, #1e1b4b 0%, #312e81 60%, #4338ca 100%)"};color:#fff;border-radius:12px 12px 0 0;">
+      <div style="display:inline-block;background:rgba(255,255,255,0.2);padding:4px 14px;border-radius:20px;font-size:11.5px;font-weight:700;letter-spacing:0.5px;color:#fff;margin-bottom:12px;">
+        ${bannerBadge}
+      </div>
+      <h1 style="margin:0 0 10px;font-size:22px;font-weight:800;color:#fff;line-height:1.3;">
+        ${bannerTitle}
+      </h1>
+      <p style="margin:0;font-size:14px;color:rgba(255,255,255,0.9);line-height:1.5;">
+        ${bannerSubtitle}
+      </p>
+    </td></tr>
+
+    <!-- Greeting & Info -->
+    <tr><td style="padding:24px 28px 20px;background:#fff;">
+      <div style="font-size:16px;font-weight:700;color:#0f172a;margin-bottom:12px;">
+        Hi ${storeDisplay},
+      </div>
+      <p style="font-size:14px;color:#475569;line-height:1.65;margin:0 0 16px;">
+        Shopify requires third-party applications to periodically refresh access tokens to safeguard your store's security (<strong>${esc(data.shopDomain)}</strong>).
+      </p>
+      <p style="font-size:14px;color:#475569;line-height:1.65;margin:0 0 20px;">
+        ${isExpired
+          ? `Your store's token expired on <strong>${esc(data.expiryDateFormatted)}</strong>. Automated inventory tracking and out-of-stock alerts are currently paused until you re-authenticate.`
+          : `Your current access token is scheduled to expire on <strong>${esc(data.expiryDateFormatted)}</strong>.`}
+      </p>
+
+      <!-- Why Refresh Box -->
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:24px;">
+        <tr><td style="padding:18px;">
+          <div style="font-size:13.5px;font-weight:800;color:#1e293b;margin-bottom:10px;">
+            🔒 How to refresh your connection (Takes 5 seconds):
+          </div>
+          <ol style="margin:0;padding-left:20px;font-size:13px;color:#334155;line-height:1.7;">
+            <li>Click the button below to open the Stockly app in your Shopify admin.</li>
+            <li>Shopify will automatically renew your secure API token on load.</li>
+            <li>Your inventory alerts and purchase orders will continue running seamlessly!</li>
+          </ol>
+        </td></tr>
+      </table>
+
+      <!-- Action Button -->
+      <div style="text-align:center;margin:28px 0 16px;">
+        <a href="${esc(data.appUrl)}" style="display:inline-block;background:${accent};color:#fff;font-size:15px;font-weight:700;text-decoration:none;padding:14px 34px;border-radius:8px;box-shadow:0 4px 14px rgba(79,70,229,0.35);">
+          ${isExpired ? "Reconnect Stockly Now &rarr;" : "Open Stockly &amp; Refresh Connection &rarr;"}
+        </a>
+      </div>
+
+      <p style="font-size:12px;color:#94a3b8;text-align:center;margin:12px 0 0;">
+        Need help? Reply directly to this email and our support team will assist you immediately.
+      </p>
+    </td></tr>
+  `;
+
+  return { subject, html: shell(subject, body, brand, 620) };
+}
+
+

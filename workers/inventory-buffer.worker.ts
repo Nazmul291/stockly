@@ -54,6 +54,7 @@ import {
   checkAndRevokeExpiredPromoWebhooks,
   checkAndSendAbandonedInstallPromoOffers,
 } from "../app/services/promotions.server.js";
+import { checkAndSendTokenExpiryReminders } from "../app/services/shops.server.js";
 
 // ── pg-boss instance ──────────────────────────────────────────────────────────
 const boss = new PgBoss({ connectionString: process.env.DATABASE_URL! });
@@ -275,13 +276,19 @@ await boss.work<Record<string, never>>(PROMOTIONS_CRON_QUEUE_NAME, async () => {
   try {
     const reminderResult = await checkAndSendPromoExpiryReminders();
     const webhookResult = await checkAndRevokeExpiredPromoWebhooks();
-    if (reminderResult.sent > 0 || webhookResult.revoked > 0) {
+    const tokenExpiryResult = await checkAndSendTokenExpiryReminders();
+    if (
+      reminderResult.sent > 0 ||
+      webhookResult.revoked > 0 ||
+      tokenExpiryResult.warning7dSent > 0 ||
+      tokenExpiryResult.warning1dSent > 0
+    ) {
       console.log(
-        `[Promotions] Processed: ${reminderResult.sent} reminder(s) sent, ${webhookResult.revoked} webhook(s) revoked`,
+        `[Promotions & Maintenance] Processed: ${reminderResult.sent} promo reminder(s), ${webhookResult.revoked} webhook(s) revoked, ${tokenExpiryResult.warning7dSent} token 7d warnings, ${tokenExpiryResult.warning1dSent} token 24h warnings`,
       );
     }
   } catch (err) {
-    console.error("[Promotions] Worker task failed:", err instanceof Error ? err.message : err);
+    console.error("[Promotions & Maintenance] Worker task failed:", err instanceof Error ? err.message : err);
   }
 });
 
