@@ -15,11 +15,13 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
     case "SHOP_REDACT":
       // Delete all store data when a merchant uninstalls and requests erasure.
-      // SyncState and InventoryBuffer have no FK to Session, so they must be
-      // deleted explicitly. All other models cascade from Session.
+      // SyncState, InventoryBuffer, PromotionalLead, and ChatConversation have no FK to Session,
+      // so they must be deleted explicitly. All other models cascade from Session.
       await prisma.$transaction([
         prisma.inventoryBuffer.deleteMany({ where: { shop } }),
         prisma.syncState.deleteMany({ where: { shop } }),
+        prisma.chatConversation.deleteMany({ where: { shopId: shop } }),
+        prisma.promotionalLead.deleteMany({ where: { shop } }),
         prisma.alertHistory.deleteMany({ where: { shop } }),
         prisma.inventoryTracking.deleteMany({ where: { shop } }),
         prisma.storeSettings.deleteMany({ where: { shop } }),
