@@ -62,6 +62,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     shops: result.shops.map((s) => ({
       ...s,
       tokenExpiresAt: s.tokenExpiresAt?.toISOString() ?? null,
+      refreshTokenExpiresAt: s.refreshTokenExpiresAt?.toISOString() ?? null,
       installedAt: s.installedAt.toISOString(),
       updatedAt: s.updatedAt.toISOString(),
     })),
@@ -230,71 +231,93 @@ export default function AdminShopsRoute() {
     setPromoDuration(14);
   };
 
-  const renderTokenBadge = (status: TokenStatus, daysRemaining: number | null, expiresAt: string | null) => {
+  const renderTokenBadge = (
+    status: TokenStatus,
+    daysRemaining: number | null,
+    expiresAt: string | null,
+    hasRefreshToken?: boolean
+  ) => {
     if (status === "ACTIVE") {
       return (
-        <span
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 4,
-            padding: "3px 8px",
-            borderRadius: 12,
-            fontSize: 11.5,
-            fontWeight: 600,
-            background: "#ecfdf5",
-            color: "#065f46",
-            border: "1px solid #a7f3d0",
-          }}
-          title={expiresAt ? `Expires: ${new Date(expiresAt).toLocaleDateString()}` : "Permanent / No Expiry"}
-        >
-          <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#10b981" }} />
-          Active {daysRemaining !== null ? `(${daysRemaining}d)` : ""}
-        </span>
+        <div>
+          <span
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 4,
+              padding: "3px 8px",
+              borderRadius: 12,
+              fontSize: 11.5,
+              fontWeight: 600,
+              background: "#ecfdf5",
+              color: "#065f46",
+              border: "1px solid #a7f3d0",
+            }}
+            title={expiresAt ? `Active Connection. Expires: ${new Date(expiresAt).toLocaleDateString()}` : "Permanent / No Expiry"}
+          >
+            <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#10b981" }} />
+            Active {daysRemaining !== null ? `(${daysRemaining}d)` : ""}
+          </span>
+          {hasRefreshToken && (
+            <div style={{ fontSize: 10.5, color: "#059669", marginTop: 2, fontWeight: 500 }}>
+              🔄 90d auto-renewing
+            </div>
+          )}
+        </div>
       );
     }
     if (status === "EXPIRING_SOON") {
       return (
-        <span
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 4,
-            padding: "3px 8px",
-            borderRadius: 12,
-            fontSize: 11.5,
-            fontWeight: 600,
-            background: "#fffbeb",
-            color: "#92400e",
-            border: "1px solid #fde68a",
-          }}
-          title={expiresAt ? `Expires: ${new Date(expiresAt).toLocaleDateString()}` : "Expiring soon"}
-        >
-          <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#f59e0b" }} />
-          Expiring in {daysRemaining ?? 0}d
-        </span>
+        <div>
+          <span
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 4,
+              padding: "3px 8px",
+              borderRadius: 12,
+              fontSize: 11.5,
+              fontWeight: 600,
+              background: "#fffbeb",
+              color: "#92400e",
+              border: "1px solid #fde68a",
+            }}
+            title={expiresAt ? `Expires: ${new Date(expiresAt).toLocaleDateString()}` : "Expiring soon"}
+          >
+            <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#f59e0b" }} />
+            Expiring in {daysRemaining ?? 0}d
+          </span>
+          <div style={{ fontSize: 10.5, color: "#d97706", marginTop: 2 }}>
+            Needs merchant login
+          </div>
+        </div>
       );
     }
     if (status === "EXPIRED") {
       return (
-        <span
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 4,
-            padding: "3px 8px",
-            borderRadius: 12,
-            fontSize: 11.5,
-            fontWeight: 600,
-            background: "#fef2f2",
-            color: "#991b1b",
-            border: "1px solid #fecaca",
-          }}
-          title={expiresAt ? `Expired: ${new Date(expiresAt).toLocaleDateString()}` : "Expired token"}
-        >
-          <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#ef4444" }} />
-          Expired
-        </span>
+        <div>
+          <span
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 4,
+              padding: "3px 8px",
+              borderRadius: 12,
+              fontSize: 11.5,
+              fontWeight: 600,
+              background: "#fef2f2",
+              color: "#991b1b",
+              border: "1px solid #fecaca",
+            }}
+            title={expiresAt ? `Expired on: ${new Date(expiresAt).toLocaleDateString()}` : "Expired token"}
+          >
+            <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#ef4444" }} />
+            Expired
+          </span>
+          <div style={{ fontSize: 10.5, color: "#dc2626", marginTop: 2 }}>
+            Requires reconnection
+          </div>
+        </div>
       );
     }
     return (
@@ -571,7 +594,12 @@ export default function AdminShopsRoute() {
 
                       {/* Access Token Status */}
                       <td style={adminTd}>
-                        {renderTokenBadge(s.tokenStatus as TokenStatus, s.tokenDaysRemaining, s.tokenExpiresAt)}
+                        {renderTokenBadge(
+                          s.tokenStatus as TokenStatus,
+                          s.tokenDaysRemaining,
+                          s.tokenExpiresAt,
+                          s.hasRefreshToken
+                        )}
                       </td>
 
                       {/* Inventory Data */}

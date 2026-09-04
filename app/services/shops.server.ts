@@ -36,8 +36,10 @@ export interface ShopAdminRow {
   isPromotionalActive: boolean;
   promotionalDaysRemaining: number;
   hasAccessToken: boolean;
+  hasRefreshToken: boolean;
   tokenStatus: TokenStatus;
   tokenExpiresAt: Date | null;
+  refreshTokenExpiresAt: Date | null;
   tokenDaysRemaining: number | null;
   trackedProductsCount: number;
   alertsCount: number;
@@ -91,16 +93,30 @@ export async function getShopsAdmin(options?: {
   }
 
   if (tokenFilter === "NO_TOKEN") {
-    where.OR = [{ accessToken: null }, { accessToken: "" }];
+    where.OR = [{ accessToken: { equals: null } }, { accessToken: "" }];
   } else if (tokenFilter === "EXPIRED") {
-    where.accessToken = { not: null };
-    where.expires = { lte: now };
+    where.accessToken = { not: null, notIn: [""] };
+    where.OR = [
+      { refreshTokenExpires: { lte: now } },
+      { AND: [{ refreshTokenExpires: { equals: null } }, { expires: { lte: now } }] },
+    ];
   } else if (tokenFilter === "EXPIRING_SOON") {
-    where.accessToken = { not: null };
-    where.expires = { gt: now, lte: in7Days };
+    where.accessToken = { not: null, notIn: [""] };
+    where.OR = [
+      { refreshTokenExpires: { gt: now, lte: in7Days } },
+      { AND: [{ refreshTokenExpires: { equals: null } }, { expires: { gt: now, lte: in7Days } }] },
+    ];
   } else if (tokenFilter === "ACTIVE") {
-    where.accessToken = { not: null };
-    where.OR = [{ expires: null }, { expires: { gt: in7Days } }];
+    where.accessToken = { not: null, notIn: [""] };
+    where.OR = [
+      { refreshTokenExpires: { gt: in7Days } },
+      {
+        AND: [
+          { refreshTokenExpires: { equals: null } },
+          { OR: [{ expires: { equals: null } }, { expires: { gt: in7Days } }] },
+        ],
+      },
+    ];
   }
 
   const [
@@ -139,26 +155,32 @@ export async function getShopsAdmin(options?: {
     prisma.session.count({
       where: {
         isOnline: false,
-        accessToken: { not: null },
-        expires: { gt: now, lte: in7Days },
+        accessToken: { not: null, notIn: [""] },
+        OR: [
+          { refreshTokenExpires: { gt: now, lte: in7Days } },
+          { AND: [{ refreshTokenExpires: { equals: null } }, { expires: { gt: now, lte: in7Days } }] },
+        ],
       },
     }),
     prisma.session.count({
       where: {
         isOnline: false,
-        accessToken: { not: null },
-        expires: { lte: now },
+        accessToken: { not: null, notIn: [""] },
+        OR: [
+          { refreshTokenExpires: { lte: now } },
+          { AND: [{ refreshTokenExpires: { equals: null } }, { expires: { lte: now } }] },
+        ],
       },
     }),
     prisma.session.count({
       where: {
         isOnline: false,
-        OR: [{ accessToken: null }, { accessToken: "" }],
+        OR: [{ accessToken: { equals: null } }, { accessToken: "" }],
       },
     }),
   ]);
 
-  // Enrich with promotional status
+  // Enrich with promotional status and effective token expiry
   const enrichedRows: ShopAdminRow[] = await Promise.all(
     sessions.map(async (s) => {
       const promo = await getPromotionalStatus(s.shop);
@@ -170,12 +192,16 @@ export async function getShopsAdmin(options?: {
       let tokenStatus: TokenStatus = "ACTIVE";
       let tokenDaysRemaining: number | null = null;
 
+      // Effective connection expiration is governed by the 90-day refreshTokenExpires
+      // (or fallback to expires if no refresh token).
+      const effectiveExpiresAt = s.refreshTokenExpires ?? s.expires;
+
       if (!s.accessToken || s.accessToken.trim() === "") {
         tokenStatus = "NO_TOKEN";
-      } else if (s.expires) {
-        const expiresTime = new Date(s.expires).getTime();
+      } else if (effectiveExpiresAt) {
+        const expiresTime = new Date(effectiveExpiresAt).getTime();
         const diffMs = expiresTime - now.getTime();
-        tokenDaysRemaining = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+        tokenDaysRemaining = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
 
         if (diffMs <= 0) {
           tokenStatus = "EXPIRED";
@@ -184,6 +210,9 @@ export async function getShopsAdmin(options?: {
         } else {
           tokenStatus = "ACTIVE";
         }
+      } else {
+        // Permanent token / No expiration set
+        tokenStatus = "ACTIVE";
       }
 
       return {
@@ -195,8 +224,10 @@ export async function getShopsAdmin(options?: {
         isPromotionalActive: promo.isPromotionalActive,
         promotionalDaysRemaining: promo.daysRemaining,
         hasAccessToken: Boolean(s.accessToken && s.accessToken.trim() !== ""),
+        hasRefreshToken: Boolean(s.refreshToken && s.refreshToken.trim() !== ""),
         tokenStatus,
-        tokenExpiresAt: s.expires,
+        tokenExpiresAt: effectiveExpiresAt,
+        refreshTokenExpiresAt: s.refreshTokenExpires,
         tokenDaysRemaining,
         trackedProductsCount: s._count.inventoryTracking,
         alertsCount: s._count.alertHistory,
@@ -394,87 +425,94 @@ export async function checkAndSendTokenExpiryReminders(): Promise<{
   let warning1dSent = 0;
   const errors: string[] = [];
 
-  // 1. Check 7-day token expiration warnings
-  const expiring7d = await prisma.session.findMany({
+  // Query all active offline sessions with tokens
+  const candidateSessions = await prisma.session.findMany({
     where: {
       isOnline: false,
-      accessToken: { not: null },
-      expires: { gt: in24Hours, lte: in7Days },
-      tokenExpiryWarning7dSentAt: null,
+      accessToken: { not: null, notIn: [""] },
+      OR: [
+        { refreshTokenExpires: { not: null } },
+        { expires: { not: null } },
+      ],
     },
   });
 
-  for (const session of expiring7d) {
-    try {
-      const email =
-        session.email && !session.email.endsWith("@shopify-merchant.com")
-          ? session.email
-          : await getCachedShopEmail(session.shop);
+  for (const session of candidateSessions) {
+    const effectiveExpiresAt = session.refreshTokenExpires ?? session.expires;
+    if (!effectiveExpiresAt) continue;
 
-      if (!email || email.endsWith("@shopify-merchant.com")) continue;
+    const diffMs = new Date(effectiveExpiresAt).getTime() - now.getTime();
+    if (diffMs <= 0) continue; // Already expired
 
-      const storeName = (await getCachedShopName(session.shop)) || deriveShopDisplayName(session.shop);
-      const res = await sendTokenExpiryWarningEmail({
-        shop: session.shop,
-        storeName,
-        ownerEmail: email,
-        tokenExpiresAt: session.expires,
-        daysRemaining: 7,
-      });
+    // 1. Check 7-day token expiration warnings (> 24 hours and <= 7 days)
+    if (diffMs > 24 * 60 * 60 * 1000 && diffMs <= 7 * 24 * 60 * 60 * 1000) {
+      if (session.tokenExpiryWarning7dSentAt) continue; // already sent 7d warning
 
-      if (res.success) {
-        await prisma.session.update({
-          where: { shop: session.shop },
-          data: { tokenExpiryWarning7dSentAt: now },
+      try {
+        const email =
+          session.email && !session.email.endsWith("@shopify-merchant.com")
+            ? session.email
+            : await getCachedShopEmail(session.shop);
+
+        if (!email || email.endsWith("@shopify-merchant.com")) continue;
+
+        const storeName = (await getCachedShopName(session.shop)) || deriveShopDisplayName(session.shop);
+        const daysRemaining = Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
+        const res = await sendTokenExpiryWarningEmail({
+          shop: session.shop,
+          storeName,
+          ownerEmail: email,
+          tokenExpiresAt: effectiveExpiresAt,
+          daysRemaining,
         });
-        warning7dSent++;
-      } else if (res.error) {
-        errors.push(`[${session.shop}] 7d: ${res.error}`);
+
+        if (res.success) {
+          await prisma.session.update({
+            where: { shop: session.shop },
+            data: { tokenExpiryWarning7dSentAt: now },
+          });
+          warning7dSent++;
+        } else if (res.error) {
+          errors.push(`[${session.shop}] 7d: ${res.error}`);
+        }
+      } catch (err) {
+        errors.push(`[${session.shop}] 7d exception: ${err instanceof Error ? err.message : String(err)}`);
       }
-    } catch (err) {
-      errors.push(`[${session.shop}] 7d exception: ${err instanceof Error ? err.message : String(err)}`);
     }
-  }
 
-  // 2. Check 24-hour urgent token expiration warnings
-  const expiring1d = await prisma.session.findMany({
-    where: {
-      isOnline: false,
-      accessToken: { not: null },
-      expires: { gt: now, lte: in24Hours },
-      tokenExpiryWarning1dSentAt: null,
-    },
-  });
+    // 2. Check 24-hour urgent token expiration warnings (<= 24 hours)
+    if (diffMs <= 24 * 60 * 60 * 1000) {
+      if (session.tokenExpiryWarning1dSentAt) continue; // already sent 1d warning
 
-  for (const session of expiring1d) {
-    try {
-      const email =
-        session.email && !session.email.endsWith("@shopify-merchant.com")
-          ? session.email
-          : await getCachedShopEmail(session.shop);
+      try {
+        const email =
+          session.email && !session.email.endsWith("@shopify-merchant.com")
+            ? session.email
+            : await getCachedShopEmail(session.shop);
 
-      if (!email || email.endsWith("@shopify-merchant.com")) continue;
+        if (!email || email.endsWith("@shopify-merchant.com")) continue;
 
-      const storeName = (await getCachedShopName(session.shop)) || deriveShopDisplayName(session.shop);
-      const res = await sendTokenExpiryWarningEmail({
-        shop: session.shop,
-        storeName,
-        ownerEmail: email,
-        tokenExpiresAt: session.expires,
-        daysRemaining: 1,
-      });
-
-      if (res.success) {
-        await prisma.session.update({
-          where: { shop: session.shop },
-          data: { tokenExpiryWarning1dSentAt: now },
+        const storeName = (await getCachedShopName(session.shop)) || deriveShopDisplayName(session.shop);
+        const res = await sendTokenExpiryWarningEmail({
+          shop: session.shop,
+          storeName,
+          ownerEmail: email,
+          tokenExpiresAt: effectiveExpiresAt,
+          daysRemaining: 1,
         });
-        warning1dSent++;
-      } else if (res.error) {
-        errors.push(`[${session.shop}] 1d: ${res.error}`);
+
+        if (res.success) {
+          await prisma.session.update({
+            where: { shop: session.shop },
+            data: { tokenExpiryWarning1dSentAt: now },
+          });
+          warning1dSent++;
+        } else if (res.error) {
+          errors.push(`[${session.shop}] 1d: ${res.error}`);
+        }
+      } catch (err) {
+        errors.push(`[${session.shop}] 1d exception: ${err instanceof Error ? err.message : String(err)}`);
       }
-    } catch (err) {
-      errors.push(`[${session.shop}] 1d exception: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
