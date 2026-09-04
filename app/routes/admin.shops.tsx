@@ -80,28 +80,26 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     if (intent === "create_manual_shop") {
       if (!shop) return { error: "Store domain is required." };
       const storeName = (form.get("storeName") as string) || undefined;
-      const ownerEmail = (form.get("ownerEmail") as string) || undefined;
-      const accessToken = (form.get("accessToken") as string) || undefined;
-      const planRaw = (form.get("plan") as string) || undefined;
+      const ownerEmail = ((form.get("ownerEmail") as string) || "").trim();
+      if (!ownerEmail || !ownerEmail.includes("@")) {
+        return { error: "A valid merchant contact email is required to send promotional access." };
+      }
       const promoDaysRaw = form.get("promoDays") as string;
-      const promoDays = promoDaysRaw ? parseInt(promoDaysRaw, 10) : undefined;
+      const promoDays = promoDaysRaw ? parseInt(promoDaysRaw, 10) : 14;
       const sendWelcomeEmail = form.get("sendWelcomeEmail") === "true";
 
       const res = await createManualShop({
         shop,
         storeName,
         ownerEmail,
-        accessToken,
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        plan: (planRaw as any) || null,
-        promoDays: promoDays && !isNaN(promoDays) ? promoDays : undefined,
+        promoDays: promoDays && !isNaN(promoDays) ? promoDays : 14,
         sendWelcomeEmail,
       });
 
       return {
-        success: `Store ${res.session.shop} created/updated successfully.${
-          res.emailSent ? " Welcome email dispatched." : ""
-        }${res.emailError ? ` (Email error: ${res.emailError})` : ""}`,
+        success: `Store ${res.session.shop} registered successfully.${
+          res.emailSent ? ` Promotional welcome email sent to ${ownerEmail}.` : ""
+        }${res.emailError ? ` (Email notice error: ${res.emailError})` : ""}`,
       };
     }
 
@@ -197,6 +195,13 @@ export default function AdminShopsRoute() {
   const [promoModalShop, setPromoModalShop] = useState<any | null>(null);
   const [deleteModalShop, setDeleteModalShop] = useState<string | null>(null);
 
+  // Add Store Modal Form State (Controlled for rock-solid typing and backspace handling)
+  const [addShopDomain, setAddShopDomain] = useState("");
+  const [addStoreName, setAddStoreName] = useState("");
+  const [addOwnerEmail, setAddOwnerEmail] = useState("");
+  const [addPromoDays, setAddPromoDays] = useState("14");
+  const [addSendEmail, setAddSendEmail] = useState(true);
+
   // Email Modal Form State
   const [emailCategory, setEmailCategory] = useState<"PROMOTIONAL" | "TOKEN_EXPIRY" | "STORE_HEALTH">("PROMOTIONAL");
   const [emailType, setEmailType] = useState<string>("free_access_offer");
@@ -217,6 +222,15 @@ export default function AdminShopsRoute() {
       setBanner({ tone: "error", msg: actionData.error });
     }
   }, [actionData]);
+
+  const handleOpenAddModal = () => {
+    setAddShopDomain("");
+    setAddStoreName("");
+    setAddOwnerEmail("");
+    setAddPromoDays("14");
+    setAddSendEmail(true);
+    setShowAddModal(true);
+  };
 
   const handleOpenEmailModal = (shopItem: any) => {
     setEmailModalShop(shopItem);
@@ -422,7 +436,7 @@ export default function AdminShopsRoute() {
               ⚡ Check Expiry Now
             </AdminButton>
           </Form>
-          <AdminButton variant="primary" onClick={() => setShowAddModal(true)}>
+          <AdminButton variant="primary" onClick={handleOpenAddModal}>
             ➕ Add Store Manually
           </AdminButton>
         </div>
@@ -481,6 +495,7 @@ export default function AdminShopsRoute() {
               type="search"
               name="q"
               defaultValue={query}
+              onKeyDown={(e) => e.stopPropagation()}
               placeholder="Search domain, store name, email..."
               style={{ ...adminInput, width: 260, padding: "7px 11px", fontSize: 13 }}
             />
@@ -725,7 +740,7 @@ export default function AdminShopsRoute() {
               borderRadius: 12,
               padding: 24,
               width: "100%",
-              maxWidth: 520,
+              maxWidth: 500,
               boxShadow: "0 20px 25px -5px rgba(0,0,0,0.1), 0 10px 10px -5px rgba(0,0,0,0.04)",
             }}
           >
@@ -734,6 +749,7 @@ export default function AdminShopsRoute() {
                 ➕ Register Store Manually
               </h2>
               <button
+                type="button"
                 onClick={() => setShowAddModal(false)}
                 style={{ background: "none", border: "none", fontSize: 18, cursor: "pointer", color: "#6b7280" }}
               >
@@ -750,8 +766,12 @@ export default function AdminShopsRoute() {
                   type="text"
                   name="shop"
                   required
-                  placeholder="e.g. quickstart-store.myshopify.com"
+                  value={addShopDomain}
+                  onChange={(e) => setAddShopDomain(e.target.value)}
+                  onKeyDown={(e) => e.stopPropagation()}
+                  placeholder="e.g. store-name.myshopify.com"
                   style={adminInput}
+                  autoComplete="off"
                 />
                 <span style={{ fontSize: 11, color: "#6b7280", marginTop: 3, display: "block" }}>
                   Enter the full myshopify domain or store handle.
@@ -763,62 +783,59 @@ export default function AdminShopsRoute() {
                 <input
                   type="text"
                   name="storeName"
+                  value={addStoreName}
+                  onChange={(e) => setAddStoreName(e.target.value)}
+                  onKeyDown={(e) => e.stopPropagation()}
                   placeholder="e.g. QuickStart Apparel"
                   style={adminInput}
+                  autoComplete="off"
                 />
               </div>
 
               <div style={{ marginBottom: 14 }}>
-                <label style={adminLabel}>Merchant Email (Optional)</label>
+                <label style={adminLabel}>Merchant Contact Email (Required) *</label>
                 <input
                   type="email"
                   name="ownerEmail"
-                  placeholder="e.g. owner@example.com"
+                  required
+                  value={addOwnerEmail}
+                  onChange={(e) => setAddOwnerEmail(e.target.value)}
+                  onKeyDown={(e) => e.stopPropagation()}
+                  placeholder="e.g. owner@store.com"
                   style={adminInput}
-                />
-              </div>
-
-              <div style={{ marginBottom: 14 }}>
-                <label style={adminLabel}>
-                  Shopify Offline Access Token (Optional)
-                </label>
-                <input
-                  type="password"
-                  name="accessToken"
-                  placeholder="shpat_xxxxxxxxxxxxxxxxxxxxx (or leave blank)"
-                  style={adminInput}
+                  autoComplete="off"
                 />
                 <span style={{ fontSize: 11, color: "#6b7280", marginTop: 3, display: "block" }}>
-                  Optional. If left blank, the store will be registered and will acquire a live token upon merchant login via App Bridge.
+                  Required to dispatch promotional access invitation &amp; claim link.
                 </span>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 14 }}>
-                <div>
-                  <label style={adminLabel}>Initial Plan</label>
-                  <select name="plan" style={adminInput}>
-                    <option value="">Free Tier</option>
-                    <option value="basic">Basic ($9.99/mo)</option>
-                    <option value="pro">Pro ($29.99/mo)</option>
-                    <option value="enterprise">Enterprise ($79.99/mo)</option>
-                  </select>
-                </div>
-                <div>
-                  <label style={adminLabel}>Promotional Free Trial</label>
-                  <select name="promoDays" defaultValue="14" style={adminInput}>
-                    <option value="0">None</option>
-                    <option value="7">7 Days Free</option>
-                    <option value="14">14 Days Free</option>
-                    <option value="30">30 Days Free</option>
-                    <option value="60">60 Days Free</option>
-                  </select>
-                </div>
+              <div style={{ marginBottom: 16 }}>
+                <label style={adminLabel}>Promotional Free Trial Offer *</label>
+                <select
+                  name="promoDays"
+                  value={addPromoDays}
+                  onChange={(e) => setAddPromoDays(e.target.value)}
+                  style={adminInput}
+                >
+                  <option value="7">7 Days Complimentary Full Access</option>
+                  <option value="14">14 Days Complimentary Full Access (Default)</option>
+                  <option value="30">30 Days Complimentary Full Access</option>
+                  <option value="60">60 Days Complimentary Full Access</option>
+                  <option value="90">90 Days Complimentary Full Access</option>
+                </select>
               </div>
 
               <div style={{ marginBottom: 20 }}>
                 <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 13 }}>
-                  <input type="checkbox" name="sendWelcomeEmail" value="true" defaultChecked />
-                  <span>Send Welcome / Claim Email immediately to the merchant</span>
+                  <input
+                    type="checkbox"
+                    name="sendWelcomeEmail"
+                    value="true"
+                    checked={addSendEmail}
+                    onChange={(e) => setAddSendEmail(e.target.checked)}
+                  />
+                  <span>Send Promotional Claim &amp; Welcome Email immediately</span>
                 </label>
               </div>
 
@@ -887,9 +904,11 @@ export default function AdminShopsRoute() {
                   name="overrideEmail"
                   value={overrideEmail}
                   onChange={(e) => setOverrideEmail(e.target.value)}
+                  onKeyDown={(e) => e.stopPropagation()}
                   required
                   placeholder="merchant@example.com"
                   style={adminInput}
+                  autoComplete="off"
                 />
               </div>
 
@@ -965,6 +984,7 @@ export default function AdminShopsRoute() {
                     name="durationDays"
                     value={promoDuration}
                     onChange={(e) => setPromoDuration(parseInt(e.target.value, 10) || 14)}
+                    onKeyDown={(e) => e.stopPropagation()}
                     min={1}
                     max={365}
                     style={adminInput}
