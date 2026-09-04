@@ -10,6 +10,8 @@ import {
   createManualPromotionalLead,
   sendPromoWelcomeEmail,
   deletePromotionalLead,
+  setPromotionalRemainingDays,
+  sendTestPromotionalEmail,
 } from "../services/promotions.server";
 import {
   AdminCard,
@@ -99,6 +101,38 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       };
     }
 
+    if (intent === "send_test_email") {
+      const emailType = (form.get("emailType") as "abandoned_install" | "promo_welcome" | "expiry_reminder_health") || "expiry_reminder_health";
+      const overrideEmail = (form.get("overrideEmail") as string) || undefined;
+
+      const res = await sendTestPromotionalEmail(shop, emailType, overrideEmail);
+      if (res.success) {
+        const labels: Record<string, string> = {
+          abandoned_install: "10-Min Abandoned Install Offer",
+          promo_welcome: "Promotional Welcome / Invite",
+          expiry_reminder_health: "Expiry Warning + Stock Health Report",
+        };
+        return {
+          success: `Test email (${labels[emailType] || emailType}) successfully sent to ${res.recipient}!`,
+        };
+      }
+      return { error: `Failed to send test email: ${res.error}` };
+    }
+
+    if (intent === "set_remaining_days") {
+      const days = parseInt((form.get("days") as string) ?? "1", 10);
+      if (isNaN(days)) {
+        return { error: "Invalid days value." };
+      }
+      const lead = await setPromotionalRemainingDays(shop, days);
+      const endsAtStr = lead.promotionalEndsAt
+        ? new Date(lead.promotionalEndsAt).toLocaleString()
+        : "Immediately Expired";
+      return {
+        success: `Successfully set promotional access for ${shop} to ${days} day(s) remaining (New expiry: ${endsAtStr}).`,
+      };
+    }
+
     if (intent === "send_welcome_email") {
       const lead = await prisma.promotionalLead.findUnique({ where: { shop } });
       if (!lead) {
@@ -170,12 +204,20 @@ export default function AdminPromotionsPage() {
   const [selectedDuration, setSelectedDuration] = useState("14");
   const [copiedNotification, setCopiedNotification] = useState<string | null>(null);
 
+  const [testEmailLead, setTestEmailLead] = useState<{ shop: string; storeName: string | null; ownerEmail: string } | null>(null);
+  const [setDaysLead, setSetDaysLead] = useState<{ shop: string; storeName: string | null; daysRemaining: number } | null>(null);
+  const [testEmailType, setTestEmailType] = useState<"expiry_reminder_health" | "abandoned_install" | "promo_welcome">("expiry_reminder_health");
+  const [overrideEmail, setOverrideEmail] = useState("");
+  const [setDaysValue, setSetDaysValue] = useState("1");
+
   const isSubmitting = navigation.state === "submitting";
 
-  // Auto-close modal when action completes successfully
+  // Auto-close modals when action completes successfully
   useEffect(() => {
     if (actionData && "success" in actionData && actionData.success) {
       setIsCreateModalOpen(false);
+      setTestEmailLead(null);
+      setSetDaysLead(null);
     }
   }, [actionData]);
 
@@ -446,30 +488,61 @@ export default function AdminPromotionsPage() {
                       </td>
                       <td style={{ ...adminTd, textAlign: "right" }}>
                         <div style={{ display: "inline-flex", gap: 6, alignItems: "center", justifyContent: "flex-end" }}>
-                          {/* Send / Resend Welcome Email */}
-                          {hasRealEmail && (
-                            <Form method="post" style={{ display: "inline" }}>
-                              <input type="hidden" name="intent" value="send_welcome_email" />
-                              <input type="hidden" name="shop" value={lead.shop} />
-                              <button
-                                type="submit"
-                                disabled={isSubmitting}
-                                title="Send or resend promotional welcome email"
-                                style={{
-                                  background: "#f0fdf4",
-                                  border: "1px solid #bbf7d0",
-                                  borderRadius: 6,
-                                  padding: "4px 8px",
-                                  fontSize: 11.5,
-                                  fontWeight: 600,
-                                  cursor: "pointer",
-                                  color: "#166534",
-                                }}
-                              >
-                                ✉️ Email
-                              </button>
-                            </Form>
-                          )}
+                          {/* Send Test Promotional Email Modal Trigger */}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTestEmailLead({
+                                shop: lead.shop,
+                                storeName: lead.storeName,
+                                ownerEmail: hasRealEmail ? lead.ownerEmail : "",
+                              });
+                              setOverrideEmail(hasRealEmail ? lead.ownerEmail : "");
+                              setTestEmailType("expiry_reminder_health");
+                            }}
+                            title="Send test promotional email (Expiry warning, 10m abandoned, welcome)"
+                            style={{
+                              background: "#f0fdf4",
+                              border: "1px solid #bbf7d0",
+                              borderRadius: 6,
+                              padding: "4px 8px",
+                              fontSize: 11.5,
+                              fontWeight: 600,
+                              cursor: "pointer",
+                              color: "#166534",
+                            }}
+                          >
+                            ✉️ Send Email
+                          </button>
+
+                          {/* Set Remaining Days Modal Trigger */}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const remaining = lead.promotionalEndsAt
+                                ? Math.max(0, Math.ceil((new Date(lead.promotionalEndsAt).getTime() - Date.now()) / 86400000))
+                                : 14;
+                              setSetDaysLead({
+                                shop: lead.shop,
+                                storeName: lead.storeName,
+                                daysRemaining: remaining,
+                              });
+                              setSetDaysValue(String(remaining || 1));
+                            }}
+                            title="Set remaining trial days to test 24h / 48h / expired warning"
+                            style={{
+                              background: "#e0e7ff",
+                              border: "1px solid #c7d2fe",
+                              borderRadius: 6,
+                              padding: "4px 8px",
+                              fontSize: 11.5,
+                              fontWeight: 600,
+                              cursor: "pointer",
+                              color: "#3730a3",
+                            }}
+                          >
+                            ⏱️ Set Days
+                          </button>
 
                           {/* Toggle Status */}
                           <Form method="post" style={{ display: "inline" }}>
@@ -779,6 +852,262 @@ export default function AdminPromotionsPage() {
                   disabled={isSubmitting}
                 >
                   {isSubmitting ? "Granting…" : "Grant Access & Send Email"}
+                </AdminButton>
+              </div>
+            </Form>
+          </div>
+        </div>
+      )}
+
+      {/* Send Test Email Modal */}
+      {testEmailLead && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(0, 0, 0, 0.45)",
+            backdropFilter: "blur(2px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 1000,
+            padding: 16,
+          }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setTestEmailLead(null);
+          }}
+        >
+          <div
+            style={{
+              background: "#fff",
+              borderRadius: 12,
+              boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)",
+              maxWidth: 520,
+              width: "100%",
+              padding: 24,
+              boxSizing: "border-box",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 16 }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: "#111827" }}>
+                  ✉️ Send Test Promotional Email
+                </h3>
+                <p style={{ margin: "4px 0 0", fontSize: 13, color: "#6b7280" }}>
+                  Target store: <strong>{testEmailLead.storeName || testEmailLead.shop}</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTestEmailLead(null)}
+                style={{
+                  background: "transparent",
+                  border: "none",
+                  fontSize: 20,
+                  cursor: "pointer",
+                  color: "#9ca3af",
+                  lineHeight: 1,
+                  padding: "2px 6px",
+                }}
+              >
+                &times;
+              </button>
+            </div>
+
+            <Form method="post">
+              <input type="hidden" name="intent" value="send_test_email" />
+              <input type="hidden" name="shop" value={testEmailLead.shop} />
+
+              <div style={{ marginBottom: 14 }}>
+                <label style={adminLabel}>Select Email Topic / Template</label>
+                <select
+                  name="emailType"
+                  value={testEmailType}
+                  onChange={(e) => setTestEmailType(e.target.value as "expiry_reminder_health" | "abandoned_install" | "promo_welcome")}
+                  style={adminInput}
+                >
+                  <option value="expiry_reminder_health">
+                    ⏳ Expiry Warning (1-2 Days Left) + Live Stock Health Report (Recommended)
+                  </option>
+                  <option value="abandoned_install">
+                    🎁 10-Minute Abandoned Install Promo Offer
+                  </option>
+                  <option value="promo_welcome">
+                    🎉 Promotional Enterprise Welcome / Invite Offer
+                  </option>
+                </select>
+                <span style={{ fontSize: 11.5, color: "#9ca3af", marginTop: 4, display: "block" }}>
+                  {testEmailType === "expiry_reminder_health" &&
+                    "Generates live out-of-stock and low-stock product metrics and sends trial ending warning with upgrade button."}
+                  {testEmailType === "abandoned_install" &&
+                    "Sends the 14-day Enterprise welcome gift offer sent 10 minutes after initial install."}
+                  {testEmailType === "promo_welcome" &&
+                    "Sends the standard Enterprise promotional activation email with feature breakdown."}
+                </span>
+              </div>
+
+              <div style={{ marginBottom: 20 }}>
+                <label style={adminLabel}>
+                  Recipient Email <span style={{ color: "#dc2626" }}>*</span>
+                </label>
+                <input
+                  type="email"
+                  name="overrideEmail"
+                  value={overrideEmail}
+                  onChange={(e) => setOverrideEmail(e.target.value)}
+                  required
+                  placeholder="e.g. merchant@example.com"
+                  style={adminInput}
+                />
+                <span style={{ fontSize: 11.5, color: "#9ca3af", marginTop: 3, display: "block" }}>
+                  Defaults to the store owner's email address on file.
+                </span>
+              </div>
+
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+                <AdminButton
+                  variant="secondary"
+                  onClick={() => setTestEmailLead(null)}
+                  disabled={isSubmitting}
+                >
+                  Cancel
+                </AdminButton>
+                <AdminButton
+                  type="submit"
+                  variant="primary"
+                  disabled={isSubmitting || !overrideEmail}
+                >
+                  {isSubmitting ? "Sending…" : "🚀 Send Email Now"}
+                </AdminButton>
+              </div>
+            </Form>
+          </div>
+        </div>
+      )}
+
+      {/* Set Remaining Days Modal */}
+      {setDaysLead && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(0, 0, 0, 0.45)",
+            backdropFilter: "blur(2px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 1000,
+            padding: 16,
+          }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSetDaysLead(null);
+          }}
+        >
+          <div
+            style={{
+              background: "#fff",
+              borderRadius: 12,
+              boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)",
+              maxWidth: 480,
+              width: "100%",
+              padding: 24,
+              boxSizing: "border-box",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 16 }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: "#111827" }}>
+                  ⏱️ Adjust Remaining Promotional Days
+                </h3>
+                <p style={{ margin: "4px 0 0", fontSize: 13, color: "#6b7280" }}>
+                  Target store: <strong>{setDaysLead.storeName || setDaysLead.shop}</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSetDaysLead(null)}
+                style={{
+                  background: "transparent",
+                  border: "none",
+                  fontSize: 20,
+                  cursor: "pointer",
+                  color: "#9ca3af",
+                  lineHeight: 1,
+                  padding: "2px 6px",
+                }}
+              >
+                &times;
+              </button>
+            </div>
+
+            <Form method="post">
+              <input type="hidden" name="intent" value="set_remaining_days" />
+              <input type="hidden" name="shop" value={setDaysLead.shop} />
+
+              <div style={{ marginBottom: 14 }}>
+                <label style={adminLabel}>Quick Preset Days (For Testing)</label>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginBottom: 12 }}>
+                  {[
+                    { label: "1 Day (24h warning)", val: "1" },
+                    { label: "2 Days (48h warning)", val: "2" },
+                    { label: "7 Days (1 Week)", val: "7" },
+                    { label: "14 Days (Full Trial)", val: "14" },
+                    { label: "30 Days (1 Month)", val: "30" },
+                    { label: "0 Days (Expired)", val: "0" },
+                  ].map((preset) => (
+                    <button
+                      key={preset.val}
+                      type="button"
+                      onClick={() => setSetDaysValue(preset.val)}
+                      style={{
+                        padding: "8px 10px",
+                        borderRadius: 6,
+                        border: setDaysValue === preset.val ? `2px solid ${ADMIN_ACCENT}` : "1px solid #d1d5db",
+                        background: setDaysValue === preset.val ? "#eef2ff" : "#fff",
+                        color: setDaysValue === preset.val ? ADMIN_ACCENT : "#374151",
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: "pointer",
+                        textAlign: "center",
+                      }}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div style={{ marginBottom: 20 }}>
+                <label style={adminLabel}>Days Remaining</label>
+                <input
+                  type="number"
+                  name="days"
+                  min="0"
+                  max="365"
+                  value={setDaysValue}
+                  onChange={(e) => setSetDaysValue(e.target.value)}
+                  required
+                  style={adminInput}
+                />
+                <span style={{ fontSize: 11.5, color: "#9ca3af", marginTop: 4, display: "block" }}>
+                  Setting to <strong>1</strong> or <strong>2</strong> simulates the trial expiring in 24h/48h so you can test the pre-expiration health digest email flow.
+                </span>
+              </div>
+
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+                <AdminButton
+                  variant="secondary"
+                  onClick={() => setSetDaysLead(null)}
+                  disabled={isSubmitting}
+                >
+                  Cancel
+                </AdminButton>
+                <AdminButton
+                  type="submit"
+                  variant="primary"
+                  disabled={isSubmitting}
+                >
+                  {isSubmitting ? "Updating…" : "⏱️ Update Expiry Date"}
                 </AdminButton>
               </div>
             </Form>
