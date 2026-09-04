@@ -1,11 +1,14 @@
 import type { LoaderFunctionArgs, ActionFunctionArgs } from "react-router";
 import { useLoaderData, useActionData, useNavigation, Form, useSearchParams } from "react-router";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import prisma from "../db.server";
 import { requireAdmin } from "../lib/admin-auth.server";
 import {
   getPromotionalLeadsAdmin,
   togglePromotionalSubscription,
   extendPromotionalAccess,
+  createManualPromotionalLead,
+  sendPromoWelcomeEmail,
 } from "../services/promotions.server";
 import {
   AdminCard,
@@ -13,6 +16,7 @@ import {
   AdminBanner,
   AdminStat,
   adminInput,
+  adminLabel,
   adminTh,
   adminTd,
   ADMIN_ACCENT,
@@ -63,6 +67,69 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   }
 
   try {
+    if (intent === "create_manual_promo") {
+      const storeName = (form.get("storeName") as string) || undefined;
+      const ownerEmail = (form.get("ownerEmail") as string) || undefined;
+      const durationSelect = form.get("durationDays") as string;
+      const customDays = form.get("customDurationDays") as string;
+      const durationDays =
+        durationSelect === "custom"
+          ? parseInt(customDays || "14", 10)
+          : parseInt(durationSelect || "14", 10);
+      const sendEmail = form.get("sendEmail") === "true";
+
+      const res = await createManualPromotionalLead({
+        shop,
+        storeName,
+        ownerEmail,
+        durationDays: isNaN(durationDays) || durationDays <= 0 ? 14 : durationDays,
+        sendEmail,
+      });
+
+      const expiryStr = res.lead.promotionalEndsAt
+        ? new Date(res.lead.promotionalEndsAt).toLocaleDateString("en-US", {
+            month: "short",
+            day: "numeric",
+            year: "numeric",
+          })
+        : "";
+
+      return {
+        success: `Successfully granted ${res.lead.promotionalDurationDays} days of Enterprise promotional access to ${res.lead.shop} (Expires: ${expiryStr}).${
+          res.emailSent
+            ? ` Welcome email sent to ${res.lead.ownerEmail}.`
+            : res.emailError
+            ? ` (Note: Welcome email could not be sent: ${res.emailError})`
+            : ""
+        }`,
+      };
+    }
+
+    if (intent === "send_welcome_email") {
+      const lead = await prisma.promotionalLead.findUnique({ where: { shop } });
+      if (!lead) {
+        return { error: `No promotional lead found for ${shop}.` };
+      }
+      if (!lead.ownerEmail || lead.ownerEmail.endsWith("@shopify-merchant.com")) {
+        return {
+          error: `No valid owner email on file for ${shop}. Please edit or grant promotional access with a valid email.`,
+        };
+      }
+
+      const res = await sendPromoWelcomeEmail({
+        shop: lead.shop,
+        storeName: lead.storeName,
+        ownerEmail: lead.ownerEmail,
+        durationDays: lead.promotionalDurationDays,
+        promotionalEndsAt: lead.promotionalEndsAt,
+      });
+
+      if (res.success) {
+        return { success: `Promotional welcome email sent to ${lead.ownerEmail}!` };
+      }
+      return { error: `Failed to send welcome email: ${res.error}` };
+    }
+
     if (intent === "toggle_subscription") {
       const currentStatus = form.get("currentStatus") as string;
       const targetStatus = currentStatus === "SUBSCRIBED" ? "UNSUBSCRIBED" : "SUBSCRIBED";
@@ -98,12 +165,22 @@ export default function AdminPromotionsPage() {
   const navigation = useNavigation();
   const [searchParams, setSearchParams] = useSearchParams();
 
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [selectedDuration, setSelectedDuration] = useState("14");
   const [copiedNotification, setCopiedNotification] = useState<string | null>(null);
+
   const isSubmitting = navigation.state === "submitting";
+
+  // Auto-close modal when action completes successfully
+  useEffect(() => {
+    if (actionData && "success" in actionData && actionData.success) {
+      setIsCreateModalOpen(false);
+    }
+  }, [actionData]);
 
   const handleCopyEmails = () => {
     const subscribedEmails = data.leads
-      .filter((l) => l.status === "SUBSCRIBED" && l.ownerEmail)
+      .filter((l) => l.status === "SUBSCRIBED" && l.ownerEmail && !l.ownerEmail.endsWith("@shopify-merchant.com"))
       .map((l) => l.ownerEmail);
 
     if (subscribedEmails.length === 0) {
@@ -151,7 +228,7 @@ export default function AdminPromotionsPage() {
 
   return (
     <>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
         <div>
           <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: "#111827" }}>
             Promotional Leads &amp; Free Access
@@ -160,9 +237,12 @@ export default function AdminPromotionsPage() {
             Persistent database of registered merchant leads, email subscription statuses, and promotional trial access.
           </p>
         </div>
-        <div style={{ display: "flex", gap: 8 }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <AdminButton variant="primary" onClick={() => setIsCreateModalOpen(true)}>
+            🎁 Grant Promotional Access
+          </AdminButton>
           <AdminButton variant="secondary" onClick={handleCopyEmails}>
-            📋 Copy Subscribed Emails
+            📋 Copy Emails
           </AdminButton>
           <AdminButton variant="secondary" onClick={handleExportCSV}>
             📥 Export CSV
@@ -252,6 +332,7 @@ export default function AdminPromotionsPage() {
                   const endsAt = lead.promotionalEndsAt ? new Date(lead.promotionalEndsAt).getTime() : 0;
                   const isPromoActive = endsAt > now;
                   const daysLeft = isPromoActive ? Math.max(1, Math.ceil((endsAt - now) / 86400000)) : 0;
+                  const hasRealEmail = lead.ownerEmail && !lead.ownerEmail.endsWith("@shopify-merchant.com");
 
                   return (
                     <tr key={lead.id} style={{ borderBottom: "1px solid #f3f4f6" }}>
@@ -269,12 +350,16 @@ export default function AdminPromotionsPage() {
                         </a>
                       </td>
                       <td style={adminTd}>
-                        <a
-                          href={`mailto:${lead.ownerEmail}`}
-                          style={{ color: "#374151", textDecoration: "none" }}
-                        >
-                          {lead.ownerEmail}
-                        </a>
+                        {hasRealEmail ? (
+                          <a
+                            href={`mailto:${lead.ownerEmail}`}
+                            style={{ color: "#374151", textDecoration: "none" }}
+                          >
+                            {lead.ownerEmail}
+                          </a>
+                        ) : (
+                          <span style={{ color: "#9ca3af", fontStyle: "italic", fontSize: 12 }}>None</span>
+                        )}
                       </td>
                       <td style={adminTd}>
                         <span
@@ -329,7 +414,32 @@ export default function AdminPromotionsPage() {
                         })}
                       </td>
                       <td style={{ ...adminTd, textAlign: "right" }}>
-                        <div style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+                        <div style={{ display: "inline-flex", gap: 6, alignItems: "center", justifyContent: "flex-end" }}>
+                          {/* Send / Resend Welcome Email */}
+                          {hasRealEmail && (
+                            <Form method="post" style={{ display: "inline" }}>
+                              <input type="hidden" name="intent" value="send_welcome_email" />
+                              <input type="hidden" name="shop" value={lead.shop} />
+                              <button
+                                type="submit"
+                                disabled={isSubmitting}
+                                title="Send or resend promotional welcome email"
+                                style={{
+                                  background: "#f0fdf4",
+                                  border: "1px solid #bbf7d0",
+                                  borderRadius: 6,
+                                  padding: "4px 8px",
+                                  fontSize: 11.5,
+                                  fontWeight: 600,
+                                  cursor: "pointer",
+                                  color: "#166534",
+                                }}
+                              >
+                                ✉️ Email
+                              </button>
+                            </Form>
+                          )}
+
                           {/* Toggle Status */}
                           <Form method="post" style={{ display: "inline" }}>
                             <input type="hidden" name="intent" value="toggle_subscription" />
@@ -350,7 +460,7 @@ export default function AdminPromotionsPage() {
                                 color: lead.status === "SUBSCRIBED" ? "#b91c1c" : "#047857",
                               }}
                             >
-                              {lead.status === "SUBSCRIBED" ? "Unsubscribe" : "Subscribe"}
+                              {lead.status === "SUBSCRIBED" ? "Unsub" : "Sub"}
                             </button>
                           </Form>
 
@@ -369,10 +479,10 @@ export default function AdminPromotionsPage() {
                                 background: "#fff",
                               }}
                             >
-                              <option value="7">+7 Days</option>
-                              <option value="14">+14 Days</option>
-                              <option value="30">+30 Days</option>
-                              <option value="60">+60 Days</option>
+                              <option value="7">+7d</option>
+                              <option value="14">+14d</option>
+                              <option value="30">+30d</option>
+                              <option value="60">+60d</option>
                             </select>
                             <button
                               type="submit"
@@ -436,6 +546,183 @@ export default function AdminPromotionsPage() {
           </div>
         )}
       </AdminCard>
+
+      {/* Grant Promotional Access Modal */}
+      {isCreateModalOpen && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(0, 0, 0, 0.45)",
+            backdropFilter: "blur(2px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 1000,
+            padding: 16,
+          }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsCreateModalOpen(false);
+          }}
+        >
+          <div
+            style={{
+              background: "#fff",
+              borderRadius: 12,
+              boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)",
+              maxWidth: 520,
+              width: "100%",
+              padding: 24,
+              boxSizing: "border-box",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 16 }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: "#111827" }}>
+                  🎁 Grant Promotional Full Access
+                </h3>
+                <p style={{ margin: "4px 0 0", fontSize: 13, color: "#6b7280" }}>
+                  Unlocks Enterprise access for the store and immediately sends a welcome email.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsCreateModalOpen(false)}
+                style={{
+                  background: "transparent",
+                  border: "none",
+                  fontSize: 20,
+                  cursor: "pointer",
+                  color: "#9ca3af",
+                  lineHeight: 1,
+                  padding: "2px 6px",
+                }}
+              >
+                &times;
+              </button>
+            </div>
+
+            <Form method="post">
+              <input type="hidden" name="intent" value="create_manual_promo" />
+
+              <div style={{ marginBottom: 14 }}>
+                <label style={adminLabel}>
+                  Shopify Store Domain / Handle <span style={{ color: "#dc2626" }}>*</span>
+                </label>
+                <input
+                  type="text"
+                  name="shop"
+                  required
+                  placeholder="mystore.myshopify.com or mystore"
+                  style={adminInput}
+                />
+                <span style={{ fontSize: 11.5, color: "#9ca3af", marginTop: 3, display: "block" }}>
+                  Enter full domain (e.g. store.myshopify.com) or just the shop name handle.
+                </span>
+              </div>
+
+              <div style={{ marginBottom: 14 }}>
+                <label style={adminLabel}>Store Display Name (Optional)</label>
+                <input
+                  type="text"
+                  name="storeName"
+                  placeholder="e.g. Acme Lifestyle Co."
+                  style={adminInput}
+                />
+              </div>
+
+              <div style={{ marginBottom: 14 }}>
+                <label style={adminLabel}>Store Owner / Merchant Email</label>
+                <input
+                  type="email"
+                  name="ownerEmail"
+                  placeholder="e.g. owner@example.com"
+                  style={adminInput}
+                />
+                <span style={{ fontSize: 11.5, color: "#9ca3af", marginTop: 3, display: "block" }}>
+                  Used to deliver the promotional welcome email and feature breakdown.
+                </span>
+              </div>
+
+              <div style={{ marginBottom: 14 }}>
+                <label style={adminLabel}>Promotional Duration</label>
+                <select
+                  name="durationDays"
+                  value={selectedDuration}
+                  onChange={(e) => setSelectedDuration(e.target.value)}
+                  style={adminInput}
+                >
+                  <option value="7">7 Days (1 Week)</option>
+                  <option value="14">14 Days (2 Weeks - Standard)</option>
+                  <option value="30">30 Days (1 Month)</option>
+                  <option value="60">60 Days (2 Months)</option>
+                  <option value="90">90 Days (3 Months)</option>
+                  <option value="180">180 Days (6 Months)</option>
+                  <option value="365">365 Days (1 Year)</option>
+                  <option value="custom">Custom Days…</option>
+                </select>
+              </div>
+
+              {selectedDuration === "custom" && (
+                <div style={{ marginBottom: 14 }}>
+                  <label style={adminLabel}>Custom Number of Days</label>
+                  <input
+                    type="number"
+                    name="customDurationDays"
+                    min="1"
+                    max="1000"
+                    defaultValue="45"
+                    style={adminInput}
+                  />
+                </div>
+              )}
+
+              <div
+                style={{
+                  background: "#f8fafc",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: 8,
+                  padding: "12px 14px",
+                  marginBottom: 20,
+                }}
+              >
+                <label style={{ display: "flex", alignItems: "flex-start", gap: 8, cursor: "pointer" }}>
+                  <input
+                    type="checkbox"
+                    name="sendEmail"
+                    value="true"
+                    defaultChecked
+                    style={{ marginTop: 2 }}
+                  />
+                  <div style={{ fontSize: 13, color: "#334155" }}>
+                    <strong>✉️ Send Welcome Email Immediately</strong>
+                    <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 2, lineHeight: 1.4 }}>
+                      Dispatches the branded enterprise unlock email with feature highlights and direct dashboard link.
+                    </div>
+                  </div>
+                </label>
+              </div>
+
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+                <AdminButton
+                  variant="secondary"
+                  onClick={() => setIsCreateModalOpen(false)}
+                  disabled={isSubmitting}
+                >
+                  Cancel
+                </AdminButton>
+                <AdminButton
+                  type="submit"
+                  variant="primary"
+                  disabled={isSubmitting}
+                >
+                  {isSubmitting ? "Granting…" : "Grant Access & Send Email"}
+                </AdminButton>
+              </div>
+            </Form>
+          </div>
+        </div>
+      )}
     </>
   );
 }

@@ -7,6 +7,7 @@ import { unauthenticated } from "../shopify.server";
 import { registerPaidWebhooks, revokePaidWebhooks } from "../lib/webhook-manager.server";
 import {
   getPromoExpiryReminderEmailTemplate,
+  getPromoWelcomeEmailTemplate,
   htmlToPlainText,
 } from "../lib/email-templates";
 import type { PromotionalStatus, PromotionalLead } from "@prisma/client";
@@ -127,6 +128,171 @@ export async function getPromotionalStatus(shop: string): Promise<PromotionalSta
 }
 
 /**
+ * Dispatches a promotional welcome email to a store owner.
+ */
+export async function sendPromoWelcomeEmail(data: {
+  shop: string;
+  storeName?: string | null;
+  ownerEmail: string;
+  durationDays: number;
+  promotionalEndsAt?: Date | null;
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    if (!data.ownerEmail || !data.ownerEmail.includes("@") || data.ownerEmail.endsWith("@shopify-merchant.com")) {
+      return { success: false, error: "Valid store owner email is required to send welcome message." };
+    }
+
+    const appHandle = process.env.SHOPIFY_API_KEY || "stock-alert";
+    const cleanShop = data.shop.replace(".myshopify.com", "");
+    const dashboardUrl = `https://admin.shopify.com/store/${cleanShop}/apps/${appHandle}/app`;
+
+    const storeName = data.storeName || deriveShopDisplayName(data.shop);
+    const expiryDateFormatted = data.promotionalEndsAt
+      ? new Date(data.promotionalEndsAt).toLocaleDateString("en-US", {
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+        })
+      : `${data.durationDays} days from now`;
+
+    const template = getPromoWelcomeEmailTemplate({
+      storeName,
+      shopDomain: data.shop,
+      durationDays: data.durationDays,
+      expiryDateFormatted,
+      dashboardUrl,
+    });
+
+    const senderEmail = process.env.EMAIL_FROM || process.env.EMAIL_USER || "support@stockly.app";
+    const transporter = getTransporter();
+
+    await transporter.sendMail({
+      from: `"Stockly" <${senderEmail}>`,
+      to: data.ownerEmail,
+      subject: template.subject,
+      html: template.html,
+      text: htmlToPlainText(template.html),
+    });
+
+    console.log(`[Promotions] Sent promo welcome email to ${data.ownerEmail} for shop ${data.shop}`);
+    return { success: true };
+  } catch (err) {
+    const errorMsg = err instanceof Error ? err.message : String(err);
+    console.error(`[Promotions] Failed to send welcome email to ${data.ownerEmail}:`, errorMsg);
+    return { success: false, error: errorMsg };
+  }
+}
+
+export interface CreateManualPromoInput {
+  shop: string;
+  storeName?: string;
+  ownerEmail?: string;
+  durationDays?: number;
+  sendEmail?: boolean;
+}
+
+/**
+ * Manually creates or grants promotional access for a store (Admin action).
+ * Immediately unlocks Enterprise access and sends a welcome email.
+ */
+export async function createManualPromotionalLead(
+  input: CreateManualPromoInput
+): Promise<{
+  lead: PromotionalLead;
+  emailSent: boolean;
+  emailError?: string;
+}> {
+  // Normalize and clean shop domain
+  let rawShop = (input.shop || "").trim().toLowerCase();
+  rawShop = rawShop.replace(/^https?:\/\//i, "").replace(/\/+$/, "");
+  if (!rawShop.includes(".")) {
+    rawShop = `${rawShop}.myshopify.com`;
+  }
+  const shop = rawShop;
+
+  if (!shop || !shop.includes(".")) {
+    throw new Error("A valid store domain (e.g. store.myshopify.com) is required.");
+  }
+
+  const duration =
+    input.durationDays && input.durationDays > 0
+      ? input.durationDays
+      : DEFAULT_PROMOTIONAL_DURATION_DAYS;
+
+  let storeName = input.storeName?.trim();
+  if (!storeName) {
+    storeName = (await getCachedShopName(shop)) || deriveShopDisplayName(shop);
+  }
+
+  let ownerEmail = input.ownerEmail?.trim();
+  if (!ownerEmail) {
+    ownerEmail = (await getCachedShopEmail(shop)) || "";
+  }
+
+  const now = new Date();
+  const endsAt = new Date(now.getTime() + duration * 24 * 60 * 60 * 1000);
+
+  const lead = await prisma.promotionalLead.upsert({
+    where: { shop },
+    update: {
+      storeName: storeName || undefined,
+      ownerEmail: ownerEmail || undefined,
+      status: "SUBSCRIBED",
+      promotionalDurationDays: duration,
+      promotionalGrantedAt: now,
+      promotionalEndsAt: endsAt,
+      promoExpiryReminderSentAt: null,
+      webhooksRevokedAt: null,
+      unsubscribedAt: null,
+    },
+    create: {
+      shop,
+      storeName: storeName || deriveShopDisplayName(shop),
+      ownerEmail: ownerEmail || `${shop}@shopify-merchant.com`,
+      status: "SUBSCRIBED",
+      promotionalDurationDays: duration,
+      promotionalGrantedAt: now,
+      promotionalEndsAt: endsAt,
+    },
+  });
+
+  // Best effort webhook registration in case the store has an active session
+  try {
+    const { admin } = await unauthenticated.admin(shop);
+    await registerPaidWebhooks(admin, shop);
+  } catch (err) {
+    console.warn(`[Promotions] Could not register webhooks for ${shop} during manual promo grant:`, err);
+  }
+
+  invalidatePromoCache(shop);
+  await invalidateShopCache(shop);
+
+  let emailSent = false;
+  let emailError: string | undefined;
+
+  const shouldSend = input.sendEmail !== false;
+  const targetEmail =
+    lead.ownerEmail && !lead.ownerEmail.endsWith("@shopify-merchant.com")
+      ? lead.ownerEmail
+      : "";
+
+  if (shouldSend && targetEmail) {
+    const mailResult = await sendPromoWelcomeEmail({
+      shop: lead.shop,
+      storeName: lead.storeName,
+      ownerEmail: targetEmail,
+      durationDays: lead.promotionalDurationDays,
+      promotionalEndsAt: lead.promotionalEndsAt,
+    });
+    emailSent = mailResult.success;
+    emailError = mailResult.error;
+  }
+
+  return { lead, emailSent, emailError };
+}
+
+/**
  * Enrolls or activates promotional full access for a shop.
  * Collects Store Name, Domain, and Store Owner Email into the persistent database.
  * Also registers paid webhooks so live updates work during the promotional trial.
@@ -180,6 +346,19 @@ export async function enrollPromotionalAccess(
 
   invalidatePromoCache(shop);
   await invalidateShopCache(shop);
+
+  // Send welcome email if store owner email is available
+  if (lead.ownerEmail && !lead.ownerEmail.endsWith("@shopify-merchant.com")) {
+    sendPromoWelcomeEmail({
+      shop: lead.shop,
+      storeName: lead.storeName,
+      ownerEmail: lead.ownerEmail,
+      durationDays: lead.promotionalDurationDays,
+      promotionalEndsAt: lead.promotionalEndsAt,
+    }).catch((err) => {
+      console.warn(`[Promotions] Async promo welcome email failed for ${lead.shop}:`, err);
+    });
+  }
 
   return lead;
 }
