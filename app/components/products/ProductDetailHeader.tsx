@@ -93,7 +93,7 @@ export function ProductDetailHeader({
                 gap: 5,
                 boxShadow: "0 1px 2px rgba(0,0,0,0.05)",
               }}
-              title="Detect supplier details from Shopify product metafields using Gemini AI"
+              title="Detect supplier details from Shopify product metafields using Stockly AI"
             >
               <span>🤖</span>
               <span>AI Detect Supplier</span>

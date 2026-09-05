@@ -257,9 +257,9 @@ export default function Docs() {
               <li><strong>Custom Carrier URLs</strong>: Enter proprietary courier links or private logistics tracking numbers with 1-click clipboard copy.</li>
             </ul>
 
-            <h2 id="ai-extractor">AI supplier & metadata extractor</h2>
+            <h2 id="ai-extractor">Stockly AI supplier & metadata extractor</h2>
             <p>
-              Powered by Google Gemini AI, Stockly can automatically parse product metafields, descriptions, and variant data to identify supplier names, platform URLs, and sourcing contacts in one click.
+              Powered by Stockly AI, Stockly can automatically parse product metafields, descriptions, and variant data to identify supplier names, platform URLs, and sourcing contacts in one click.
             </p>
 
             <h2 id="faq">FAQ</h2>

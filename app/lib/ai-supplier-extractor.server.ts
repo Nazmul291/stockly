@@ -122,8 +122,8 @@ export async function extractSupplierFromProductMetafields(
       confidence: 0,
       matchedMetafields: [],
       supplier: null,
-      explanation: "Gemini API key is not configured. Please set GEMINI_API_KEY.",
-      error: "GEMINI_NOT_CONFIGURED",
+      explanation: "Stockly AI service is not configured. Please set GEMINI_API_KEY.",
+      error: "STOCKLY_AI_NOT_CONFIGURED",
     };
   }
 

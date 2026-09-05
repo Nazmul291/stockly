@@ -201,7 +201,7 @@ export function AiSupplierExtractorModal({
                 Reading product metafields & analyzing with AI...
               </p>
               <p style={{ margin: 0, fontSize: 12, color: "#6b7280" }}>
-                Gemini is inspecting custom vendor keys, JSON payloads, and manufacturer tags.
+                Stockly AI is inspecting custom vendor keys, JSON payloads, and manufacturer tags.
               </p>
             </div>
           )}
