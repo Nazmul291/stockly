@@ -14,3 +14,6 @@ Shopify app for inventory stock alerts. Merchants get email/Slack notifications 
 **Why:** Worker process handles debounced alert delivery — Shopify fires many webhook events per inventory update; pg-boss collapses them via a 10-second debounce buffer stored in Postgres.
 
 **How to apply:** Understand that sync state is in-memory per web VM (breaks if web scales to >1 machine). Debounce correctness relies on pg_advisory_xact_lock inside a Prisma transaction. The worker must set PROCESS_TYPE=worker env var (done via npm scripts) to suppress autoSeedAdmin.
+
+**Business Contact:** Always use `info@nazmulcodes.org` for all public support, marketing, and legal policies (never personal email).
+

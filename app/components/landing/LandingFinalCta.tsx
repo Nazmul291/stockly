@@ -3,15 +3,29 @@ import { TRIAL_DAYS } from "../../lib/plan-limits";
 export function LandingFinalCta({ appStoreUrl }: { appStoreUrl: string }) {
   return (
     <section className="sa-finalCta">
-      <h2>Ready to stop losing sales to stockouts?</h2>
-      <a
-        className="sa-primaryButton"
-        href={appStoreUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        Add to Shopify — Free {TRIAL_DAYS}-day trial
-      </a>
+      <div className="sa-container">
+        <div className="sa-finalCtaCard">
+          <div className="sa-finalCtaGlow" />
+          <span className="sa-badge sa-badgeSuccess">Start in 2 Minutes</span>
+          <h2 className="sa-finalCtaHeading">Ready to Stop Losing Sales to Stockouts?</h2>
+          <p className="sa-finalCtaText">
+            Join growing Shopify & Shopify Plus brands that trust Stockly for real-time inventory alerts, sales velocity forecasts, and automated purchase orders.
+          </p>
+          <div className="sa-finalCtaActions">
+            <a
+              className="sa-primaryButton sa-primaryButtonLarge"
+              href={appStoreUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Add to Shopify — Free {TRIAL_DAYS}-day trial
+            </a>
+          </div>
+          <p className="sa-finalCtaNote">
+            ⚡ Instant 1-click install · Full access during trial · Cancel anytime
+          </p>
+        </div>
+      </div>
     </section>
   );
 }

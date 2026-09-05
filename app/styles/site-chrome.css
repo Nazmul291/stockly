@@ -1,236 +1,666 @@
-/* Shared LandingHeader/LandingFooter styles — used by both the marketing
-   landing page and any other public page (e.g. /blog) that reuses those
-   components, so the chrome never renders unstyled outside the homepage. */
+/* ==========================================================================
+   Stockly Shared Chrome & Marketing Design System
+   Used by LandingHeader, LandingFooter, LandingPricing, and all public pages
+   (/pricing, /docs, /blog, /privacy, /terms) to ensure flawless mobile-first UI.
+   ========================================================================== */
 
-/* ── Header ───────────────────────────────────────────────────────────── */
+/* Universal Box Sizing Reset */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+:root {
+  --sa-bg: #ffffff;
+  --sa-bg-subtle: #f8fafc;
+  --sa-bg-dark: #0f172a;
+  --sa-bg-dark-card: #1e293b;
+  --sa-border: #e2e8f0;
+  --sa-border-dark: #334155;
+  --sa-text-main: #0f172a;
+  --sa-text-muted: #64748b;
+  --sa-text-light: #f8fafc;
+  --sa-primary: #4f46e5;
+  --sa-primary-hover: #4338ca;
+  --sa-primary-light: #eef2ff;
+  --sa-accent-emerald: #10b981;
+  --sa-accent-amber: #f59e0b;
+  --sa-accent-rose: #f43f5e;
+  --sa-radius-sm: 8px;
+  --sa-radius-md: 12px;
+  --sa-radius-lg: 16px;
+  --sa-radius-xl: 24px;
+  --sa-shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --sa-shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  --sa-shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --sa-shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+  --sa-shadow-glow: 0 0 40px -10px rgba(79, 70, 229, 0.35);
+}
+
+/* ── Container ──────────────────────────────────────────────────────────── */
+
+.sa-container {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 16px;
+  box-sizing: border-box;
+}
+
+@media (min-width: 640px) {
+  .sa-container {
+    padding: 0 24px;
+  }
+}
+
+/* ── Responsive Visibility Helpers ───────────────────────────────────────── */
+
+.sa-showMobile {
+  display: flex;
+}
+
+@media (max-width: 767px) {
+  .sa-hideMobile {
+    display: none !important;
+  }
+}
+
+@media (min-width: 768px) {
+  .sa-showMobile {
+    display: none !important;
+  }
+}
+
+/* ── Typography & Badges ─────────────────────────────────────────────────── */
+
+.sa-sectionHeader {
+  text-align: center;
+  max-width: 760px;
+  margin: 0 auto 36px;
+}
+
+@media (min-width: 768px) {
+  .sa-sectionHeader {
+    margin-bottom: 56px;
+  }
+}
+
+.sa-sectionHeading {
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--sa-text-main);
+  letter-spacing: -0.025em;
+  margin: 12px 0;
+}
+
+@media (min-width: 768px) {
+  .sa-sectionHeading {
+    font-size: 36px;
+    margin: 16px 0;
+  }
+}
+
+.sa-sectionSub {
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--sa-text-muted);
+  margin: 0 0 32px;
+}
+
+@media (min-width: 768px) {
+  .sa-sectionSub {
+    font-size: 18px;
+    margin-bottom: 40px;
+  }
+}
+
+.sa-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 5px 12px;
+  border-radius: 9999px;
+}
+
+.sa-badgePrimary {
+  background: var(--sa-primary-light);
+  color: var(--sa-primary);
+}
+
+/* ── Buttons ─────────────────────────────────────────────────────────────── */
+
+.sa-primaryButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #4f46e5 0%, #4338ca 100%);
+  color: #ffffff !important;
+  font-weight: 600;
+  font-size: 15px;
+  padding: 13px 24px;
+  border-radius: var(--sa-radius-md);
+  text-decoration: none;
+  box-shadow: 0 4px 14px 0 rgba(79, 70, 229, 0.35);
+  transition: all 0.2s ease;
+  min-height: 46px;
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+.sa-primaryButton:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px 0 rgba(79, 70, 229, 0.45);
+}
+
+.sa-secondaryButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #ffffff;
+  color: var(--sa-text-main) !important;
+  font-weight: 600;
+  font-size: 15px;
+  padding: 13px 22px;
+  border: 1px solid var(--sa-border);
+  border-radius: var(--sa-radius-md);
+  text-decoration: none;
+  box-shadow: var(--sa-shadow-sm);
+  transition: all 0.2s ease;
+  min-height: 46px;
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+.sa-secondaryButton:hover {
+  background: var(--sa-bg-subtle);
+  border-color: #cbd5e1;
+  transform: translateY(-1px);
+}
+
+/* ── Sticky Header & Glassmorphism ───────────────────────────────────────── */
 
 .sa-header {
-  border-bottom: 1px solid #e5e7eb;
   position: sticky;
   top: 0;
-  background: #fff;
-  z-index: 10;
+  left: 0;
+  right: 0;
+  width: 100%;
+  z-index: 9999;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid rgba(226, 232, 240, 0.8);
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05);
+  box-sizing: border-box;
 }
 
 .sa-headerInner {
-  max-width: 1100px;
+  max-width: 1200px;
   margin: 0 auto;
-  padding: 16px 24px;
+  padding: 12px 16px;
   display: flex;
   align-items: center;
-  gap: 32px;
+  justify-content: space-between;
+  box-sizing: border-box;
+}
+
+@media (min-width: 640px) {
+  .sa-headerInner {
+    padding: 14px 24px;
+  }
 }
 
 .sa-brand {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-weight: 700;
-  font-size: 17px;
-  color: #111827;
+  gap: 12px;
+  text-decoration: none;
 }
 
 .sa-brandLogo {
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  box-shadow: 0 2px 8px rgba(79, 70, 229, 0.2);
+  flex-shrink: 0;
+}
+
+@media (min-width: 768px) {
+  .sa-brandLogo {
+    width: 42px;
+    height: 42px;
+  }
+}
+
+.sa-brandName {
+  font-size: 21px;
+  font-weight: 800;
+  color: var(--sa-text-main);
+  letter-spacing: -0.03em;
+}
+
+@media (min-width: 768px) {
+  .sa-brandName {
+    font-size: 23px;
+  }
 }
 
 .sa-nav {
   display: flex;
+  align-items: center;
   gap: 24px;
-  flex: 1;
 }
 
 .sa-nav a {
-  color: #374151;
-  text-decoration: none;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 500;
+  color: var(--sa-text-muted);
+  text-decoration: none;
+  transition: color 0.15s ease;
 }
 
 .sa-nav a:hover {
-  color: #4f46e5;
+  color: var(--sa-primary);
+}
+
+.sa-headerRight {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .sa-headerCta {
-  background: #111827;
-  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  background: var(--sa-primary-light);
+  color: var(--sa-primary) !important;
+  font-size: 13px;
+  font-weight: 700;
   padding: 8px 16px;
-  border-radius: 6px;
-  font-size: 14px;
-  font-weight: 600;
+  border-radius: var(--sa-radius-md);
   text-decoration: none;
+  transition: all 0.15s ease;
   white-space: nowrap;
+}
+
+@media (min-width: 768px) {
+  .sa-headerCta {
+    font-size: 14px;
+    padding: 9px 20px;
+  }
 }
 
 .sa-headerCta:hover {
-  background: #312e81;
+  background: var(--sa-primary);
+  color: #ffffff !important;
 }
 
-/* ── Footer ───────────────────────────────────────────────────────────── */
-
-.sa-footer {
-  max-width: 1100px;
-  margin: 0 auto;
-  padding: 32px 24px 48px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 20px;
+.sa-mobileMenuBtn {
+  background: transparent;
+  border: 1px solid var(--sa-border);
+  border-radius: var(--sa-radius-sm);
+  padding: 7px;
+  color: var(--sa-text-main);
+  cursor: pointer;
   align-items: center;
-  font-size: 13px;
-  color: #6b7280;
+  justify-content: center;
 }
 
-.sa-footer a {
-  color: #6b7280;
+/* ── Mobile Menu Drawer ──────────────────────────────────────────────────── */
+
+.sa-mobileDrawer {
+  background: #ffffff;
+  border-bottom: 1px solid var(--sa-border);
+  padding: 16px 20px 24px;
+  box-shadow: var(--sa-shadow-lg);
+  animation: sa-slide-down 0.2s ease;
+  box-sizing: border-box;
+  display: block !important;
+  width: 100%;
+}
+
+@keyframes sa-slide-down {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.sa-mobileNav {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.sa-mobileNavLinks {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+
+.sa-mobileNavLinks a {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--sa-text-main);
   text-decoration: none;
+  padding: 10px 4px;
+  border-bottom: 1px solid #f1f5f9;
+  transition: color 0.15s ease;
 }
 
-.sa-footer a:hover {
-  color: #4f46e5;
+.sa-mobileNavLinks a:hover {
+  color: var(--sa-primary);
 }
 
-/* ── Shared buttons & section heading ────────────────────────────────────
-   Used by the homepage (hero/final CTA) and any other public page that
-   reuses LandingPricing or the same button styling (e.g. /pricing). ──── */
-
-.sa-primaryButton {
-  display: inline-block;
-  background: #4f46e5;
-  color: #fff;
-  padding: 13px 26px;
-  border-radius: 8px;
-  font-size: 15px;
-  font-weight: 700;
-  text-decoration: none;
-  white-space: nowrap;
+.sa-mobileNavAction {
+  padding-top: 16px;
+  width: 100%;
+  box-sizing: border-box;
 }
 
-.sa-primaryButton:hover {
-  background: #4338ca;
+.sa-mobileDrawerCta {
+  width: 100% !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+  padding: 14px 24px !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  border-radius: var(--sa-radius-md) !important;
+  box-sizing: border-box !important;
+  margin: 0 !important;
 }
 
-.sa-secondaryButton {
-  display: inline-block;
-  background: #fff;
-  color: #111827;
-  padding: 13px 26px;
-  border-radius: 8px;
-  font-size: 15px;
-  font-weight: 700;
-  text-decoration: none;
-  border: 1px solid #d1d5db;
-  white-space: nowrap;
-}
-
-.sa-secondaryButton:hover {
-  border-color: #9ca3af;
-}
-
-.sa-sectionHeading {
-  font-size: 30px;
-  font-weight: 800;
-  text-align: center;
-  margin: 0 0 12px;
-  color: #111827;
-  letter-spacing: -0.01em;
-}
-
-.sa-sectionSub {
-  text-align: center;
-  color: #6b7280;
-  font-size: 15px;
-  margin: 0 0 40px;
-}
-
-/* ── Pricing ──────────────────────────────────────────────────────────── */
+/* ── Pricing Section (Unified with Homepage) ─────────────────────────────── */
 
 .sa-pricing {
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 64px 24px;
+  padding: 60px 0;
+  background: #ffffff;
+  box-sizing: border-box;
+}
+
+@media (min-width: 768px) {
+  .sa-pricing {
+    padding: 80px 0 60px;
+  }
 }
 
 .sa-pricingGrid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: 1fr;
   gap: 24px;
-  margin-top: 16px;
+  max-width: 480px;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+
+@media (min-width: 900px) {
+  .sa-pricingGrid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 28px;
+    max-width: none;
+  }
 }
 
 .sa-pricingCard {
-  border: 1px solid #e5e7eb;
-  border-radius: 14px;
-  padding: 32px;
+  position: relative;
+  background: #ffffff;
+  border: 1px solid var(--sa-border);
+  border-radius: var(--sa-radius-xl);
+  padding: 32px 24px;
   display: flex;
   flex-direction: column;
+  box-shadow: var(--sa-shadow-sm);
+  transition: all 0.2s ease;
+  box-sizing: border-box;
+  width: 100%;
 }
 
 .sa-pricingCardHighlight {
-  border-color: #4f46e5;
-  box-shadow: 0 0 0 1px #4f46e5;
+  border: 2px solid var(--sa-primary);
+  box-shadow: 0 10px 30px -5px rgba(79, 70, 229, 0.18);
 }
 
-.sa-pricingCard h3 {
-  font-size: 18px;
+.sa-pricingPopularBadge {
+  position: absolute;
+  top: -13px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--sa-primary);
+  color: #ffffff;
+  font-size: 11px;
   font-weight: 700;
-  margin: 0 0 4px;
-  color: #111827;
+  padding: 3px 12px;
+  border-radius: 9999px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
 
-.sa-price {
-  font-size: 26px;
+.sa-planName {
+  font-size: 20px;
   font-weight: 800;
-  color: #111827;
-  margin: 0 0 20px;
+  margin: 0 0 8px;
+  color: var(--sa-text-main);
 }
 
-.sa-pricingCard ul {
+.sa-priceRow {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.sa-priceValue {
+  font-size: 36px;
+  font-weight: 900;
+  color: var(--sa-text-main);
+  letter-spacing: -0.03em;
+}
+
+.sa-pricePeriod {
+  font-size: 14px;
+  color: var(--sa-text-muted);
+}
+
+.sa-planSubtitle {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--sa-text-muted);
+  min-height: 38px;
+  margin: 0;
+}
+
+.sa-planDivider {
+  height: 1px;
+  background: var(--sa-border);
+  margin: 20px 0;
+}
+
+.sa-planFeatures {
   list-style: none;
   padding: 0;
   margin: 0 0 28px;
-  flex: 1;
+  flex-grow: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
-.sa-pricingCard li {
-  font-size: 14px;
-  color: #374151;
-  padding: 6px 0;
-  border-top: 1px solid #f3f4f6;
+.sa-planFeatures li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--sa-text-main);
 }
 
-.sa-pricingCard li:first-child {
-  border-top: none;
+.sa-planCheck {
+  color: #16a34a;
+  font-weight: 800;
+  flex-shrink: 0;
 }
 
-.sa-pricingCard a {
+.sa-planButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
   text-align: center;
+  padding: 13px 16px;
+  font-size: 14px;
+  font-weight: 700;
+  border-radius: var(--sa-radius-md);
+  margin-top: auto;
+  text-decoration: none;
 }
+
+@media (min-width: 640px) {
+  .sa-planButton {
+    font-size: 15px;
+  }
+}
+
+.sa-pricingGuarantee {
+  text-align: center;
+  margin-top: 32px;
+  font-size: 13px;
+  color: var(--sa-text-muted);
+}
+
+/* ── Feature Comparison Table Section (/pricing) ─────────────────────────── */
 
 .sa-compare {
   max-width: 1120px;
   margin: 0 auto;
-  padding: 24px 24px 64px;
+  padding: 48px 16px 64px;
+  box-sizing: border-box;
+}
+
+@media (min-width: 640px) {
+  .sa-compare {
+    padding: 64px 24px 80px;
+  }
 }
 
 .sa-trialNote {
-  max-width: 640px;
+  max-width: 680px;
   margin: 0 auto 64px;
   text-align: center;
-  color: #6b7280;
+  color: var(--sa-text-muted);
   font-size: 15px;
   line-height: 1.6;
+  padding: 0 16px;
+  box-sizing: border-box;
 }
 
-/* ── Responsive ───────────────────────────────────────────────────────── */
+/* ── Full-Width Dark Footer (100% Width) ─────────────────────────────────── */
 
-@media only screen and (max-width: 760px) {
-  .sa-nav {
-    display: none;
-  }
+.sa-footer {
+  width: 100% !important;
+  max-width: none !important;
+  background: #0f172a !important;
+  color: #94a3b8 !important;
+  padding: 64px 0 40px !important;
+  border-top: 1px solid #1e293b !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+  display: block !important;
+}
 
-  .sa-pricingGrid {
-    grid-template-columns: 1fr;
+.sa-footerInner {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 40px;
+  box-sizing: border-box;
+}
+
+@media (min-width: 900px) {
+  .sa-footerInner {
+    grid-template-columns: 1.5fr 2.5fr;
+    gap: 56px;
   }
+}
+
+.sa-footerBrandLink {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  margin-bottom: 14px;
+}
+
+.sa-footerLogo {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.sa-footerBrandName {
+  font-size: 21px;
+  font-weight: 800;
+  color: #f8fafc;
+  letter-spacing: -0.02em;
+}
+
+.sa-footerTagline {
+  font-size: 14px;
+  line-height: 1.6;
+  color: #94a3b8;
+  max-width: 340px;
+  margin: 0 0 16px;
+}
+
+.sa-footerCopyright {
+  font-size: 13px;
+  color: #64748b;
+  margin: 0;
+}
+
+.sa-footerLinksGrid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 28px;
+  box-sizing: border-box;
+}
+
+@media (min-width: 600px) {
+  .sa-footerLinksGrid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 32px;
+  }
+}
+
+.sa-footerCol h4 {
+  font-size: 13px;
+  font-weight: 700;
+  color: #f8fafc;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin: 0 0 14px;
+}
+
+.sa-footerCol {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sa-footerCol a {
+  font-size: 14px;
+  color: #94a3b8;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.sa-footerCol a:hover {
+  color: #ffffff;
 }

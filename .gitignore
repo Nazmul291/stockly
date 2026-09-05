@@ -31,3 +31,7 @@ database.sqlite
 
 existing-data/
 shopify.app.dev.toml
+
+# Marketing assets (images)
+/marketing/assets/
+/public/marketing/

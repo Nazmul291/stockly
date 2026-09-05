@@ -10,7 +10,7 @@ const APP_NAME = "Stockly";
 const APP_STORE_URL = "https://apps.shopify.com/stock-alert-4";
 const TITLE = "Terms of Service — Stockly";
 const DESCRIPTION = "The terms that govern your use of the Stockly Shopify app, including store protection, data isolation, and service guidelines.";
-const contactEmail = "nazmul291@gmail.com";
+const contactEmail = "info@nazmulcodes.org";
 const lastUpdated = "September 4, 2026";
 const pageCss = `${chromeCss}\n${blogCss}`;
 

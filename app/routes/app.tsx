@@ -163,7 +163,7 @@ export default function App() {
           {" · "}
           <a href="/terms" target="_blank" rel="noopener noreferrer" style={{ color: "#d1d5db", textDecoration: "none" }}>Terms of Service</a>
           {" · "}
-          <a href="mailto:nazmul291@gmail.com" style={{ color: "#d1d5db", textDecoration: "none" }}>Support</a>
+          <a href="mailto:info@nazmulcodes.org" style={{ color: "#d1d5db", textDecoration: "none" }}>Support</a>
         </p>
       </div>
     </AppProvider>

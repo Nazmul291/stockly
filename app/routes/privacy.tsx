@@ -10,7 +10,7 @@ const APP_NAME = "Stockly";
 const APP_STORE_URL = "https://apps.shopify.com/stock-alert-4";
 const TITLE = "Privacy Policy — Stockly";
 const DESCRIPTION = "What data Stockly collects, how it's used, and your rights.";
-const contactEmail = "nazmul291@gmail.com";
+const contactEmail = "info@nazmulcodes.org";
 const lastUpdated = "September 1, 2026";
 const pageCss = `${chromeCss}\n${blogCss}`;
 

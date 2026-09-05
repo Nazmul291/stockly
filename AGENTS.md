@@ -24,3 +24,10 @@ When working on this repository, you must adhere strictly to the **Zero Data Los
        `npx prisma migrate resolve --applied <migration_name>`
    - Run `npx prisma generate`.
    - Test queries and run `npm run typecheck`.
+
+## Official Contact & Business Email Policy (MANDATORY)
+
+- **Always use the official business email:** **`info@nazmulcodes.org`**
+- **NEVER use the developer's personal email (`nazmul291@gmail.com`)** in any public marketing copy, documentation, footer links, privacy policies, terms of service, email templates, or support links.
+- All public support, merchant communication, and compliance inquiries must route through `info@nazmulcodes.org`.
+

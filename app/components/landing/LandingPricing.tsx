@@ -3,34 +3,72 @@ import { PLAN_LIMITS, TRIAL_DAYS } from "../../lib/plan-limits";
 export function LandingPricing({ appStoreUrl }: { appStoreUrl: string }) {
   return (
     <section id="pricing" className="sa-pricing">
-      <h2 className="sa-sectionHeading">Simple, transparent pricing</h2>
-      <p className="sa-sectionSub">Every plan includes a {TRIAL_DAYS}-day free trial.</p>
-      <div className="sa-pricingGrid">
-        {(["basic", "pro", "enterprise"] as const).map((key) => {
-          const plan = PLAN_LIMITS[key];
-          return (
-            <div
-              key={key}
-              className={key === "pro" ? "sa-pricingCard sa-pricingCardHighlight" : "sa-pricingCard"}
-            >
-              <h3>{plan.name}</h3>
-              <p className="sa-price">{plan.price}/month</p>
-              <ul>
-                {plan.features.map((feat) => (
-                  <li key={feat}>{feat}</li>
-                ))}
-              </ul>
-              <a
-                className={key === "pro" ? "sa-primaryButton" : "sa-secondaryButton"}
-                href={appStoreUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+      <div className="sa-container">
+        <div className="sa-sectionHeader">
+          <span className="sa-badge sa-badgePrimary">Predictable Pricing</span>
+          <h2 className="sa-sectionHeading">Simple, Transparent Plans for Every Stage</h2>
+          <p className="sa-sectionSub">
+            No hidden transaction fees. Every plan includes a full <strong>{TRIAL_DAYS}-day free trial</strong> with all features unlocked.
+          </p>
+        </div>
+
+        <div className="sa-pricingGrid">
+          {(["basic", "pro", "enterprise"] as const).map((key) => {
+            const plan = PLAN_LIMITS[key];
+            const isPro = key === "pro";
+            const isEnt = key === "enterprise";
+
+            return (
+              <div
+                key={key}
+                className={`sa-pricingCard ${
+                  isPro ? "sa-pricingCardHighlight" : isEnt ? "sa-pricingCardEnt" : ""
+                }`}
               >
-                Start free trial
-              </a>
-            </div>
-          );
-        })}
+                {isPro && <div className="sa-pricingPopularBadge">Most Popular</div>}
+                
+                <div className="sa-pricingHeader">
+                  <h3 className="sa-planName">{plan.name}</h3>
+                  <div className="sa-priceRow">
+                    <span className="sa-priceValue">{plan.price}</span>
+                    <span className="sa-pricePeriod">/ month</span>
+                  </div>
+                  <p className="sa-planSubtitle">
+                    {key === "basic" && "Essential low-stock alerts & email digests for growing stores."}
+                    {key === "pro" && "Full multi-channel alerts, Slack Connect & Smart Reorder Planner."}
+                    {key === "enterprise" && "Unlimited products, AI supplier POs & advanced forecasting."}
+                  </p>
+                </div>
+
+                <div className="sa-planDivider" />
+
+                <ul className="sa-planFeatures">
+                  {plan.features.map((feat) => (
+                    <li key={feat}>
+                      <span className="sa-planCheck">✓</span>
+                      <span>{feat}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                <a
+                  className={`sa-planButton ${
+                    isPro ? "sa-primaryButton" : "sa-secondaryButton"
+                  }`}
+                  href={appStoreUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Start {TRIAL_DAYS}-Day Free Trial
+                </a>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="sa-pricingGuarantee">
+          <span>🛡️ <strong>Risk-Free Guarantee:</strong> Cancel anytime inside Shopify Admin before the {TRIAL_DAYS}-day trial ends and pay nothing.</span>
+        </div>
       </div>
     </section>
   );
