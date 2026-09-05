@@ -28,7 +28,7 @@
   },
   "type": "module",
   "engines": {
-    "node": ">=20.19 <22 || >=22.12"
+    "node": ">=20.19 <22 || >=22.12 || >=24.0.0"
   },
   "dependencies": {
     "@prisma/client": "^6.16.3",
