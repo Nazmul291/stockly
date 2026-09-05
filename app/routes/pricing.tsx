@@ -11,9 +11,9 @@ import { TRIAL_DAYS } from "../lib/plan-limits";
 
 const APP_NAME = "Stockly";
 const APP_STORE_URL = "https://apps.shopify.com/stock-alert-4";
-const TITLE = "Pricing — Stockly";
+const TITLE = "Stockly Pricing: Transparent Plans for Shopify Inventory & POs";
 const DESCRIPTION =
-  `Simple, transparent pricing for Stockly — Basic, Professional, and Enterprise plans, each with a ${TRIAL_DAYS}-day free trial. Compare every feature side by side.`;
+  `Simple, transparent pricing for Stockly inventory alerts, back in stock restock emails, and purchase orders. Basic, Pro & Enterprise with a ${TRIAL_DAYS}-day free trial.`;
 const pageCss = `${chromeCss}\n${blogCss}`;
 
 // Static content — cache aggressively, same rationale as the landing page.
@@ -29,29 +29,41 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
   const appUrl = loaderData?.appUrl ?? "https://stockly.nazmulcodes.org";
   const url = `${appUrl}/pricing`;
+  const ogImageUrl = `${appUrl}/marketing/08-stockly-multi-location-inventory-warehouse-banner.jpg`;
+
   return [
     { title: TITLE },
     { name: "description", content: DESCRIPTION },
+    { name: "robots", content: "index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" },
     { tagName: "link", rel: "canonical", href: url },
     { property: "og:type", content: "website" },
+    { property: "og:site_name", content: "Stockly" },
+    { property: "og:locale", content: "en_US" },
     { property: "og:title", content: TITLE },
     { property: "og:description", content: DESCRIPTION },
     { property: "og:url", content: url },
-    { property: "og:image", content: `${appUrl}/logo.png` },
+    { property: "og:image", content: ogImageUrl },
     { name: "twitter:card", content: "summary_large_image" },
     { name: "twitter:title", content: TITLE },
     { name: "twitter:description", content: DESCRIPTION },
-    { name: "twitter:image", content: `${appUrl}/logo.png` },
+    { name: "twitter:image", content: ogImageUrl },
   ];
 };
 
 export default function Pricing() {
-  useLoaderData<typeof loader>();
+  const { appUrl } = useLoaderData<typeof loader>();
+  const url = `${appUrl}/pricing`;
 
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Product",
-    name: "Stockly",
+    name: "Stockly: Low Stock Alerts & Inventory Automation for Shopify",
+    description: DESCRIPTION,
+    image: `${appUrl}/marketing/08-stockly-multi-location-inventory-warehouse-banner.jpg`,
+    brand: {
+      "@type": "Brand",
+      name: "Stockly",
+    },
     offers: {
       "@type": "AggregateOffer",
       lowPrice: "3.99",
@@ -59,6 +71,15 @@ export default function Pricing() {
       priceCurrency: "USD",
       offerCount: "3",
     },
+  };
+
+  const breadcrumbLd = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: appUrl },
+      { "@type": "ListItem", position: 2, name: "Pricing", item: url },
+    ],
   };
 
   return (
@@ -70,6 +91,11 @@ export default function Pricing() {
         // eslint-disable-next-line react/no-danger
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
+      <script
+        type="application/ld+json"
+        // eslint-disable-next-line react/no-danger
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
+      />
 
       <LandingHeader appName={APP_NAME} appStoreUrl={APP_STORE_URL} />
 
@@ -77,7 +103,7 @@ export default function Pricing() {
         <LandingPricing appStoreUrl={APP_STORE_URL} />
 
         <section className="sa-compare">
-          <h2 className="sa-sectionHeading">Compare every feature</h2>
+          <h2 className="sa-sectionHeading">Compare Every Feature</h2>
           <p className="sa-sectionSub">Everything each plan includes, side by side.</p>
           <BillingFeatureComparisonTable />
         </section>

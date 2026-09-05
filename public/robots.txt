@@ -1,8 +1,11 @@
 User-agent: *
 Allow: /
+Allow: /pricing
+Allow: /docs
+Allow: /blog
+Allow: /blog/*
 Allow: /privacy
 Allow: /terms
-Allow: /blog
 Disallow: /app
 Disallow: /admin
 Disallow: /api

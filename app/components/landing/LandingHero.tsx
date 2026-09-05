@@ -1,26 +1,110 @@
 import { TRIAL_DAYS } from "../../lib/plan-limits";
 
-export function LandingHero({ description, appStoreUrl }: { description: string; appStoreUrl: string }) {
+export function LandingHero({
+  description,
+  appStoreUrl,
+}: {
+  description: string;
+  appStoreUrl: string;
+}) {
   return (
     <section className="sa-hero">
-      <h1 className="sa-heroHeading">Know Before You're Out of Stock</h1>
-      <p className="sa-heroText">{description}</p>
-      <div className="sa-heroActions">
-        <a
-          className="sa-primaryButton"
-          href={appStoreUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Add to Shopify — Free {TRIAL_DAYS}-day trial
-        </a>
-        <a className="sa-secondaryButton" href="#features">
-          See how it works
-        </a>
+      <div className="sa-container">
+        <div className="sa-heroContent">
+          <div className="sa-heroBadge">
+            <span className="sa-badgeDot" />
+            <span>⚡ Real-Time Shopify Inventory Automation</span>
+          </div>
+
+          <h1 className="sa-heroHeading">
+            Stop Losing Sales to Stockouts. <br className="sa-hideMobile" />
+            <span className="sa-textGradient">Automate Alerts & Reorders in Real Time.</span>
+          </h1>
+
+          <p className="sa-heroText">
+            {description}
+          </p>
+
+          <div className="sa-heroActions">
+            <a
+              className="sa-primaryButton"
+              href={appStoreUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Add to Shopify — Free {TRIAL_DAYS}-day trial
+            </a>
+            <a className="sa-secondaryButton" href="#features">
+              Explore Live Features ↓
+            </a>
+          </div>
+
+          <div className="sa-heroTrust">
+            <div className="sa-trustItem">
+              <span className="sa-trustIcon">⭐</span>
+              <span><strong>5.0</strong> Shopify App Rating</span>
+            </div>
+            <div className="sa-trustDivider">·</div>
+            <div className="sa-trustItem">
+              <span className="sa-trustIcon">⚡</span>
+              <span><strong>2-Min</strong> No-Code Setup</span>
+            </div>
+            <div className="sa-trustDivider">·</div>
+            <div className="sa-trustItem">
+              <span className="sa-trustIcon">🛡️</span>
+              <span><strong>Zero Risk</strong> 7-Day Free Trial</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="sa-heroMockupWrapper">
+          <div className="sa-heroMockupGlow" />
+          <div className="sa-heroMockupCard">
+            <div className="sa-mockupHeader">
+              <div className="sa-mockupDots">
+                <span className="sa-dot sa-dotRed" />
+                <span className="sa-dot sa-dotYellow" />
+                <span className="sa-dot sa-dotGreen" />
+              </div>
+              <div className="sa-mockupAddressBar">
+                <span>stockly.nazmulcodes.org/app</span>
+              </div>
+              <div className="sa-mockupLiveBadge">
+                <span className="sa-pulseDot" />
+                <span>Live Sync Active</span>
+              </div>
+            </div>
+
+            <div className="sa-mockupImageContainer">
+              <img
+                src="/marketing/01-stockly-shopify-inventory-management-dashboard.png"
+                alt="Stockly Real-Time Shopify Inventory Management Dashboard"
+                width={1600}
+                height={900}
+                loading="eager"
+                decoding="async"
+                className="sa-mockupImage"
+              />
+
+              <div className="sa-floatingBadge sa-floatingBadgeLeft">
+                <span className="sa-floatingIcon">🚨</span>
+                <div>
+                  <strong>Instant Low Stock Alert</strong>
+                  <p>Triggered at &lt; 5 units threshold</p>
+                </div>
+              </div>
+
+              <div className="sa-floatingBadge sa-floatingBadgeRight">
+                <span className="sa-floatingIcon">📦</span>
+                <div>
+                  <strong>Auto PO Suggested</strong>
+                  <p>500 units based on 14d velocity</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
-      <p className="sa-heroNote">
-        Installs in under 2 minutes · No credit card required to start your trial
-      </p>
     </section>
   );
 }

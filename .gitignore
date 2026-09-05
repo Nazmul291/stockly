@@ -34,3 +34,4 @@ shopify.app.dev.toml
 
 # Marketing assets (images)
 /marketing/assets/
+/public/marketing/

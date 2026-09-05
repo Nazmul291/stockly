@@ -37,6 +37,7 @@ A permanent reference guide for all marketing copy, directory listings, ad campa
 * **Pricing Page:** `https://stockly.nazmulcodes.org/pricing`
 * **Docs & Guides:** `https://stockly.nazmulcodes.org/docs`
 * **Blog:** `https://stockly.nazmulcodes.org/blog`
+* **Official Business Email:** `info@nazmulcodes.org` *(Never use personal email nazmul291@gmail.com)*
 
 ---
 
@@ -44,3 +45,5 @@ A permanent reference guide for all marketing copy, directory listings, ad campa
 * **Authentic & Practical:** Speak to real merchant headaches (lost revenue, ad spend waste, supplier lead times, spreadsheet chaos).
 * **Developer / Founder-led:** Transparent, responsive, helpful, and community-friendly.
 * **Accurate & Compliant:** Never overpromise features not currently live in production.
+* **Consistent Business Branding:** Always route merchant support and inquiries to `info@nazmulcodes.org`.
+

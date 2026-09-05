@@ -9,9 +9,9 @@ import { TRIAL_DAYS } from "../lib/plan-limits";
 
 const APP_NAME = "Stockly";
 const APP_STORE_URL = "https://apps.shopify.com/stock-alert-4";
-const TITLE = "Documentation — Stockly";
+const TITLE = "Documentation & Setup Guide for Shopify Inventory | Stockly";
 const DESCRIPTION =
-  "How to set up low-stock thresholds, notification channels, auto-hide/republish, and integrations in Stockly for Shopify.";
+  "Step-by-step setup documentation for Stockly: low-stock thresholds, Slack/Email alerts, auto-hide, back in stock restock widget, and purchase orders.";
 const pageCss = `${chromeCss}\n${blogCss}`;
 
 // Static content — cache aggressively, same rationale as the landing page.
@@ -27,19 +27,24 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
   const appUrl = loaderData?.appUrl ?? "https://stockly.nazmulcodes.org";
   const url = `${appUrl}/docs`;
+  const ogImageUrl = `${appUrl}/marketing/08-stockly-multi-location-inventory-warehouse-banner.jpg`;
+
   return [
     { title: TITLE },
     { name: "description", content: DESCRIPTION },
+    { name: "robots", content: "index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" },
     { tagName: "link", rel: "canonical", href: url },
-    { property: "og:type", content: "website" },
+    { property: "og:type", content: "article" },
+    { property: "og:site_name", content: "Stockly" },
+    { property: "og:locale", content: "en_US" },
     { property: "og:title", content: TITLE },
     { property: "og:description", content: DESCRIPTION },
     { property: "og:url", content: url },
-    { property: "og:image", content: `${appUrl}/logo.png` },
+    { property: "og:image", content: ogImageUrl },
     { name: "twitter:card", content: "summary_large_image" },
     { name: "twitter:title", content: TITLE },
     { name: "twitter:description", content: DESCRIPTION },
-    { name: "twitter:image", content: `${appUrl}/logo.png` },
+    { name: "twitter:image", content: ogImageUrl },
   ];
 };
 
@@ -60,29 +65,74 @@ const SECTIONS = [
 ];
 
 export default function Docs() {
-  useLoaderData<typeof loader>();
+  const { appUrl } = useLoaderData<typeof loader>();
+  const url = `${appUrl}/docs`;
+  const ogImageUrl = `${appUrl}/marketing/08-stockly-multi-location-inventory-warehouse-banner.jpg`;
+
+  const techArticleLd = {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    headline: "Stockly Documentation & Setup Guide",
+    description: DESCRIPTION,
+    url,
+    image: ogImageUrl,
+    inLanguage: "en-US",
+    author: {
+      "@type": "Organization",
+      name: APP_NAME,
+      url: appUrl,
+    },
+    publisher: {
+      "@type": "Organization",
+      name: APP_NAME,
+      url: appUrl,
+      logo: {
+        "@type": "ImageObject",
+        url: `${appUrl}/logo.png`,
+      },
+    },
+  };
+
+  const breadcrumbLd = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: appUrl },
+      { "@type": "ListItem", position: 2, name: "Documentation", item: url },
+    ],
+  };
 
   return (
     <div className="sa-blogPage">
       {/* eslint-disable-next-line react/no-danger */}
       <style dangerouslySetInnerHTML={{ __html: pageCss }} />
+      <script
+        type="application/ld+json"
+        // eslint-disable-next-line react/no-danger
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(techArticleLd) }}
+      />
+      <script
+        type="application/ld+json"
+        // eslint-disable-next-line react/no-danger
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
+      />
 
       <LandingHeader appName={APP_NAME} appStoreUrl={APP_STORE_URL} />
 
       <main>
         <article className="sa-blogArticle">
           <header className="sa-blogArticleHeader">
-            <h1>Documentation</h1>
+            <h1>Documentation & Setup Guide</h1>
           </header>
           <p className="sa-blogMeta">
-            Everything you need to set up and get the most out of Stockly.
+            Everything you need to set up and get the most out of Stockly for Shopify.
           </p>
 
-          <nav aria-label="On this page" style={{ marginBottom: 40 }}>
-            <ul style={{ display: "flex", flexWrap: "wrap", gap: "8px 20px", padding: 0, listStyle: "none" }}>
+          <nav aria-label="On this page" className="sa-docsNav">
+            <ul className="sa-docsNavList">
               {SECTIONS.map((s) => (
-                <li key={s.id} style={{ margin: 0 }}>
-                  <a href={`#${s.id}`}>{s.label}</a>
+                <li key={s.id}>
+                  <a href={`#${s.id}`} className="sa-docsNavPill">{s.label}</a>
                 </li>
               ))}
             </ul>
@@ -99,7 +149,7 @@ export default function Docs() {
               <li>Click <strong>Add to Shopify</strong> and approve the requested permissions.</li>
               <li>Pick a plan (Basic, Professional, or Enterprise) — you can change this later from the app's Billing page.</li>
               <li>Set a store-wide low-stock threshold, or leave the default while your sales data syncs.</li>
-              <li>Choose which channels should receive alerts: email, WhatsApp, and (on Professional+) Slack.</li>
+              <li>Choose which channels should receive alerts: email and (on Professional+) Slack.</li>
             </ol>
 
             <h2 id="thresholds">Stock thresholds</h2>
@@ -116,7 +166,6 @@ export default function Docs() {
             </p>
             <ul>
               <li><strong>Email</strong> — included on every plan.</li>
-              <li><strong>WhatsApp</strong> — included on every plan.</li>
               <li><strong>Slack</strong> — one-click Slack Connect, available on Professional and Enterprise.</li>
               <li><strong>Multiple recipients</strong> and <strong>white-label branded emails</strong> — available on Professional and Enterprise.</li>
             </ul>
@@ -210,7 +259,7 @@ export default function Docs() {
             <p>Yes, you can upgrade or downgrade at any time from the app's Billing page.</p>
             <h3>Still have questions?</h3>
             <p>
-              Contact us at <a href="mailto:nazmul291@gmail.com">nazmul291@gmail.com</a>.
+              Contact us at <a href="mailto:info@nazmulcodes.org">info@nazmulcodes.org</a>.
             </p>
           </div>
         </article>

@@ -1,11 +1,63 @@
-export function LandingFooter({ appName, year }: { appName: string; year: number }) {
+import logoMark from "../../assets/logo-mark.png";
+
+export function LandingFooter({
+  appName,
+  year,
+}: {
+  appName: string;
+  year: number;
+}) {
   return (
     <footer className="sa-footer">
-      <span>© {year} {appName}</span>
-      <a href="/blog">Blog</a>
-      <a href="/privacy">Privacy Policy</a>
-      <a href="/terms">Terms of Service</a>
-      <a href="mailto:nazmul291@gmail.com">Support</a>
+      <div className="sa-container">
+        <div className="sa-footerInner">
+          <div className="sa-footerColBrand">
+            <a href="/" className="sa-footerBrandLink">
+              <img
+                src={logoMark}
+                alt={appName}
+                width={36}
+                height={36}
+                className="sa-footerLogo"
+                style={{ width: 36, height: 36, aspectRatio: "1 / 1" }}
+              />
+              <span className="sa-footerBrandName">{appName}</span>
+            </a>
+            <p className="sa-footerTagline">
+              Real-time Shopify inventory monitoring, low-stock alerts, demand forecasting, and automated purchase orders.
+            </p>
+            <p className="sa-footerCopyright">
+              © {year} {appName}. Built for high-growth Shopify merchants worldwide.
+            </p>
+          </div>
+
+          <div className="sa-footerLinksGrid">
+            <div className="sa-footerCol">
+              <h4>Product</h4>
+              <a href="/#features">Features</a>
+              <a href="/#integrations">Integrations</a>
+              <a href="/pricing">Pricing Plans</a>
+              <a href="/#faq">FAQ</a>
+            </div>
+
+            <div className="sa-footerCol">
+              <h4>Resources</h4>
+              <a href="/docs">Documentation & Setup</a>
+              <a href="/blog">E-commerce Blog</a>
+              <a href="https://apps.shopify.com/stock-alert-4" target="_blank" rel="noopener noreferrer">
+                Shopify App Store
+              </a>
+            </div>
+
+            <div className="sa-footerCol">
+              <h4>Legal & Support</h4>
+              <a href="/privacy">Privacy Policy</a>
+              <a href="/terms">Terms of Service</a>
+              <a href="mailto:info@nazmulcodes.org">Contact Support</a>
+            </div>
+          </div>
+        </div>
+      </div>
     </footer>
   );
 }

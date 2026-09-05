@@ -29,27 +29,34 @@ export const meta: MetaFunction<typeof loader> = ({ data }) => {
   const { appUrl, post } = data;
   const url = `${appUrl}/blog/${post.handle}`;
   const title = `${post.title} | Stockly`;
+  const ogImageUrl = `${appUrl}/marketing/08-stockly-multi-location-inventory-warehouse-banner.jpg`;
+
   return [
     { title },
     { name: "description", content: post.description },
+    { name: "robots", content: "index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" },
     { tagName: "link", rel: "canonical", href: url },
     { property: "og:type", content: "article" },
+    { property: "og:site_name", content: "Stockly" },
+    { property: "og:locale", content: "en_US" },
     { property: "og:title", content: post.title },
     { property: "og:description", content: post.description },
     { property: "og:url", content: url },
-    { property: "og:image", content: `${appUrl}/logo.png` },
+    { property: "og:image", content: ogImageUrl },
     { property: "article:published_time", content: post.publishedAt },
     { property: "article:modified_time", content: post.updatedAt },
+    { property: "article:section", content: "Shopify Inventory Management" },
     { name: "twitter:card", content: "summary_large_image" },
     { name: "twitter:title", content: post.title },
     { name: "twitter:description", content: post.description },
-    { name: "twitter:image", content: `${appUrl}/logo.png` },
+    { name: "twitter:image", content: ogImageUrl },
   ];
 };
 
 export default function BlogPost() {
   const { appUrl, post, minutes } = useLoaderData<typeof loader>();
   const url = `${appUrl}/blog/${post.handle}`;
+  const ogImageUrl = `${appUrl}/marketing/08-stockly-multi-location-inventory-warehouse-banner.jpg`;
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -59,11 +66,22 @@ export default function BlogPost() {
     datePublished: post.publishedAt,
     dateModified: post.updatedAt,
     mainEntityOfPage: { "@type": "WebPage", "@id": url },
-    author: { "@type": "Organization", name: APP_NAME },
+    url,
+    image: ogImageUrl,
+    inLanguage: "en-US",
+    author: {
+      "@type": "Organization",
+      name: APP_NAME,
+      url: appUrl,
+    },
     publisher: {
       "@type": "Organization",
       name: APP_NAME,
-      logo: { "@type": "ImageObject", url: `${appUrl}/logo.png` },
+      url: appUrl,
+      logo: {
+        "@type": "ImageObject",
+        url: `${appUrl}/logo.png`,
+      },
     },
   };
 
