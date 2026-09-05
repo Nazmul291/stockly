@@ -103,6 +103,15 @@ export default function Docs() {
     ],
   };
 
+  const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, id: string) => {
+    e.preventDefault();
+    const el = document.getElementById(id);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+      window.history.pushState(null, "", `#${id}`);
+    }
+  };
+
   return (
     <div className="sa-blogPage">
       {/* eslint-disable-next-line react/no-danger */}
@@ -133,7 +142,13 @@ export default function Docs() {
             <ul className="sa-docsNavList">
               {SECTIONS.map((s) => (
                 <li key={s.id}>
-                  <a href={`#${s.id}`} className="sa-docsNavPill">{s.label}</a>
+                  <a
+                    href={`#${s.id}`}
+                    onClick={(e) => handleNavClick(e, s.id)}
+                    className="sa-docsNavPill"
+                  >
+                    {s.label}
+                  </a>
                 </li>
               ))}
             </ul>
