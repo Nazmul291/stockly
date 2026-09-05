@@ -302,10 +302,20 @@ export async function shipInventoryTransfer(
   });
 }
 
+export type TransferReceiptInput = {
+  lineItemId: string;
+  quantityReceived?: number;
+  quantityDamaged?: number;
+  quantityDefective?: number;
+  quantityWrongItem?: number;
+  quantityMissing?: number;
+  rejectionNote?: string;
+};
+
 export async function receiveInventoryTransferItems(
   shop: string,
   transferIdOrNumber: string,
-  receipts: Array<{ lineItemId: string; quantityReceived: number }>,
+  receipts: TransferReceiptInput[],
   admin: AdminApiContext,
 ) {
   const transfer = await prisma.inventoryTransfer.findFirst({
@@ -318,45 +328,119 @@ export async function receiveInventoryTransferItems(
   }
 
   const lineItemsById = new Map(transfer.lineItems.map((li) => [li.id, li]));
-  const validReceipts = receipts
-    .map((r) => {
-      const line = lineItemsById.get(r.lineItemId);
-      if (!line) return null;
-      const remaining = line.quantityTransfer - line.quantityReceived;
-      const quantityReceived = Math.max(0, Math.min(r.quantityReceived, remaining));
-      return quantityReceived > 0 ? { line, quantityReceived } : null;
-    })
-    .filter((x): x is { line: (typeof transfer.lineItems)[number]; quantityReceived: number } => x !== null);
+  type ValidTransferReceipt = {
+    line: (typeof transfer.lineItems)[number];
+    quantityReceived: number;
+    quantityDamaged: number;
+    quantityDefective: number;
+    quantityWrongItem: number;
+    quantityMissing: number;
+    quantityRejected: number;
+    rejectionNote?: string;
+  };
+
+  const validReceipts: ValidTransferReceipt[] = [];
+  for (const r of receipts) {
+    const line = lineItemsById.get(r.lineItemId);
+    if (!line) continue;
+    const totalAccounted =
+      line.quantityReceived +
+      (line.quantityRejected ??
+        (line.quantityDamaged + line.quantityDefective + line.quantityWrongItem + line.quantityMissing));
+    const remaining = Math.max(0, line.quantityTransfer - totalAccounted);
+
+    const rawRec = Math.max(0, r.quantityReceived || 0);
+    const rawDamaged = Math.max(0, r.quantityDamaged || 0);
+    const rawDefective = Math.max(0, r.quantityDefective || 0);
+    const rawWrong = Math.max(0, r.quantityWrongItem || 0);
+    const rawMissing = Math.max(0, r.quantityMissing || 0);
+    const rawTotal = rawRec + rawDamaged + rawDefective + rawWrong + rawMissing;
+
+    if (rawTotal <= 0 || remaining <= 0) continue;
+
+    let rec = rawRec;
+    let damaged = rawDamaged;
+    let defective = rawDefective;
+    let wrong = rawWrong;
+    let missing = rawMissing;
+
+    if (rawTotal > remaining) {
+      rec = Math.min(remaining, rawRec);
+      const rem1 = remaining - rec;
+      damaged = Math.min(rem1, rawDamaged);
+      const rem2 = rem1 - damaged;
+      defective = Math.min(rem2, rawDefective);
+      const rem3 = rem2 - defective;
+      wrong = Math.min(rem3, rawWrong);
+      const rem4 = rem3 - wrong;
+      missing = Math.min(rem4, rawMissing);
+    }
+
+    const rejected = damaged + defective + wrong + missing;
+    if (rec > 0 || rejected > 0) {
+      validReceipts.push({
+        line,
+        quantityReceived: rec,
+        quantityDamaged: damaged,
+        quantityDefective: defective,
+        quantityWrongItem: wrong,
+        quantityMissing: missing,
+        quantityRejected: rejected,
+        rejectionNote: r.rejectionNote?.trim(),
+      });
+    }
+  }
 
   if (validReceipts.length === 0) {
     throw new Error("No valid quantities to receive.");
   }
 
-  // Update Shopify inventory at Destination Location
-  await addDestinationInventory(
-    admin,
-    transfer.destinationLocationId,
-    transfer.destinationLocationName,
-    validReceipts.map((r) => ({
-      variantId: r.line.variantId,
-      quantityReceived: r.quantityReceived,
-      productTitle: r.line.productTitle,
-      sku: r.line.sku,
-    })),
-  );
+  // Update Shopify inventory at Destination Location ONLY for accepted units
+  const acceptedReceipts = validReceipts.filter((r) => r.quantityReceived > 0);
+  if (acceptedReceipts.length > 0) {
+    await addDestinationInventory(
+      admin,
+      transfer.destinationLocationId,
+      transfer.destinationLocationName,
+      acceptedReceipts.map((r) => ({
+        variantId: r.line.variantId,
+        quantityReceived: r.quantityReceived,
+        productTitle: r.line.productTitle,
+        sku: r.line.sku,
+      })),
+    );
+  }
 
   // Update database records in transaction
   return prisma.$transaction(async (tx) => {
-    for (const { line, quantityReceived } of validReceipts) {
+    for (const item of validReceipts) {
       await tx.inventoryTransferLineItem.update({
-        where: { id: line.id },
-        data: { quantityReceived: { increment: quantityReceived } },
+        where: { id: item.line.id },
+        data: {
+          quantityReceived: { increment: item.quantityReceived },
+          quantityDamaged: { increment: item.quantityDamaged },
+          quantityDefective: { increment: item.quantityDefective },
+          quantityWrongItem: { increment: item.quantityWrongItem },
+          quantityMissing: { increment: item.quantityMissing },
+          quantityRejected: { increment: item.quantityRejected },
+          ...(item.rejectionNote
+            ? {
+                rejectionNote: item.line.rejectionNote
+                  ? `${item.line.rejectionNote}\n${item.rejectionNote}`.slice(0, 2000)
+                  : item.rejectionNote.slice(0, 2000),
+              }
+            : {}),
+        },
       });
     }
 
     const refreshedLines = await tx.inventoryTransferLineItem.findMany({ where: { transferId: transfer.id } });
-    const allReceived = refreshedLines.every((l) => l.quantityReceived >= l.quantityTransfer);
-    const anyReceived = refreshedLines.some((l) => l.quantityReceived > 0);
+    const allReceived = refreshedLines.every(
+      (l) => l.quantityReceived + l.quantityRejected >= l.quantityTransfer,
+    );
+    const anyReceived = refreshedLines.some(
+      (l) => l.quantityReceived + l.quantityRejected > 0,
+    );
 
     const nextStatus: TransferStatus = allReceived
       ? "completed"

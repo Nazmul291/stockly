@@ -89,6 +89,12 @@ export type ProductPurchaseOrderLineItemRow = {
   sku: string | null;
   quantityOrdered: number;
   quantityReceived: number;
+  quantityDamaged: number;
+  quantityDefective: number;
+  quantityWrongItem: number;
+  quantityMissing: number;
+  quantityRejected: number;
+  rejectionNote: string | null;
   unitCost: number | null;
   // Set when this line already has a fixed destination from creation time
   // (the product-detail page's per-location Create Purchase Order flow) —
@@ -513,6 +519,12 @@ export async function getProductDetail(shop: string, productId: string, plan: st
         sku: li.sku,
         quantityOrdered: li.quantityOrdered,
         quantityReceived: li.quantityReceived,
+        quantityDamaged: li.quantityDamaged,
+        quantityDefective: li.quantityDefective,
+        quantityWrongItem: li.quantityWrongItem,
+        quantityMissing: li.quantityMissing,
+        quantityRejected: li.quantityRejected,
+        rejectionNote: li.rejectionNote,
         unitCost: li.unitCost,
         locationId: li.locationId,
         locationName: li.locationName,

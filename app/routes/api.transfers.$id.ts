@@ -53,6 +53,11 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
         ? body.receipts.map((r: any) => ({
             lineItemId: String(r.lineItemId),
             quantityReceived: parseInt(String(r.quantityReceived), 10) || 0,
+            quantityDamaged: parseInt(String(r.quantityDamaged), 10) || 0,
+            quantityDefective: parseInt(String(r.quantityDefective), 10) || 0,
+            quantityWrongItem: parseInt(String(r.quantityWrongItem), 10) || 0,
+            quantityMissing: parseInt(String(r.quantityMissing), 10) || 0,
+            rejectionNote: r.rejectionNote ? String(r.rejectionNote).slice(0, 2000) : undefined,
           }))
         : [];
 

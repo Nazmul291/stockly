@@ -656,7 +656,16 @@ function ProductDetailContent({ plan }: { plan: string }) {
                       supplierNote: purchaseOrder.supplierNote,
                       terms: purchaseOrder.terms,
                       tags: purchaseOrder.tags,
-                      lineItems: purchaseOrder.lineItems.map((li) => ({ ...li, locations: [] })),
+                      lineItems: purchaseOrder.lineItems.map((li) => ({
+                        ...li,
+                        quantityDamaged: 0,
+                        quantityDefective: 0,
+                        quantityWrongItem: 0,
+                        quantityMissing: 0,
+                        quantityRejected: 0,
+                        rejectionNote: null,
+                        locations: [],
+                      })),
                     });
                     bumpLiveEvents(["product-detail"]);
                   }}

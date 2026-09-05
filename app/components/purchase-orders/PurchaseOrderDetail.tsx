@@ -2,7 +2,14 @@ import { useEffect, useState } from "react";
 import { useFetcher, useNavigate } from "react-router";
 import { StatusPill } from "../StatusPill";
 import { STATUS_STYLE } from "./PurchaseOrderList";
-import { buildReceiptDrafts, isReceiveLocationMissing, isLineFullyReceived, remainingToReceive } from "../../lib/purchase-order-receive";
+import {
+  buildReceiptDrafts,
+  isReceiveLocationMissing,
+  isLineFullyReceived,
+  remainingToReceive,
+  totalAccounted,
+  type RejectionInput,
+} from "../../lib/purchase-order-receive";
 import { paymentTermsLabel } from "../../lib/supplier-options";
 import type { PurchaseOrderStatusValue } from "../../lib/purchase-order-status";
 import { canReceive as canReceiveStatus, canSendToSupplier } from "../../lib/purchase-order-status";
@@ -198,6 +205,12 @@ export type PurchaseOrderDetailData = {
     imageUrl?: string | null;
     quantityOrdered: number;
     quantityReceived: number;
+    quantityDamaged?: number;
+    quantityDefective?: number;
+    quantityWrongItem?: number;
+    quantityMissing?: number;
+    quantityRejected?: number;
+    rejectionNote?: string | null;
     unitCost: number | null;
     // Set when this line already has a fixed destination location — from the
     // product-detail page's per-location Create Purchase Order flow. When
@@ -333,8 +346,11 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
     () => Object.fromEntries(po.lineItems.map((li) => [li.id, { quantityOrdered: String(li.quantityOrdered), unitCost: li.unitCost != null ? String(li.unitCost) : "" }])),
   );
   const [receiveEdits, setReceiveEdits] = useState<Record<string, string>>(
-    () => Object.fromEntries(po.lineItems.map((li) => [li.id, String(Math.max(0, li.quantityOrdered - li.quantityReceived))])),
+    () => Object.fromEntries(po.lineItems.map((li) => [li.id, String(remainingToReceive(li))])),
   );
+  const [rejectionEdits, setRejectionEdits] = useState<Record<string, RejectionInput>>({});
+  const [openDiscrepancyFor, setOpenDiscrepancyFor] = useState<Record<string, boolean>>({});
+  const [copiedClaim, setCopiedClaim] = useState(false);
   // Pre-selects the sole location when there's only one — the select only
   // renders (and only needs a merchant choice) when a variant has more than one.
   const [receiveLocationEdits, setReceiveLocationEdits] = useState<Record<string, string>>(
@@ -995,24 +1011,140 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                     />
                   ) : li.quantityOrdered}
                 </td>
-                <td style={{ padding: "8px 12px", textAlign: "center" }}>{li.quantityReceived} / {li.quantityOrdered}</td>
+                <td style={{ padding: "8px 12px", textAlign: "center" }}>
+                  <div style={{ fontWeight: 600, fontSize: 13, color: "#111827" }}>
+                    {li.quantityReceived} / {li.quantityOrdered}
+                  </div>
+                  {(li.quantityRejected ?? 0) > 0 && (
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 3, justifyContent: "center", marginTop: 4 }}>
+                      {(li.quantityDamaged ?? 0) > 0 && (
+                        <span style={{ fontSize: 10.5, fontWeight: 700, padding: "1px 6px", borderRadius: 4, background: "#fef3c7", color: "#92400e" }}>
+                          {li.quantityDamaged} Damaged
+                        </span>
+                      )}
+                      {(li.quantityDefective ?? 0) > 0 && (
+                        <span style={{ fontSize: 10.5, fontWeight: 700, padding: "1px 6px", borderRadius: 4, background: "#fee2e2", color: "#991b1b" }}>
+                          {li.quantityDefective} Defective
+                        </span>
+                      )}
+                      {(li.quantityWrongItem ?? 0) > 0 && (
+                        <span style={{ fontSize: 10.5, fontWeight: 700, padding: "1px 6px", borderRadius: 4, background: "#ede9fe", color: "#5b21b6" }}>
+                          {li.quantityWrongItem} Wrong
+                        </span>
+                      )}
+                      {(li.quantityMissing ?? 0) > 0 && (
+                        <span style={{ fontSize: 10.5, fontWeight: 700, padding: "1px 6px", borderRadius: 4, background: "#f1f5f9", color: "#475569" }}>
+                          {li.quantityMissing} Missing
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  {li.rejectionNote && (
+                    <div style={{ fontSize: 11, color: "#64748b", fontStyle: "italic", marginTop: 3, maxWidth: 180, margin: "3px auto 0" }}>
+                      Note: {li.rejectionNote}
+                    </div>
+                  )}
+                </td>
                 {canReceive && (
-                  <td style={{ padding: "8px 12px" }}>
+                  <td style={{ padding: "8px 12px", verticalAlign: "top" }}>
                     {isLineFullyReceived(li) ? (
-                      // Nothing outstanding — an input here could only be
-                      // typed into and ignored, since the server clamps to
-                      // the remainder.
+                      // Nothing outstanding — accounted for in full
                       <span style={{ display: "inline-block", background: "#d1fae5", color: "#065f46", fontSize: 11.5, fontWeight: 700, borderRadius: 20, padding: "3px 10px" }}>
-                        Received
+                        Completed ({totalAccounted(li)}/{li.quantityOrdered})
                       </span>
                     ) : (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                      <input
-                        type="number" min={0} max={remainingToReceive(li)}
-                        value={receiveEdits[li.id] ?? "0"}
-                        onChange={(e) => setReceiveEdits((prev) => ({ ...prev, [li.id]: e.target.value }))}
-                        style={{ width: 70, border: "1px solid #d1d5db", borderRadius: 6, padding: "3px 8px", fontSize: 13 }}
-                      />
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 160 }}>
+                      <div>
+                        <div style={{ fontSize: 11, color: "#374151", fontWeight: 600, marginBottom: 2 }}>
+                          Accept (Sellable Stock):
+                        </div>
+                        <input
+                          type="number" min={0} max={remainingToReceive(li)}
+                          value={receiveEdits[li.id] ?? "0"}
+                          onChange={(e) => setReceiveEdits((prev) => ({ ...prev, [li.id]: e.target.value }))}
+                          style={{ width: 80, border: "1px solid #d1d5db", borderRadius: 6, padding: "4px 8px", fontSize: 13, fontWeight: 600 }}
+                        />
+                      </div>
+
+                      {/* Expandable Discrepancy & Damage Inputs */}
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() => setOpenDiscrepancyFor((prev) => ({ ...prev, [li.id]: !prev[li.id] }))}
+                          style={{
+                            background: "transparent",
+                            border: "none",
+                            padding: 0,
+                            fontSize: 11,
+                            color: openDiscrepancyFor[li.id] ? "#4f46e5" : "#6b7280",
+                            fontWeight: 600,
+                            cursor: "pointer",
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 3,
+                          }}
+                        >
+                          <span>{openDiscrepancyFor[li.id] ? "▾ Hide Discrepancies" : "▸ + Report Damage / Defects"}</span>
+                        </button>
+
+                        {openDiscrepancyFor[li.id] && (
+                          <div style={{ marginTop: 6, padding: 8, background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 6, display: "flex", flexDirection: "column", gap: 6 }}>
+                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+                              <div>
+                                <label style={{ display: "block", fontSize: 10, color: "#92400e", fontWeight: 700 }}>Damaged</label>
+                                <input
+                                  type="number" min={0} max={remainingToReceive(li)}
+                                  placeholder="0"
+                                  value={rejectionEdits[li.id]?.damaged ?? ""}
+                                  onChange={(e) => setRejectionEdits((prev) => ({ ...prev, [li.id]: { ...prev[li.id], damaged: e.target.value } }))}
+                                  style={{ width: "100%", border: "1px solid #fde68a", borderRadius: 4, padding: "2px 5px", fontSize: 12 }}
+                                />
+                              </div>
+                              <div>
+                                <label style={{ display: "block", fontSize: 10, color: "#991b1b", fontWeight: 700 }}>Defective</label>
+                                <input
+                                  type="number" min={0} max={remainingToReceive(li)}
+                                  placeholder="0"
+                                  value={rejectionEdits[li.id]?.defective ?? ""}
+                                  onChange={(e) => setRejectionEdits((prev) => ({ ...prev, [li.id]: { ...prev[li.id], defective: e.target.value } }))}
+                                  style={{ width: "100%", border: "1px solid #fecaca", borderRadius: 4, padding: "2px 5px", fontSize: 12 }}
+                                />
+                              </div>
+                              <div>
+                                <label style={{ display: "block", fontSize: 10, color: "#5b21b6", fontWeight: 700 }}>Wrong Item</label>
+                                <input
+                                  type="number" min={0} max={remainingToReceive(li)}
+                                  placeholder="0"
+                                  value={rejectionEdits[li.id]?.wrongItem ?? ""}
+                                  onChange={(e) => setRejectionEdits((prev) => ({ ...prev, [li.id]: { ...prev[li.id], wrongItem: e.target.value } }))}
+                                  style={{ width: "100%", border: "1px solid #ddd6fe", borderRadius: 4, padding: "2px 5px", fontSize: 12 }}
+                                />
+                              </div>
+                              <div>
+                                <label style={{ display: "block", fontSize: 10, color: "#475569", fontWeight: 700 }}>Missing</label>
+                                <input
+                                  type="number" min={0} max={remainingToReceive(li)}
+                                  placeholder="0"
+                                  value={rejectionEdits[li.id]?.missing ?? ""}
+                                  onChange={(e) => setRejectionEdits((prev) => ({ ...prev, [li.id]: { ...prev[li.id], missing: e.target.value } }))}
+                                  style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 4, padding: "2px 5px", fontSize: 12 }}
+                                />
+                              </div>
+                            </div>
+                            <div>
+                              <input
+                                type="text"
+                                maxLength={2000}
+                                placeholder="Rejection note (max 2000 chars)"
+                                value={rejectionEdits[li.id]?.note ?? ""}
+                                onChange={(e) => setRejectionEdits((prev) => ({ ...prev, [li.id]: { ...prev[li.id], note: e.target.value } }))}
+                                style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 4, padding: "3px 6px", fontSize: 11 }}
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
                       {li.locationId ? (
                         <span style={{ fontSize: 11, color: "#6b7280" }}>{li.locationName ?? "Assigned location"}</span>
                       ) : (
@@ -1021,7 +1153,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                             <select
                               value={receiveLocationEdits[li.id] ?? ""}
                               onChange={(e) => setReceiveLocationEdits((prev) => ({ ...prev, [li.id]: e.target.value }))}
-                              style={{ width: 150, border: "1px solid #d1d5db", borderRadius: 6, padding: "3px 6px", fontSize: 12 }}
+                              style={{ width: 160, border: "1px solid #d1d5db", borderRadius: 6, padding: "3px 6px", fontSize: 12 }}
                             >
                               <option value="">Choose location…</option>
                               {li.locations.map((loc) => (
@@ -1060,6 +1192,73 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
         </p>
       )}
       {missingCostCount === 0 && <div style={{ marginBottom: 20 }} />}
+
+      {po.lineItems.some((li) => (li.quantityRejected ?? 0) > 0) && (
+        <div
+          style={{
+            marginTop: 10,
+            marginBottom: 20,
+            padding: "14px 16px",
+            background: "#fffbeb",
+            border: "1px solid #fde68a",
+            borderRadius: 8,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+            <div>
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <span style={{ fontSize: 16 }}>⚠️</span>
+                <span style={{ fontSize: 14, fontWeight: 700, color: "#92400e" }}>
+                  Discrepancies & Rejections Recorded
+                </span>
+              </div>
+              <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "#78350f" }}>
+                Total Rejected / Damaged:{" "}
+                <strong>
+                  {po.lineItems.reduce((sum, li) => sum + (li.quantityRejected ?? 0), 0)} units
+                </strong>{" "}
+                (Excluded from sellable inventory).
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const lines = po.lineItems
+                  .filter((li) => (li.quantityRejected ?? 0) > 0)
+                  .map((li) => {
+                    const parts = [];
+                    if ((li.quantityDamaged ?? 0) > 0) parts.push(`${li.quantityDamaged} Damaged in transit`);
+                    if ((li.quantityDefective ?? 0) > 0) parts.push(`${li.quantityDefective} Defective (QC Failed)`);
+                    if ((li.quantityWrongItem ?? 0) > 0) parts.push(`${li.quantityWrongItem} Wrong Item Sent`);
+                    if ((li.quantityMissing ?? 0) > 0) parts.push(`${li.quantityMissing} Missing / Shortage`);
+                    return `• ${li.productTitle ?? "Product"} (SKU: ${li.sku ?? "—"}): Ordered ${li.quantityOrdered}, Accepted ${li.quantityReceived}, Issues: ${parts.join(", ")}${li.rejectionNote ? ` | Note: ${li.rejectionNote}` : ""}`;
+                  })
+                  .join("\n");
+
+                const claimText = `DISCREPANCY & REJECTION INSPECTION REPORT\nPurchase Order: #${po.poNumber}\nVendor/Supplier: ${po.supplier?.name ?? po.platformName ?? "Supplier"}\nDate: ${new Date().toLocaleDateString()}\n\nItem Discrepancies:\n${lines}\n\nPlease issue a credit note, refund, or replacement shipment for the rejected items.`;
+                navigator.clipboard.writeText(claimText);
+                setCopiedClaim(true);
+                setTimeout(() => setCopiedClaim(false), 3000);
+              }}
+              style={{
+                padding: "6px 12px",
+                background: "#ffffff",
+                border: "1px solid #d97706",
+                borderRadius: 6,
+                color: "#92400e",
+                fontSize: 12.5,
+                fontWeight: 600,
+                cursor: "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 5,
+              }}
+            >
+              <span>{copiedClaim ? "✓ Copied Claim Report!" : "📋 Copy Supplier Claim Report"}</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
         {isDraft && (
@@ -1134,10 +1333,6 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
           </button>
         )}
         {canOrderOnSite && (
-          // An anchor, not a fetcher: this leaves the app for the supplier's
-          // own site, where the merchant places the order by hand. Marking it
-          // sent is a separate, deliberate click below — opening a tab is not
-          // evidence the order was actually placed.
           <a
             href={supplierWebsite!}
             target="_blank"
@@ -1179,7 +1374,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
           <button
             type="button" disabled={busy || receiveLocationMissing}
             onClick={() => {
-              const receipts = buildReceiptDrafts(po.lineItems, receiveEdits, receiveLocationEdits);
+              const receipts = buildReceiptDrafts(po.lineItems, receiveEdits, receiveLocationEdits, rejectionEdits);
               if (receipts.length === 0) return;
               actionFetcher.submit({ intent: "receive_items", receipts: JSON.stringify(receipts) }, { method: "post" });
             }}
