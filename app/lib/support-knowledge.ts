@@ -109,7 +109,7 @@ The **Reorder Planner** (\`/app/reorder-planner\`) is available on Professional 
 - Purchase orders and inventory transfers support shipment tracking details: carrier name (e.g., DHL, FedEx, UPS, USPS, YunExpress, 4PX, CNE Express, SF Express, Canada Post, Australia Post), tracking number, and tracking URL.
 
 ### AI Supplier & Invoice Extractor
-- Merchants can use the Gemini AI Supplier Extractor to parse supplier contact info and platform order invoices/receipts directly into Stockly.
+- Merchants can use the Stockly AI Supplier Extractor to parse supplier contact info and platform order invoices/receipts directly into Stockly.
 
 ---
 

@@ -8,6 +8,12 @@ export type ReceivableLineItem = {
   id: string;
   quantityOrdered: number;
   quantityReceived: number;
+  quantityDamaged?: number;
+  quantityDefective?: number;
+  quantityWrongItem?: number;
+  quantityMissing?: number;
+  quantityRejected?: number;
+  rejectionNote?: string | null;
   locationId: string | null;
   locations: { id: string; name: string; available: number }[];
 };
@@ -15,21 +21,68 @@ export type ReceivableLineItem = {
 export type ReceiptDraft = {
   lineItemId: string;
   quantityReceived: number;
+  quantityDamaged?: number;
+  quantityDefective?: number;
+  quantityWrongItem?: number;
+  quantityMissing?: number;
+  rejectionNote?: string;
   locationId?: string;
 };
+
+export type RejectionInput = {
+  damaged?: string;
+  defective?: string;
+  wrongItem?: string;
+  missing?: string;
+  note?: string;
+};
+
+// Total units already accounted for (received + rejected/damaged/defective/missing)
+export function totalAccounted(li: {
+  quantityReceived: number;
+  quantityRejected?: number;
+  quantityDamaged?: number;
+  quantityDefective?: number;
+  quantityWrongItem?: number;
+  quantityMissing?: number;
+}): number {
+  const rejected =
+    li.quantityRejected ??
+    ((li.quantityDamaged ?? 0) +
+      (li.quantityDefective ?? 0) +
+      (li.quantityWrongItem ?? 0) +
+      (li.quantityMissing ?? 0));
+  return (li.quantityReceived || 0) + rejected;
+}
 
 // How many units of a line are still outstanding. Never negative: the server
 // clamps receipts to the remainder, but a line edited down after a receipt
 // could otherwise report a negative remainder to the UI.
-export function remainingToReceive(li: { quantityOrdered: number; quantityReceived: number }): number {
-  return Math.max(0, li.quantityOrdered - li.quantityReceived);
+export function remainingToReceive(li: {
+  quantityOrdered: number;
+  quantityReceived: number;
+  quantityRejected?: number;
+  quantityDamaged?: number;
+  quantityDefective?: number;
+  quantityWrongItem?: number;
+  quantityMissing?: number;
+}): number {
+  return Math.max(0, li.quantityOrdered - totalAccounted(li));
 }
 
-// A line that's arrived in full. Both receive screens use this to show a
-// "Received" state instead of an input — offering a box that can only be
+// A line that's accounted for in full. Both receive screens use this to show a
+// "Received / Completed" state instead of an input — offering a box that can only be
 // ignored (the server clamps to the remainder) invites the merchant to type
 // a number that silently does nothing.
-export function isLineFullyReceived(li: { quantityOrdered: number; quantityReceived: number }): boolean {
+export function isLineFullyReceived(li: {
+  quantityOrdered: number;
+  quantityReceived: number;
+  quantityRejected?: number;
+  quantityDamaged?: number;
+  quantityDefective?: number;
+  quantityWrongItem?: number;
+  quantityMissing?: number;
+}): boolean {
   return li.quantityOrdered > 0 && remainingToReceive(li) === 0;
 }
 
@@ -51,27 +104,60 @@ export function isReceiveLocationMissing(
 }
 
 // Builds the receipts payload the "receive_items" action expects — one entry
-// per line item with a positive quantity entered. Deliberately never sends
-// li.locationId itself (only whatever the merchant picked in the location
-// select) — a line that already has a fixed locationId doesn't render that
-// select at all, so there's nothing to send, and the server already knows
-// the line's fixed location from its own DB record (receivePurchaseOrderItems).
+// per line item with accepted or rejected quantities entered.
 export function buildReceiptDrafts(
   lineItems: ReceivableLineItem[],
   quantities: Record<string, string>,
   locationEdits: Record<string, string>,
+  rejections?: Record<string, RejectionInput>,
 ): ReceiptDraft[] {
   return lineItems
-    .map((li) => ({
-      lineItemId: li.id,
-      // Clamped to the outstanding quantity. The server clamps too — this is
-      // belt and braces so the request says what the merchant will actually
-      // get, rather than relying on the server to quietly trim it.
-      quantityReceived: Math.min(
-        remainingToReceive(li),
-        Math.max(0, parseInt(quantities[li.id] ?? "0") || 0),
-      ),
-      locationId: locationEdits[li.id] || undefined,
-    }))
-    .filter((r) => r.quantityReceived > 0);
+    .map((li) => {
+      const remaining = remainingToReceive(li);
+      const rawRec = Math.max(0, parseInt(quantities[li.id] ?? "0") || 0);
+      const rej = rejections?.[li.id];
+      const rawDamaged = Math.max(0, parseInt(rej?.damaged ?? "0") || 0);
+      const rawDefective = Math.max(0, parseInt(rej?.defective ?? "0") || 0);
+      const rawWrong = Math.max(0, parseInt(rej?.wrongItem ?? "0") || 0);
+      const rawMissing = Math.max(0, parseInt(rej?.missing ?? "0") || 0);
+      const rawTotal = rawRec + rawDamaged + rawDefective + rawWrong + rawMissing;
+
+      let rec = rawRec;
+      let damaged = rawDamaged;
+      let defective = rawDefective;
+      let wrong = rawWrong;
+      let missing = rawMissing;
+
+      // Cap at remaining total
+      if (rawTotal > remaining && rawTotal > 0) {
+        rec = Math.min(remaining, rawRec);
+        const rem1 = remaining - rec;
+        damaged = Math.min(rem1, rawDamaged);
+        const rem2 = rem1 - damaged;
+        defective = Math.min(rem2, rawDefective);
+        const rem3 = rem2 - defective;
+        wrong = Math.min(rem3, rawWrong);
+        const rem4 = rem3 - wrong;
+        missing = Math.min(rem4, rawMissing);
+      }
+
+      return {
+        lineItemId: li.id,
+        quantityReceived: rec,
+        quantityDamaged: damaged > 0 ? damaged : undefined,
+        quantityDefective: defective > 0 ? defective : undefined,
+        quantityWrongItem: wrong > 0 ? wrong : undefined,
+        quantityMissing: missing > 0 ? missing : undefined,
+        rejectionNote: rej?.note?.trim() || undefined,
+        locationId: locationEdits[li.id] || undefined,
+      };
+    })
+    .filter(
+      (r) =>
+        r.quantityReceived > 0 ||
+        (r.quantityDamaged ?? 0) > 0 ||
+        (r.quantityDefective ?? 0) > 0 ||
+        (r.quantityWrongItem ?? 0) > 0 ||
+        (r.quantityMissing ?? 0) > 0,
+    );
 }

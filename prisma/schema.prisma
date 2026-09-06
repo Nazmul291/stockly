@@ -552,6 +552,12 @@ model PurchaseOrderLineItem {
   sku              String?  @db.VarChar(255)
   quantityOrdered  Int      @map("quantity_ordered")
   quantityReceived Int      @default(0) @map("quantity_received")
+  quantityDamaged   Int      @default(0) @map("quantity_damaged")
+  quantityDefective Int      @default(0) @map("quantity_defective")
+  quantityWrongItem Int      @default(0) @map("quantity_wrong_item")
+  quantityMissing   Int      @default(0) @map("quantity_missing")
+  quantityRejected  Int      @default(0) @map("quantity_rejected")
+  rejectionNote     String?  @map("rejection_note") @db.VarChar(2000)
   unitCost         Float?   @map("unit_cost")
   // Snapshotted at creation so the PO email keeps showing the product as it
   // was ordered, even if the image is later changed or the product deleted.
@@ -633,6 +639,12 @@ model InventoryTransferLineItem {
 
   quantityTransfer Int               @map("quantity_transfer")
   quantityReceived Int               @default(0) @map("quantity_received")
+  quantityDamaged   Int               @default(0) @map("quantity_damaged")
+  quantityDefective Int               @default(0) @map("quantity_defective")
+  quantityWrongItem Int               @default(0) @map("quantity_wrong_item")
+  quantityMissing   Int               @default(0) @map("quantity_missing")
+  quantityRejected  Int               @default(0) @map("quantity_rejected")
+  rejectionNote     String?           @map("rejection_note") @db.VarChar(2000)
   
   createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz
 

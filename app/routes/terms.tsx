@@ -3,6 +3,7 @@ import { useLoaderData } from "react-router";
 
 import { LandingHeader } from "../components/landing/LandingHeader";
 import { LandingFooter } from "../components/landing/LandingFooter";
+import { MarketingChatWidget } from "../components/landing/MarketingChatWidget";
 import chromeCss from "../styles/site-chrome.css?raw";
 import blogCss from "../styles/blog.css?raw";
 
@@ -234,6 +235,7 @@ export default function TermsOfService() {
       </main>
 
       <LandingFooter appName={APP_NAME} year={new Date().getFullYear()} />
+      <MarketingChatWidget />
     </div>
   );
 }

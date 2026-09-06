@@ -11,7 +11,35 @@ export type TransferLineItem = {
   imageUrl: string | null;
   quantityTransfer: number;
   quantityReceived: number;
+  quantityDamaged?: number;
+  quantityDefective?: number;
+  quantityWrongItem?: number;
+  quantityMissing?: number;
+  quantityRejected?: number;
+  rejectionNote?: string | null;
 };
+
+type RejectionDraft = {
+  damaged?: string;
+  defective?: string;
+  wrongItem?: string;
+  missing?: string;
+  note?: string;
+};
+
+function totalAccountedLine(item: TransferLineItem): number {
+  const rejected =
+    item.quantityRejected ??
+    ((item.quantityDamaged ?? 0) +
+      (item.quantityDefective ?? 0) +
+      (item.quantityWrongItem ?? 0) +
+      (item.quantityMissing ?? 0));
+  return (item.quantityReceived || 0) + rejected;
+}
+
+function remainingLine(item: TransferLineItem): number {
+  return Math.max(0, item.quantityTransfer - totalAccountedLine(item));
+}
 
 export function ReceiveTransferModal({
   transferId,
@@ -28,40 +56,57 @@ export function ReceiveTransferModal({
   onClose: () => void;
   onSuccess: (transfer: any) => void;
 }) {
-  const [receipts, setReceipts] = useState<Record<string, number>>(() => {
-    const initial: Record<string, number> = {};
+  const [receipts, setReceipts] = useState<Record<string, string>>(() => {
+    const initial: Record<string, string> = {};
     for (const item of lineItems) {
-      const remaining = Math.max(0, item.quantityTransfer - item.quantityReceived);
-      initial[item.id] = remaining;
+      const rem = remainingLine(item);
+      initial[item.id] = String(rem);
     }
     return initial;
   });
 
+  const [rejections, setRejections] = useState<Record<string, RejectionDraft>>({});
+  const [openDiscrepancyFor, setOpenDiscrepancyFor] = useState<Record<string, boolean>>({});
+
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const totalToReceive = Object.values(receipts).reduce((sum, q) => sum + (q || 0), 0);
-  const canSubmit = totalToReceive > 0 && !submitting;
+  const totalAcceptedToReceive = Object.values(receipts).reduce(
+    (sum, q) => sum + (parseInt(q, 10) || 0),
+    0,
+  );
+  const totalRejectedToRecord = Object.values(rejections).reduce((sum, r) => {
+    return (
+      sum +
+      (parseInt(r.damaged ?? "0", 10) || 0) +
+      (parseInt(r.defective ?? "0", 10) || 0) +
+      (parseInt(r.wrongItem ?? "0", 10) || 0) +
+      (parseInt(r.missing ?? "0", 10) || 0)
+    );
+  }, 0);
+
+  const totalItemsProcessed = totalAcceptedToReceive + totalRejectedToRecord;
+  const canSubmit = totalItemsProcessed > 0 && !submitting;
 
   function handleQuantityChange(id: string, val: string, max: number) {
     const parsed = parseInt(val, 10);
-    const valid = isNaN(parsed) ? 0 : Math.max(0, Math.min(parsed, max));
+    const valid = isNaN(parsed) ? "" : String(Math.max(0, Math.min(parsed, max)));
     setReceipts((prev) => ({ ...prev, [id]: valid }));
   }
 
   function handleReceiveAll() {
-    const next: Record<string, number> = {};
+    const next: Record<string, string> = {};
     for (const item of lineItems) {
-      const remaining = Math.max(0, item.quantityTransfer - item.quantityReceived);
-      next[item.id] = remaining;
+      const rem = remainingLine(item);
+      next[item.id] = String(rem);
     }
     setReceipts(next);
   }
 
   function handleResetZero() {
-    const next: Record<string, number> = {};
+    const next: Record<string, string> = {};
     for (const item of lineItems) {
-      next[item.id] = 0;
+      next[item.id] = "0";
     }
     setReceipts(next);
   }
@@ -73,12 +118,53 @@ export function ReceiveTransferModal({
     setSubmitting(true);
     setErrorMsg(null);
 
-    const submitReceipts = Object.entries(receipts)
-      .map(([lineItemId, quantityReceived]) => ({
-        lineItemId,
-        quantityReceived,
-      }))
-      .filter((r) => r.quantityReceived > 0);
+    const submitReceipts = lineItems
+      .map((item) => {
+        const rem = remainingLine(item);
+        const rawRec = Math.max(0, parseInt(receipts[item.id] ?? "0", 10) || 0);
+        const rej = rejections[item.id];
+        const rawDamaged = Math.max(0, parseInt(rej?.damaged ?? "0", 10) || 0);
+        const rawDefective = Math.max(0, parseInt(rej?.defective ?? "0", 10) || 0);
+        const rawWrong = Math.max(0, parseInt(rej?.wrongItem ?? "0", 10) || 0);
+        const rawMissing = Math.max(0, parseInt(rej?.missing ?? "0", 10) || 0);
+        const rawTotal = rawRec + rawDamaged + rawDefective + rawWrong + rawMissing;
+
+        let rec = rawRec;
+        let damaged = rawDamaged;
+        let defective = rawDefective;
+        let wrong = rawWrong;
+        let missing = rawMissing;
+
+        if (rawTotal > rem && rawTotal > 0) {
+          rec = Math.min(rem, rawRec);
+          const rem1 = rem - rec;
+          damaged = Math.min(rem1, rawDamaged);
+          const rem2 = rem1 - damaged;
+          defective = Math.min(rem2, rawDefective);
+          const rem3 = rem2 - defective;
+          wrong = Math.min(rem3, rawWrong);
+          const rem4 = rem3 - wrong;
+          missing = Math.min(rem4, rawMissing);
+        }
+
+        return {
+          lineItemId: item.id,
+          quantityReceived: rec,
+          quantityDamaged: damaged,
+          quantityDefective: defective,
+          quantityWrongItem: wrong,
+          quantityMissing: missing,
+          rejectionNote: rej?.note?.trim() || undefined,
+        };
+      })
+      .filter(
+        (r) =>
+          r.quantityReceived > 0 ||
+          r.quantityDamaged > 0 ||
+          r.quantityDefective > 0 ||
+          r.quantityWrongItem > 0 ||
+          r.quantityMissing > 0,
+      );
 
     const targetId = transferId || transferNumber;
 
@@ -115,6 +201,7 @@ export function ReceiveTransferModal({
         justifyContent: "center",
         padding: 16,
         boxSizing: "border-box",
+        fontFamily: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
       }}
     >
       <div
@@ -123,7 +210,7 @@ export function ReceiveTransferModal({
           borderRadius: 12,
           boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)",
           width: "100%",
-          maxWidth: 680,
+          maxWidth: 720,
           maxHeight: "90vh",
           display: "flex",
           flexDirection: "column",
@@ -146,7 +233,7 @@ export function ReceiveTransferModal({
               Receive Transfer Items — {transferNumber}
             </h2>
             <p style={{ fontSize: 12, color: "#059669", margin: "3px 0 0 0", fontWeight: 500 }}>
-              📍 Receiving stock into: <strong>{destinationLocationName}</strong>
+              📍 Receiving sellable stock into: <strong>{destinationLocationName}</strong>
             </p>
           </div>
           <button
@@ -183,9 +270,9 @@ export function ReceiveTransferModal({
             </div>
           )}
 
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12, flexWrap: "wrap", gap: 8 }}>
             <span style={{ fontSize: 13, color: "#475569" }}>
-              Enter the incoming quantities received at the destination location.
+              Enter incoming accepted stock and record any transit damage or shortages.
             </span>
             <div style={{ display: "flex", gap: 8 }}>
               <button
@@ -202,7 +289,7 @@ export function ReceiveTransferModal({
                   cursor: "pointer",
                 }}
               >
-                Receive All Remaining
+                Accept All Remaining
               </button>
               <button
                 type="button"
@@ -229,52 +316,173 @@ export function ReceiveTransferModal({
                 <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0", color: "#64748b", fontSize: 11, fontWeight: 600, textTransform: "uppercase" }}>
                   <th style={{ padding: "10px 12px" }}>Product</th>
                   <th style={{ padding: "10px 12px", textAlign: "right" }}>Transferred</th>
-                  <th style={{ padding: "10px 12px", textAlign: "right" }}>Received</th>
-                  <th style={{ padding: "10px 12px", textAlign: "right", width: 120 }}>Receive Now</th>
+                  <th style={{ padding: "10px 12px", textAlign: "right" }}>Accepted</th>
+                  <th style={{ padding: "10px 12px", textAlign: "right", width: 170 }}>Receive / Discrepancy</th>
                 </tr>
               </thead>
               <tbody>
                 {lineItems.map((item) => {
-                  const remaining = Math.max(0, item.quantityTransfer - item.quantityReceived);
-                  const currentInput = receipts[item.id] ?? 0;
-                  const isFullyReceived = remaining === 0;
+                  const rem = remainingLine(item);
+                  const isFullyReceived = rem === 0;
+                  const currentInput = receipts[item.id] ?? "0";
+                  const hasDiscrepancy = (item.quantityRejected ?? 0) > 0;
 
                   return (
-                    <tr key={item.id} style={{ borderBottom: "1px solid #f1f5f9", opacity: isFullyReceived ? 0.6 : 1 }}>
+                    <tr key={item.id} style={{ borderBottom: "1px solid #f1f5f9", verticalAlign: "top", opacity: isFullyReceived ? 0.7 : 1 }}>
                       <td style={{ padding: "10px 12px" }}>
                         <div style={{ fontWeight: 600, color: "#1e293b" }}>{item.productTitle || "—"}</div>
                         {item.variantTitle && item.variantTitle !== "Default Title" && (
                           <div style={{ fontSize: 11, color: "#64748b" }}>{item.variantTitle}</div>
                         )}
                         {item.sku && <div style={{ fontSize: 11, color: "#94a3b8" }}>SKU: {item.sku}</div>}
+
+                        {hasDiscrepancy && (
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: 3, marginTop: 4 }}>
+                            {(item.quantityDamaged ?? 0) > 0 && (
+                              <span style={{ fontSize: 10, fontWeight: 700, padding: "1px 5px", borderRadius: 3, background: "#fef3c7", color: "#92400e" }}>
+                                {item.quantityDamaged} Damaged
+                              </span>
+                            )}
+                            {(item.quantityDefective ?? 0) > 0 && (
+                              <span style={{ fontSize: 10, fontWeight: 700, padding: "1px 5px", borderRadius: 3, background: "#fee2e2", color: "#991b1b" }}>
+                                {item.quantityDefective} Defective
+                              </span>
+                            )}
+                            {(item.quantityWrongItem ?? 0) > 0 && (
+                              <span style={{ fontSize: 10, fontWeight: 700, padding: "1px 5px", borderRadius: 3, background: "#ede9fe", color: "#5b21b6" }}>
+                                {item.quantityWrongItem} Wrong
+                              </span>
+                            )}
+                            {(item.quantityMissing ?? 0) > 0 && (
+                              <span style={{ fontSize: 10, fontWeight: 700, padding: "1px 5px", borderRadius: 3, background: "#f1f5f9", color: "#475569" }}>
+                                {item.quantityMissing} Missing
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </td>
-                      <td style={{ padding: "10px 12px", textAlign: "right", color: "#475569" }}>
+                      <td style={{ padding: "10px 12px", textAlign: "right", color: "#475569", fontWeight: 600 }}>
                         {item.quantityTransfer}
                       </td>
-                      <td style={{ padding: "10px 12px", textAlign: "right", color: item.quantityReceived > 0 ? "#059669" : "#94a3b8", fontWeight: 500 }}>
+                      <td style={{ padding: "10px 12px", textAlign: "right", color: item.quantityReceived > 0 ? "#059669" : "#94a3b8", fontWeight: 600 }}>
                         {item.quantityReceived} / {item.quantityTransfer}
                       </td>
                       <td style={{ padding: "10px 12px", textAlign: "right" }}>
                         {isFullyReceived ? (
-                          <span style={{ fontSize: 12, color: "#059669", fontWeight: 600 }}>✓ Completed</span>
+                          <span style={{ fontSize: 11.5, color: "#059669", fontWeight: 700, background: "#d1fae5", padding: "3px 8px", borderRadius: 12 }}>
+                            ✓ Accounted
+                          </span>
                         ) : (
-                          <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6 }}>
-                            <input
-                              type="number"
-                              min={0}
-                              max={remaining}
-                              value={currentInput}
-                              onChange={(e) => handleQuantityChange(item.id, e.target.value, remaining)}
+                          <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-end" }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                              <span style={{ fontSize: 11, color: "#475569", fontWeight: 600 }}>Accept:</span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={rem}
+                                value={currentInput}
+                                onChange={(e) => handleQuantityChange(item.id, e.target.value, rem)}
+                                style={{
+                                  width: 65,
+                                  border: "1px solid #cbd5e1",
+                                  borderRadius: 6,
+                                  padding: "4px 6px",
+                                  fontSize: 13,
+                                  fontWeight: 600,
+                                  textAlign: "right",
+                                }}
+                              />
+                              <span style={{ fontSize: 11, color: "#94a3b8" }}>/ {rem}</span>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => setOpenDiscrepancyFor((prev) => ({ ...prev, [item.id]: !prev[item.id] }))}
                               style={{
-                                width: 70,
-                                border: "1px solid #cbd5e1",
-                                borderRadius: 6,
-                                padding: "5px 8px",
-                                fontSize: 13,
-                                textAlign: "right",
+                                background: "none",
+                                border: "none",
+                                padding: 0,
+                                fontSize: 11,
+                                color: openDiscrepancyFor[item.id] ? "#4f46e5" : "#64748b",
+                                fontWeight: 600,
+                                cursor: "pointer",
                               }}
-                            />
-                            <span style={{ fontSize: 11, color: "#94a3b8" }}>/ {remaining}</span>
+                            >
+                              {openDiscrepancyFor[item.id] ? "▾ Hide Discrepancy" : "▸ + Damage / Shortage"}
+                            </button>
+
+                            {openDiscrepancyFor[item.id] && (
+                              <div
+                                style={{
+                                  width: 250,
+                                  marginTop: 4,
+                                  padding: 8,
+                                  background: "#f8fafc",
+                                  border: "1px solid #e2e8f0",
+                                  borderRadius: 6,
+                                  textAlign: "left",
+                                }}
+                              >
+                                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginBottom: 6 }}>
+                                  <div>
+                                    <label style={{ display: "block", fontSize: 10, fontWeight: 700, color: "#92400e" }}>Damaged</label>
+                                    <input
+                                      type="number" min={0} max={rem}
+                                      placeholder="0"
+                                      value={rejections[item.id]?.damaged ?? ""}
+                                      onChange={(e) => setRejections((prev) => ({ ...prev, [item.id]: { ...prev[item.id], damaged: e.target.value } }))}
+                                      style={{ width: "100%", border: "1px solid #fde68a", borderRadius: 4, padding: "3px 5px", fontSize: 11, boxSizing: "border-box" }}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label style={{ display: "block", fontSize: 10, fontWeight: 700, color: "#991b1b" }}>Defective</label>
+                                    <input
+                                      type="number" min={0} max={rem}
+                                      placeholder="0"
+                                      value={rejections[item.id]?.defective ?? ""}
+                                      onChange={(e) => setRejections((prev) => ({ ...prev, [item.id]: { ...prev[item.id], defective: e.target.value } }))}
+                                      style={{ width: "100%", border: "1px solid #fecaca", borderRadius: 4, padding: "3px 5px", fontSize: 11, boxSizing: "border-box" }}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label style={{ display: "block", fontSize: 10, fontWeight: 700, color: "#5b21b6" }}>Wrong Item</label>
+                                    <input
+                                      type="number" min={0} max={rem}
+                                      placeholder="0"
+                                      value={rejections[item.id]?.wrongItem ?? ""}
+                                      onChange={(e) => setRejections((prev) => ({ ...prev, [item.id]: { ...prev[item.id], wrongItem: e.target.value } }))}
+                                      style={{ width: "100%", border: "1px solid #ddd6fe", borderRadius: 4, padding: "3px 5px", fontSize: 11, boxSizing: "border-box" }}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label style={{ display: "block", fontSize: 10, fontWeight: 700, color: "#475569" }}>Missing</label>
+                                    <input
+                                      type="number" min={0} max={rem}
+                                      placeholder="0"
+                                      value={rejections[item.id]?.missing ?? ""}
+                                      onChange={(e) => setRejections((prev) => ({ ...prev, [item.id]: { ...prev[item.id], missing: e.target.value } }))}
+                                      style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 4, padding: "3px 5px", fontSize: 11, boxSizing: "border-box" }}
+                                    />
+                                  </div>
+                                </div>
+                                <div>
+                                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 2 }}>
+                                    <label style={{ fontSize: 10, color: "#64748b", fontWeight: 600 }}>Inspection / Carrier Note</label>
+                                    <span style={{ fontSize: 9.5, color: "#9ca3af" }}>
+                                      {(rejections[item.id]?.note ?? "").length}/2000
+                                    </span>
+                                  </div>
+                                  <textarea
+                                    rows={2}
+                                    maxLength={2000}
+                                    placeholder="Carrier damage note or shortage context (max 2000 chars)..."
+                                    value={rejections[item.id]?.note ?? ""}
+                                    onChange={(e) => setRejections((prev) => ({ ...prev, [item.id]: { ...prev[item.id], note: e.target.value } }))}
+                                    style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 4, padding: "4px 6px", fontSize: 11, boxSizing: "border-box", resize: "vertical" }}
+                                  />
+                                </div>
+                              </div>
+                            )}
                           </div>
                         )}
                       </td>
@@ -286,9 +494,14 @@ export function ReceiveTransferModal({
           </div>
 
           {/* Footer */}
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 20, paddingTop: 16, borderTop: "1px solid #e2e8f0" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 20, paddingTop: 16, borderTop: "1px solid #e2e8f0", flexWrap: "wrap", gap: 10 }}>
             <div style={{ fontSize: 13, color: "#475569", fontWeight: 500 }}>
-              Total to receive: <strong>{totalToReceive} items</strong>
+              Accepted into stock: <strong style={{ color: "#059669" }}>{totalAcceptedToReceive} units</strong>
+              {totalRejectedToRecord > 0 && (
+                <span style={{ marginLeft: 8, color: "#b45309", fontWeight: 600 }}>
+                  ({totalRejectedToRecord} discrepancy units excluded)
+                </span>
+              )}
             </div>
             <div style={{ display: "flex", gap: 10 }}>
               <button
@@ -322,7 +535,7 @@ export function ReceiveTransferModal({
                   cursor: canSubmit ? "pointer" : "not-allowed",
                 }}
               >
-                {submitting ? "Receiving…" : "Confirm Receipt & Update Stock"}
+                {submitting ? "Processing Receipt…" : "Confirm Receipt & Update Stock"}
               </button>
             </div>
           </div>

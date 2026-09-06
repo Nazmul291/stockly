@@ -3,6 +3,7 @@ import { useLoaderData } from "react-router";
 
 import { LandingHeader } from "../components/landing/LandingHeader";
 import { LandingFooter } from "../components/landing/LandingFooter";
+import { MarketingChatWidget } from "../components/landing/MarketingChatWidget";
 import chromeCss from "../styles/site-chrome.css?raw";
 import blogCss from "../styles/blog.css?raw";
 import { TRIAL_DAYS } from "../lib/plan-limits";
@@ -102,6 +103,15 @@ export default function Docs() {
     ],
   };
 
+  const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, id: string) => {
+    e.preventDefault();
+    const el = document.getElementById(id);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+      window.history.pushState(null, "", `#${id}`);
+    }
+  };
+
   return (
     <div className="sa-blogPage">
       {/* eslint-disable-next-line react/no-danger */}
@@ -132,7 +142,13 @@ export default function Docs() {
             <ul className="sa-docsNavList">
               {SECTIONS.map((s) => (
                 <li key={s.id}>
-                  <a href={`#${s.id}`} className="sa-docsNavPill">{s.label}</a>
+                  <a
+                    href={`#${s.id}`}
+                    onClick={(e) => handleNavClick(e, s.id)}
+                    className="sa-docsNavPill"
+                  >
+                    {s.label}
+                  </a>
                 </li>
               ))}
             </ul>
@@ -241,9 +257,9 @@ export default function Docs() {
               <li><strong>Custom Carrier URLs</strong>: Enter proprietary courier links or private logistics tracking numbers with 1-click clipboard copy.</li>
             </ul>
 
-            <h2 id="ai-extractor">AI supplier & metadata extractor</h2>
+            <h2 id="ai-extractor">Stockly AI supplier & metadata extractor</h2>
             <p>
-              Powered by Google Gemini AI, Stockly can automatically parse product metafields, descriptions, and variant data to identify supplier names, platform URLs, and sourcing contacts in one click.
+              Powered by Stockly AI, Stockly can automatically parse product metafields, descriptions, and variant data to identify supplier names, platform URLs, and sourcing contacts in one click.
             </p>
 
             <h2 id="faq">FAQ</h2>
@@ -266,6 +282,7 @@ export default function Docs() {
       </main>
 
       <LandingFooter appName={APP_NAME} year={new Date().getFullYear()} />
+      <MarketingChatWidget />
     </div>
   );
 }

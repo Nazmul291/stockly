@@ -1030,8 +1030,28 @@ export async function createPurchaseOrder(
   throw new Error("Failed to allocate a purchase order number after multiple attempts.");
 }
 
-export function nextStatus(lineItems: { quantityOrdered: number; quantityReceived: number }[]): PurchaseOrderStatus {
-  return lineItems.every((li) => li.quantityReceived >= li.quantityOrdered) ? "received" : "partially_received";
+export function nextStatus(
+  lineItems: {
+    quantityOrdered: number;
+    quantityReceived: number;
+    quantityRejected?: number;
+    quantityDamaged?: number;
+    quantityDefective?: number;
+    quantityWrongItem?: number;
+    quantityMissing?: number;
+  }[],
+): PurchaseOrderStatus {
+  return lineItems.every((li) => {
+    const rejected =
+      li.quantityRejected ??
+      ((li.quantityDamaged ?? 0) +
+        (li.quantityDefective ?? 0) +
+        (li.quantityWrongItem ?? 0) +
+        (li.quantityMissing ?? 0));
+    return li.quantityReceived + rejected >= li.quantityOrdered;
+  })
+    ? "received"
+    : "partially_received";
 }
 
 // Batched lookup — one call for every variant instead of one per line item,
@@ -1286,10 +1306,21 @@ export async function withLiveUnitCost<T extends { variantId: string; sku: strin
 // wrong warehouse. The chosen (or preset) location doesn't need to already
 // be stocked — it's activated in Shopify on the fly if it isn't yet, since
 // the picker now offers every shop location, not just ones already tracked.
+export type PurchaseOrderReceiptItem = {
+  lineItemId: string;
+  quantityReceived?: number;
+  quantityDamaged?: number;
+  quantityDefective?: number;
+  quantityWrongItem?: number;
+  quantityMissing?: number;
+  rejectionNote?: string;
+  locationId?: string;
+};
+
 export async function receivePurchaseOrderItems(
   shop: string,
   purchaseOrderId: string,
-  receipts: { lineItemId: string; quantityReceived: number; locationId?: string }[],
+  receipts: PurchaseOrderReceiptItem[],
   admin: AdminApiContext,
 ): Promise<{ status: PurchaseOrderStatus }> {
   const po = await prisma.purchaseOrder.findFirst({
@@ -1297,80 +1328,143 @@ export async function receivePurchaseOrderItems(
     include: { lineItems: true },
   });
   if (!po) throw new Error("Purchase order not found.");
-  // Shared with the UI's own gate — these had drifted apart when `confirmed`
-  // was added, so the Receive button appeared on a confirmed order and the
-  // server then refused it.
   if (!canReceiveStatus(po.status)) {
     throw new Error("This purchase order is not awaiting receipt.");
   }
 
   const lineItemsById = new Map(po.lineItems.map((li) => [li.id, li]));
-  const validReceipts = receipts
-    .map((r) => {
-      const line = lineItemsById.get(r.lineItemId);
-      if (!line) return null;
-      const remaining = line.quantityOrdered - line.quantityReceived;
-      const quantityReceived = Math.max(0, Math.min(r.quantityReceived, remaining));
-      return quantityReceived > 0 ? { line, quantityReceived, locationId: r.locationId } : null;
-    })
-    .filter((x): x is { line: (typeof po.lineItems)[number]; quantityReceived: number; locationId: string | undefined } => x !== null);
+  type ValidPoReceipt = {
+    line: (typeof po.lineItems)[number];
+    quantityReceived: number;
+    quantityDamaged: number;
+    quantityDefective: number;
+    quantityWrongItem: number;
+    quantityMissing: number;
+    quantityRejected: number;
+    rejectionNote?: string;
+    locationId?: string;
+  };
+
+  const validReceipts: ValidPoReceipt[] = [];
+  for (const r of receipts) {
+    const line = lineItemsById.get(r.lineItemId);
+    if (!line) continue;
+    const totalAccounted =
+      line.quantityReceived +
+      (line.quantityRejected ??
+        (line.quantityDamaged + line.quantityDefective + line.quantityWrongItem + line.quantityMissing));
+    const remaining = Math.max(0, line.quantityOrdered - totalAccounted);
+
+    const rawRec = Math.max(0, r.quantityReceived || 0);
+    const rawDamaged = Math.max(0, r.quantityDamaged || 0);
+    const rawDefective = Math.max(0, r.quantityDefective || 0);
+    const rawWrong = Math.max(0, r.quantityWrongItem || 0);
+    const rawMissing = Math.max(0, r.quantityMissing || 0);
+    const rawTotal = rawRec + rawDamaged + rawDefective + rawWrong + rawMissing;
+
+    if (rawTotal <= 0 || remaining <= 0) continue;
+
+    let rec = rawRec;
+    let damaged = rawDamaged;
+    let defective = rawDefective;
+    let wrong = rawWrong;
+    let missing = rawMissing;
+
+    if (rawTotal > remaining) {
+      rec = Math.min(remaining, rawRec);
+      const rem1 = remaining - rec;
+      damaged = Math.min(rem1, rawDamaged);
+      const rem2 = rem1 - damaged;
+      defective = Math.min(rem2, rawDefective);
+      const rem3 = rem2 - defective;
+      wrong = Math.min(rem3, rawWrong);
+      const rem4 = rem3 - wrong;
+      missing = Math.min(rem4, rawMissing);
+    }
+
+    const rejected = damaged + defective + wrong + missing;
+    if (rec > 0 || rejected > 0) {
+      validReceipts.push({
+        line,
+        quantityReceived: rec,
+        quantityDamaged: damaged,
+        quantityDefective: defective,
+        quantityWrongItem: wrong,
+        quantityMissing: missing,
+        quantityRejected: rejected,
+        rejectionNote: r.rejectionNote?.trim(),
+        locationId: r.locationId,
+      });
+    }
+  }
 
   if (validReceipts.length === 0) {
     throw new Error("No valid quantities to receive.");
   }
 
-  const levelsByVariant = await getVariantLocationLevels(admin, validReceipts.map((r) => r.line.variantId));
+  // Update Shopify inventory ONLY for accepted (good) units
+  const acceptedReceipts = validReceipts.filter((r) => r.quantityReceived > 0);
+  if (acceptedReceipts.length > 0) {
+    const levelsByVariant = await getVariantLocationLevels(admin, acceptedReceipts.map((r) => r.line.variantId));
 
-  const quantities: Array<{ inventoryItemId: string; locationId: string; quantity: number; changeFromQuantity: null }> = [];
-  for (const { line, quantityReceived, locationId: receiptLocationId } of validReceipts) {
-    const levels = levelsByVariant.get(line.variantId.toString()) ?? [];
-    // Preset locationId from creation time (the product-detail Create PO
-    // flow) wins over one picked now during receiving — same precedence as
-    // before this locationId could target an unactivated location.
-    const targetLocationId = line.locationId ?? receiptLocationId ?? null;
-    const existing = targetLocationId ? levels.find((l) => l.locationId === targetLocationId) : undefined;
+    const quantities: Array<{ inventoryItemId: string; locationId: string; quantity: number; changeFromQuantity: null }> = [];
+    for (const { line, quantityReceived, locationId: receiptLocationId } of acceptedReceipts) {
+      const levels = levelsByVariant.get(line.variantId.toString()) ?? [];
+      const targetLocationId = line.locationId ?? receiptLocationId ?? null;
+      const existing = targetLocationId ? levels.find((l) => l.locationId === targetLocationId) : undefined;
 
-    let level: VariantLocationLevel;
-    if (existing) {
-      level = existing;
-    } else if (targetLocationId) {
-      // Either this line was created for a location the variant wasn't
-      // activated at yet, or the merchant just picked one while receiving
-      // that it isn't stocked at — activate it in Shopify instead of
-      // failing (inventorySetQuantities requires activation first).
-      const inventoryItemId = levels[0]?.inventoryItemId;
-      if (!inventoryItemId) {
-        throw new Error(`Could not find inventory item for ${line.productTitle ?? line.sku}.`);
+      let level: VariantLocationLevel;
+      if (existing) {
+        level = existing;
+      } else if (targetLocationId) {
+        const inventoryItemId = levels[0]?.inventoryItemId;
+        if (!inventoryItemId) {
+          throw new Error(`Could not find inventory item for ${line.productTitle ?? line.sku}.`);
+        }
+        const { userErrors: activateErrors } = await activateInventoryAtLocation(admin, inventoryItemId, targetLocationId);
+        if (activateErrors.length > 0) {
+          throw new Error(`${line.productTitle ?? line.sku}: couldn't activate "${line.locationName ?? targetLocationId}" — ${activateErrors.join(", ")}`);
+        }
+        level = { inventoryItemId, locationId: targetLocationId, locationName: line.locationName ?? targetLocationId, available: 0 };
+      } else if (levels.length === 1) {
+        level = levels[0];
+      } else if (levels.length === 0) {
+        throw new Error(`Could not find inventory location for ${line.productTitle ?? line.sku}.`);
+      } else {
+        throw new Error(`${line.productTitle ?? line.sku} is stocked at ${levels.length} locations — choose which location received this shipment.`);
       }
-      const { userErrors: activateErrors } = await activateInventoryAtLocation(admin, inventoryItemId, targetLocationId);
-      if (activateErrors.length > 0) {
-        throw new Error(`${line.productTitle ?? line.sku}: couldn't activate "${line.locationName ?? targetLocationId}" — ${activateErrors.join(", ")}`);
-      }
-      level = { inventoryItemId, locationId: targetLocationId, locationName: line.locationName ?? targetLocationId, available: 0 };
-    } else if (levels.length === 1) {
-      level = levels[0];
-    } else if (levels.length === 0) {
-      throw new Error(`Could not find inventory location for ${line.productTitle ?? line.sku}.`);
-    } else {
-      throw new Error(`${line.productTitle ?? line.sku} is stocked at ${levels.length} locations — choose which location received this shipment.`);
+
+      quantities.push({
+        inventoryItemId: level.inventoryItemId,
+        locationId: level.locationId,
+        quantity: level.available + quantityReceived,
+        changeFromQuantity: null,
+      });
     }
 
-    quantities.push({
-      inventoryItemId: level.inventoryItemId,
-      locationId: level.locationId,
-      quantity: level.available + quantityReceived,
-      changeFromQuantity: null,
-    });
+    const { userErrors: invErrs } = await setInventoryQuantities(admin, quantities, "received");
+    if (invErrs.length > 0) throw new Error(invErrs.join(", "));
   }
 
-  const { userErrors: invErrs } = await setInventoryQuantities(admin, quantities, "received");
-  if (invErrs.length > 0) throw new Error(invErrs.join(", "));
-
   const status = await prisma.$transaction(async (tx) => {
-    for (const { line, quantityReceived } of validReceipts) {
+    for (const item of validReceipts) {
       await tx.purchaseOrderLineItem.update({
-        where: { id: line.id },
-        data: { quantityReceived: { increment: quantityReceived } },
+        where: { id: item.line.id },
+        data: {
+          quantityReceived: { increment: item.quantityReceived },
+          quantityDamaged: { increment: item.quantityDamaged },
+          quantityDefective: { increment: item.quantityDefective },
+          quantityWrongItem: { increment: item.quantityWrongItem },
+          quantityMissing: { increment: item.quantityMissing },
+          quantityRejected: { increment: item.quantityRejected },
+          ...(item.rejectionNote
+            ? {
+                rejectionNote: item.line.rejectionNote
+                  ? `${item.line.rejectionNote}\n${item.rejectionNote}`.slice(0, 2000)
+                  : item.rejectionNote.slice(0, 2000),
+              }
+            : {}),
+        },
       });
     }
     const refreshedLines = await tx.purchaseOrderLineItem.findMany({ where: { purchaseOrderId } });

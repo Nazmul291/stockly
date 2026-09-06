@@ -241,12 +241,14 @@
   letter-spacing: -0.02em;
   padding-top: 12px;
   border-top: 1px solid var(--sa-border, #e2e8f0);
+  scroll-margin-top: 88px;
 }
 
 .sa-blogBody h2:first-of-type {
   border-top: none;
   padding-top: 0;
   margin-top: 20px;
+  scroll-margin-top: 88px;
 }
 
 @media (min-width: 768px) {
@@ -261,6 +263,21 @@
   font-weight: 750;
   margin: 28px 0 10px;
   color: var(--sa-text-main, #0f172a);
+  scroll-margin-top: 88px;
+}
+
+@keyframes sa-target-highlight {
+  0% {
+    color: var(--sa-primary, #4f46e5);
+  }
+  100% {
+    color: var(--sa-text-main, #0f172a);
+  }
+}
+
+.sa-blogBody h2:target,
+.sa-blogBody h3:target {
+  animation: sa-target-highlight 2s ease-out;
 }
 
 .sa-blogBody p {

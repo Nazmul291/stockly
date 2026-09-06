@@ -12,6 +12,7 @@ import { LandingPricing } from "../../components/landing/LandingPricing";
 import { LandingFaq, FAQ_ITEMS } from "../../components/landing/LandingFaq";
 import { LandingFinalCta } from "../../components/landing/LandingFinalCta";
 import { LandingFooter } from "../../components/landing/LandingFooter";
+import { MarketingChatWidget } from "../../components/landing/MarketingChatWidget";
 
 // Inlined as a <style> tag below instead of a <link rel="stylesheet"> so this
 // page has zero render-blocking network requests — the CSS ships in the same
@@ -179,6 +180,7 @@ export default function LandingPage() {
       </main>
 
       <LandingFooter appName={APP_NAME} year={year} />
+      <MarketingChatWidget />
     </div>
   );
 }

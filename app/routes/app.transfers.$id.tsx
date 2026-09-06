@@ -58,6 +58,12 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
       customerName: li.customerName,
       quantityTransfer: li.quantityTransfer,
       quantityReceived: li.quantityReceived,
+      quantityDamaged: li.quantityDamaged ?? 0,
+      quantityDefective: li.quantityDefective ?? 0,
+      quantityWrongItem: li.quantityWrongItem ?? 0,
+      quantityMissing: li.quantityMissing ?? 0,
+      quantityRejected: li.quantityRejected ?? 0,
+      rejectionNote: li.rejectionNote ?? null,
     })),
   };
 

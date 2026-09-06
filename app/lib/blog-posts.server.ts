@@ -1311,7 +1311,7 @@ const posts: BlogPost[] = [
         items: [
           "**Live Multi-Currency Engine**: Connects to real-time currency feeds covering 160+ world currencies. Create POs in your vendor's native currency and see live side-by-side exchange comparisons (`1 CNY ⇄ 0.1485 USD`).",
           "**Automated Shopify Cost & Price Sync**: Converted unit costs automatically sync to your Shopify inventory items upon receipt, and dynamic pricing rules automatically adjust retail variant prices to maintain exact profit margins.",
-          "**AI-Powered Supplier Extractor**: Uses Google Gemini AI to analyze product metafields, descriptions, and supplier links, automatically extracting vendor names and marketplace URLs.",
+          "**AI-Powered Supplier Extractor**: Uses Stockly AI to analyze product metafields, descriptions, and supplier links, automatically extracting vendor names and marketplace URLs.",
           "**Flexible Shipment Tracker**: Select your preferred tracking provider (17TRACK, ParcelsApp, DHL, USPS, or custom courier link) with 1-click clipboard copy and live URL previews.",
         ],
       },

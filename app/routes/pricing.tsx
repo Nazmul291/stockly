@@ -4,6 +4,7 @@ import { useLoaderData } from "react-router";
 import { LandingHeader } from "../components/landing/LandingHeader";
 import { LandingPricing } from "../components/landing/LandingPricing";
 import { LandingFooter } from "../components/landing/LandingFooter";
+import { MarketingChatWidget } from "../components/landing/MarketingChatWidget";
 import { BillingFeatureComparisonTable } from "../components/billing/BillingFeatureComparisonTable";
 import chromeCss from "../styles/site-chrome.css?raw";
 import blogCss from "../styles/blog.css?raw";
@@ -115,6 +116,7 @@ export default function Pricing() {
       </main>
 
       <LandingFooter appName={APP_NAME} year={new Date().getFullYear()} />
+      <MarketingChatWidget />
     </div>
   );
 }

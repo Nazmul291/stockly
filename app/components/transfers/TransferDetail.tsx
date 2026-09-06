@@ -37,6 +37,12 @@ export type TransferDetailData = {
     customerName?: string | null;
     quantityTransfer: number;
     quantityReceived: number;
+    quantityDamaged?: number;
+    quantityDefective?: number;
+    quantityWrongItem?: number;
+    quantityMissing?: number;
+    quantityRejected?: number;
+    rejectionNote?: string | null;
   }>;
 };
 
@@ -101,13 +107,25 @@ export function TransferDetail({
   }, [transfer.carrier, transfer.trackingNumber, transfer.trackingUrl, transfer.expectedArrivalAt]);
 
   const [groupView, setGroupView] = useState<"by_order" | "by_product">("by_order");
+  const [copiedClaim, setCopiedClaim] = useState(false);
 
   const [loadingAction, setLoadingAction] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const totalTransfer = transfer.lineItems.reduce((s, i) => s + i.quantityTransfer, 0);
   const totalReceived = transfer.lineItems.reduce((s, i) => s + i.quantityReceived, 0);
-  const progressPct = totalTransfer > 0 ? Math.min(100, Math.round((totalReceived / totalTransfer) * 100)) : 0;
+  const totalRejected = transfer.lineItems.reduce(
+    (s, i) =>
+      s +
+      (i.quantityRejected ??
+        ((i.quantityDamaged ?? 0) +
+          (i.quantityDefective ?? 0) +
+          (i.quantityWrongItem ?? 0) +
+          (i.quantityMissing ?? 0))),
+    0,
+  );
+  const totalAccounted = totalReceived + totalRejected;
+  const progressPct = totalTransfer > 0 ? Math.min(100, Math.round((totalAccounted / totalTransfer) * 100)) : 0;
 
   const isOrderBased = transfer.transferType === "order_based" || transfer.lineItems.some((li) => Boolean(li.orderName));
 
@@ -545,8 +563,85 @@ export function TransferDetail({
               }}
             />
           </div>
+          {totalRejected > 0 && (
+            <div style={{ marginTop: 8, fontSize: 12, color: "#92400e", fontWeight: 600 }}>
+              ⚠️ {totalRejected} units excluded from sellable inventory due to damage/shortages.
+            </div>
+          )}
         </div>
       </div>
+
+      {/* Discrepancy & Transit Damage Claim Report Banner */}
+      {totalRejected > 0 && (
+        <div
+          style={{
+            background: "#fffbeb",
+            border: "1px solid #fde68a",
+            borderRadius: 10,
+            padding: "16px 20px",
+            marginBottom: 20,
+          }}
+        >
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+            <div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span style={{ fontSize: 18 }}>⚠️</span>
+                <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: "#92400e" }}>
+                  Transit Damage & Shortages Recorded
+                </h3>
+              </div>
+              <p style={{ margin: "4px 0 0 26px", fontSize: 13, color: "#78350f" }}>
+                Total Discrepancies: <strong>{totalRejected} units</strong> excluded from destination inventory.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                const lines = transfer.lineItems
+                  .filter((li) => {
+                    const rej =
+                      li.quantityRejected ??
+                      ((li.quantityDamaged ?? 0) +
+                        (li.quantityDefective ?? 0) +
+                        (li.quantityWrongItem ?? 0) +
+                        (li.quantityMissing ?? 0));
+                    return rej > 0;
+                  })
+                  .map((li) => {
+                    const parts = [];
+                    if ((li.quantityDamaged ?? 0) > 0) parts.push(`${li.quantityDamaged} Damaged in transit`);
+                    if ((li.quantityDefective ?? 0) > 0) parts.push(`${li.quantityDefective} Defective (QC Failed)`);
+                    if ((li.quantityWrongItem ?? 0) > 0) parts.push(`${li.quantityWrongItem} Wrong Item Sent`);
+                    if ((li.quantityMissing ?? 0) > 0) parts.push(`${li.quantityMissing} Missing / Shortage`);
+                    return `• ${li.productTitle || "Product"}${li.variantTitle && li.variantTitle !== "Default Title" ? ` — ${li.variantTitle}` : ""} (SKU: ${li.sku || "—"}): Dispatched ${li.quantityTransfer}, Accepted ${li.quantityReceived}, Issues: ${parts.join(", ")}${li.rejectionNote ? ` | Note: ${li.rejectionNote}` : ""}`;
+                  })
+                  .join("\n");
+
+                const claimText = `CARRIER / TRANSFER DISCREPANCY & DAMAGE CLAIM REPORT\nTransfer Number: ${transfer.transferNumber}\nCarrier: ${transfer.carrier || "Standard Carrier"}\nTracking Number: ${transfer.trackingNumber || "—"}\nOrigin: ${transfer.originLocationName}\nDestination: ${transfer.destinationLocationName}\nDate: ${new Date().toLocaleDateString()}\n\nDiscrepancy Breakdown:\n${lines}\n\nPlease review the shipment transit damages and shortages for carrier insurance claim and warehouse discrepancy resolution.`;
+                navigator.clipboard.writeText(claimText);
+                setCopiedClaim(true);
+                setTimeout(() => setCopiedClaim(false), 3000);
+              }}
+              style={{
+                padding: "8px 16px",
+                background: "#ffffff",
+                border: "1px solid #d97706",
+                borderRadius: 6,
+                color: "#92400e",
+                fontSize: 13,
+                fontWeight: 600,
+                cursor: "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+              }}
+            >
+              <span>{copiedClaim ? "✓ Copied Claim Report!" : "📋 Copy Carrier Claim Report"}</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Transferred Products / Orders Table Card */}
       <div
@@ -680,7 +775,13 @@ export function TransferDetail({
                   </thead>
                   <tbody>
                     {orderGroup.items.map((li) => {
-                      const isFull = li.quantityReceived >= li.quantityTransfer;
+                      const rej =
+                        li.quantityRejected ??
+                        ((li.quantityDamaged ?? 0) +
+                          (li.quantityDefective ?? 0) +
+                          (li.quantityWrongItem ?? 0) +
+                          (li.quantityMissing ?? 0));
+                      const isFull = li.quantityReceived + rej >= li.quantityTransfer;
                       return (
                         <tr key={li.id} style={{ borderBottom: "1px solid #f8fafc" }}>
                           <td style={{ padding: "10px 14px" }}>
@@ -694,11 +795,44 @@ export function TransferDetail({
                           </td>
                           <td style={{ padding: "10px 14px", color: "#64748b", fontSize: 12 }}>{li.sku || "—"}</td>
                           <td style={{ padding: "10px 14px", textAlign: "right", fontWeight: 600, color: "#1e293b" }}>{li.quantityTransfer}</td>
-                          <td style={{ padding: "10px 14px", textAlign: "right", color: li.quantityReceived > 0 ? "#059669" : "#94a3b8", fontWeight: 600 }}>{li.quantityReceived} / {li.quantityTransfer}</td>
+                          <td style={{ padding: "10px 14px", textAlign: "right" }}>
+                            <div style={{ color: li.quantityReceived > 0 ? "#059669" : "#94a3b8", fontWeight: 600 }}>
+                              {li.quantityReceived} / {li.quantityTransfer}
+                            </div>
+                            {rej > 0 && (
+                              <div style={{ display: "flex", flexWrap: "wrap", gap: 2, justifyContent: "flex-end", marginTop: 3 }}>
+                                {(li.quantityDamaged ?? 0) > 0 && (
+                                  <span style={{ fontSize: 10, fontWeight: 700, padding: "1px 5px", borderRadius: 3, background: "#fef3c7", color: "#92400e" }}>
+                                    {li.quantityDamaged} Damaged
+                                  </span>
+                                )}
+                                {(li.quantityDefective ?? 0) > 0 && (
+                                  <span style={{ fontSize: 10, fontWeight: 700, padding: "1px 5px", borderRadius: 3, background: "#fee2e2", color: "#991b1b" }}>
+                                    {li.quantityDefective} Defective
+                                  </span>
+                                )}
+                                {(li.quantityWrongItem ?? 0) > 0 && (
+                                  <span style={{ fontSize: 10, fontWeight: 700, padding: "1px 5px", borderRadius: 3, background: "#ede9fe", color: "#5b21b6" }}>
+                                    {li.quantityWrongItem} Wrong
+                                  </span>
+                                )}
+                                {(li.quantityMissing ?? 0) > 0 && (
+                                  <span style={{ fontSize: 10, fontWeight: 700, padding: "1px 5px", borderRadius: 3, background: "#f1f5f9", color: "#475569" }}>
+                                    {li.quantityMissing} Missing
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                            {li.rejectionNote && (
+                              <div style={{ fontSize: 10.5, color: "#64748b", fontStyle: "italic", marginTop: 2, textAlign: "right" }}>
+                                Note: {li.rejectionNote}
+                              </div>
+                            )}
+                          </td>
                           <td style={{ padding: "10px 14px", textAlign: "right" }}>
                             {isFull ? (
-                              <span style={{ fontSize: 11, fontWeight: 600, color: "#059669", background: "#ecfdf5", padding: "2px 6px", borderRadius: 8 }}>✓ Received</span>
-                            ) : li.quantityReceived > 0 ? (
+                              <span style={{ fontSize: 11, fontWeight: 600, color: "#059669", background: "#ecfdf5", padding: "2px 6px", borderRadius: 8 }}>✓ Accounted</span>
+                            ) : li.quantityReceived > 0 || rej > 0 ? (
                               <span style={{ fontSize: 11, fontWeight: 600, color: "#d97706", background: "#fffbeb", padding: "2px 6px", borderRadius: 8 }}>⏳ Partial</span>
                             ) : (
                               <span style={{ fontSize: 11, color: "#64748b", background: "#f1f5f9", padding: "2px 6px", borderRadius: 8 }}>Pending</span>
@@ -727,7 +861,13 @@ export function TransferDetail({
             </thead>
             <tbody>
               {transfer.lineItems.map((li) => {
-                const isFull = li.quantityReceived >= li.quantityTransfer;
+                const rej =
+                  li.quantityRejected ??
+                  ((li.quantityDamaged ?? 0) +
+                    (li.quantityDefective ?? 0) +
+                    (li.quantityWrongItem ?? 0) +
+                    (li.quantityMissing ?? 0));
+                const isFull = li.quantityReceived + rej >= li.quantityTransfer;
                 return (
                   <tr key={li.id} style={{ borderBottom: "1px solid #f1f5f9" }}>
                     <td style={{ padding: "12px 16px" }}>
@@ -762,16 +902,47 @@ export function TransferDetail({
                       {li.quantityTransfer}
                     </td>
 
-                    <td style={{ padding: "12px 16px", textAlign: "right", color: li.quantityReceived > 0 ? "#059669" : "#94a3b8", fontWeight: 600 }}>
-                      {li.quantityReceived} / {li.quantityTransfer}
+                    <td style={{ padding: "12px 16px", textAlign: "right" }}>
+                      <div style={{ color: li.quantityReceived > 0 ? "#059669" : "#94a3b8", fontWeight: 600 }}>
+                        {li.quantityReceived} / {li.quantityTransfer}
+                      </div>
+                      {rej > 0 && (
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: 2, justifyContent: "flex-end", marginTop: 3 }}>
+                          {(li.quantityDamaged ?? 0) > 0 && (
+                            <span style={{ fontSize: 10, fontWeight: 700, padding: "1px 5px", borderRadius: 3, background: "#fef3c7", color: "#92400e" }}>
+                              {li.quantityDamaged} Damaged
+                            </span>
+                          )}
+                          {(li.quantityDefective ?? 0) > 0 && (
+                            <span style={{ fontSize: 10, fontWeight: 700, padding: "1px 5px", borderRadius: 3, background: "#fee2e2", color: "#991b1b" }}>
+                              {li.quantityDefective} Defective
+                            </span>
+                          )}
+                          {(li.quantityWrongItem ?? 0) > 0 && (
+                            <span style={{ fontSize: 10, fontWeight: 700, padding: "1px 5px", borderRadius: 3, background: "#ede9fe", color: "#5b21b6" }}>
+                              {li.quantityWrongItem} Wrong
+                            </span>
+                          )}
+                          {(li.quantityMissing ?? 0) > 0 && (
+                            <span style={{ fontSize: 10, fontWeight: 700, padding: "1px 5px", borderRadius: 3, background: "#f1f5f9", color: "#475569" }}>
+                              {li.quantityMissing} Missing
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      {li.rejectionNote && (
+                        <div style={{ fontSize: 10.5, color: "#64748b", fontStyle: "italic", marginTop: 2, textAlign: "right" }}>
+                          Note: {li.rejectionNote}
+                        </div>
+                      )}
                     </td>
 
                     <td style={{ padding: "12px 16px", textAlign: "right" }}>
                       {isFull ? (
                         <span style={{ fontSize: 11, fontWeight: 600, color: "#059669", background: "#ecfdf5", padding: "2px 8px", borderRadius: 10 }}>
-                          ✓ Received
+                          ✓ Accounted
                         </span>
-                      ) : li.quantityReceived > 0 ? (
+                      ) : li.quantityReceived > 0 || rej > 0 ? (
                         <span style={{ fontSize: 11, fontWeight: 600, color: "#d97706", background: "#fffbeb", padding: "2px 8px", borderRadius: 10 }}>
                           ⏳ Partial
                         </span>

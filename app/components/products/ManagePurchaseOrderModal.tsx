@@ -6,6 +6,14 @@ import type { ProductPurchaseOrderRow } from "../../lib/product-detail.server";
 import { useProductDetailStore } from "../../stores/product-detail-store";
 import { StatusPill } from "../StatusPill";
 import { PLATFORM_THEME } from "../../lib/platform-orders";
+import {
+  totalAccounted,
+  remainingToReceive,
+  isLineFullyReceived,
+  isReceiveLocationMissing,
+  buildReceiptDrafts,
+  type RejectionInput,
+} from "../../lib/purchase-order-receive";
 
 type ActionResult = { success: boolean; error?: string; intent?: string };
 
@@ -56,8 +64,11 @@ export function ManagePurchaseOrderModal({
   const [tagsInput, setTagsInput] = useState(po.tags.join(", "));
 
   const [quantities, setQuantities] = useState<Record<string, string>>(() =>
-    Object.fromEntries(po.lineItems.map((li) => [li.id, String(Math.max(0, li.quantityOrdered - li.quantityReceived))])),
+    Object.fromEntries(po.lineItems.map((li) => [li.id, String(remainingToReceive(li))])),
   );
+  const [rejectionEdits, setRejectionEdits] = useState<Record<string, RejectionInput>>({});
+  const [openDiscrepancyFor, setOpenDiscrepancyFor] = useState<Record<string, boolean>>({});
+  const [copiedClaim, setCopiedClaim] = useState(false);
   const [locationEdits, setLocationEdits] = useState<Record<string, string>>(() =>
     Object.fromEntries(po.lineItems.map((li) => [li.id, li.locations.length === 1 ? li.locations[0].id : ""])),
   );
@@ -162,19 +173,10 @@ export function ManagePurchaseOrderModal({
     actionFetcher.submit({ intent }, { method: "post", action: `/app/purchase-orders/${po.id}` });
   }
 
-  const locationMissing = po.lineItems.some((li) => {
-    const qty = Math.max(0, parseInt(quantities[li.id] ?? "0") || 0);
-    return qty > 0 && !li.locationId && li.locations.length > 1 && !locationEdits[li.id];
-  });
+  const locationMissing = isReceiveLocationMissing(po.lineItems, quantities, locationEdits);
 
   function handleReceive() {
-    const receipts = po.lineItems
-      .map((li) => ({
-        lineItemId: li.id,
-        quantityReceived: Math.max(0, parseInt(quantities[li.id] ?? "0") || 0),
-        locationId: locationEdits[li.id] || undefined,
-      }))
-      .filter((r) => r.quantityReceived > 0);
+    const receipts = buildReceiptDrafts(po.lineItems, quantities, locationEdits, rejectionEdits);
     if (receipts.length === 0) return;
     actionFetcher.submit(
       { intent: "receive_items", receipts: JSON.stringify(receipts) },
@@ -195,7 +197,7 @@ export function ManagePurchaseOrderModal({
       style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", padding: 16, fontFamily: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" }}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <div style={{ background: "#fff", borderRadius: 12, width: "100%", maxWidth: 560, maxHeight: "88vh", display: "flex", flexDirection: "column", boxShadow: "0 20px 60px rgba(0,0,0,0.2)", overflow: "hidden" }}>
+      <div style={{ background: "#fff", borderRadius: 12, width: "100%", maxWidth: 580, maxHeight: "88vh", display: "flex", flexDirection: "column", boxShadow: "0 20px 60px rgba(0,0,0,0.2)", overflow: "hidden" }}>
         <div style={{ padding: "20px 24px 16px", borderBottom: "1px solid #f3f4f6", display: "flex", alignItems: "center", justifyContent: "space-between", flexShrink: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <p style={{ margin: 0, fontWeight: 700, fontSize: 16, color: "#111827" }}>PO #{po.poNumber}</p>
@@ -338,10 +340,73 @@ export function ManagePurchaseOrderModal({
 
           {canReceive && (
             <>
+              {po.lineItems.some((li) => (li.quantityRejected ?? 0) > 0) && (
+                <div
+                  style={{
+                    marginBottom: 16,
+                    padding: "12px 14px",
+                    background: "#fffbeb",
+                    border: "1px solid #fde68a",
+                    borderRadius: 8,
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+                    <div>
+                      <div style={{ fontSize: 12.5, fontWeight: 700, color: "#92400e" }}>
+                        ⚠️ Discrepancies & Rejections Recorded
+                      </div>
+                      <div style={{ fontSize: 11.5, color: "#78350f", marginTop: 2 }}>
+                        Total Rejected / Damaged:{" "}
+                        <strong>
+                          {po.lineItems.reduce((sum, li) => sum + (li.quantityRejected ?? 0), 0)} units
+                        </strong>{" "}
+                        (Excluded from sellable inventory).
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const lines = po.lineItems
+                          .filter((li) => (li.quantityRejected ?? 0) > 0)
+                          .map((li) => {
+                            const parts = [];
+                            if ((li.quantityDamaged ?? 0) > 0) parts.push(`${li.quantityDamaged} Damaged in transit`);
+                            if ((li.quantityDefective ?? 0) > 0) parts.push(`${li.quantityDefective} Defective (QC Failed)`);
+                            if ((li.quantityWrongItem ?? 0) > 0) parts.push(`${li.quantityWrongItem} Wrong Item Sent`);
+                            if ((li.quantityMissing ?? 0) > 0) parts.push(`${li.quantityMissing} Missing / Shortage`);
+                            return `• ${productTitle}${li.variantTitle && li.variantTitle !== "Default Title" ? ` — ${li.variantTitle}` : ""} (SKU: ${li.sku ?? "—"}): Ordered ${li.quantityOrdered}, Accepted ${li.quantityReceived}, Issues: ${parts.join(", ")}${li.rejectionNote ? ` | Note: ${li.rejectionNote}` : ""}`;
+                          })
+                          .join("\n");
+
+                        const claimText = `DISCREPANCY & REJECTION INSPECTION REPORT\nPurchase Order: #${po.poNumber}\nVendor/Supplier: ${po.supplierName || "Supplier"}\nDate: ${new Date().toLocaleDateString()}\n\nItem Discrepancies:\n${lines}\n\nPlease issue a credit note, refund, or replacement shipment for the rejected items.`;
+                        navigator.clipboard.writeText(claimText);
+                        setCopiedClaim(true);
+                        setTimeout(() => setCopiedClaim(false), 3000);
+                      }}
+                      style={{
+                        padding: "5px 10px",
+                        background: "#ffffff",
+                        border: "1px solid #d97706",
+                        borderRadius: 6,
+                        color: "#92400e",
+                        fontSize: 11.5,
+                        fontWeight: 600,
+                        cursor: "pointer",
+                      }}
+                    >
+                      {copiedClaim ? "✓ Copied Claim Report!" : "📋 Copy Claim Report"}
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <p style={{ margin: "0 0 10px", fontWeight: 600, fontSize: 13, color: "#374151" }}>Receive items</p>
               <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
                 {po.lineItems.map((li) => {
-                  const remaining = Math.max(0, li.quantityOrdered - li.quantityReceived);
+                  const remaining = remainingToReceive(li);
+                  const isFullyReceived = isLineFullyReceived(li);
+                  const hasDiscrepancy = (li.quantityRejected ?? 0) > 0;
+
                   return (
                     <div key={li.id} style={{ border: "1px solid #f3f4f6", borderRadius: 8, padding: "10px 12px" }}>
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 8 }}>
@@ -349,43 +414,169 @@ export function ManagePurchaseOrderModal({
                           {productTitle}{li.variantTitle && li.variantTitle !== "Default Title" ? ` — ${li.variantTitle}` : ""}
                           {li.sku && <span style={{ fontWeight: 400, color: "#9ca3af" }}> · {li.sku}</span>}
                         </span>
-                        <span style={{ fontSize: 12, color: "#6b7280", whiteSpace: "nowrap" }}>{li.quantityReceived} / {li.quantityOrdered} received</span>
+                        <span style={{ fontSize: 12, color: "#6b7280", whiteSpace: "nowrap" }}>
+                          {li.quantityReceived} / {li.quantityOrdered} accepted
+                        </span>
                       </div>
-                      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                        <label style={{ fontSize: 12, color: "#6b7280" }}>
-                          Qty received
-                          <input
-                            type="number" min={0} max={remaining}
-                            value={quantities[li.id] ?? "0"}
-                            onChange={(e) => setQuantities((prev) => ({ ...prev, [li.id]: e.target.value }))}
-                            style={{ display: "block", width: 90, marginTop: 4, border: "1px solid #d1d5db", borderRadius: 6, padding: "5px 8px", fontSize: 13 }}
-                          />
-                        </label>
-                        {li.locationId ? (
-                          <span style={{ fontSize: 12, color: "#6b7280" }}>{li.locationName ?? "Assigned location"}</span>
-                        ) : (
-                          <>
-                            {li.locations.length > 1 && (
-                              <label style={{ fontSize: 12, color: "#6b7280", flex: 1, minWidth: 160 }}>
-                                Location
-                                <select
-                                  value={locationEdits[li.id] ?? ""}
-                                  onChange={(e) => setLocationEdits((prev) => ({ ...prev, [li.id]: e.target.value }))}
-                                  style={{ display: "block", width: "100%", marginTop: 4, border: "1px solid #d1d5db", borderRadius: 6, padding: "5px 8px", fontSize: 13 }}
-                                >
-                                  <option value="">Choose location…</option>
-                                  {li.locations.map((loc) => (
-                                    <option key={loc.id} value={loc.id}>{loc.name} ({loc.available} available)</option>
-                                  ))}
-                                </select>
-                              </label>
+
+                      {hasDiscrepancy && (
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginBottom: 8 }}>
+                          {(li.quantityDamaged ?? 0) > 0 && (
+                            <span style={{ fontSize: 10.5, fontWeight: 700, padding: "1px 6px", borderRadius: 4, background: "#fef3c7", color: "#92400e" }}>
+                              {li.quantityDamaged} Damaged
+                            </span>
+                          )}
+                          {(li.quantityDefective ?? 0) > 0 && (
+                            <span style={{ fontSize: 10.5, fontWeight: 700, padding: "1px 6px", borderRadius: 4, background: "#fee2e2", color: "#991b1b" }}>
+                              {li.quantityDefective} Defective
+                            </span>
+                          )}
+                          {(li.quantityWrongItem ?? 0) > 0 && (
+                            <span style={{ fontSize: 10.5, fontWeight: 700, padding: "1px 6px", borderRadius: 4, background: "#ede9fe", color: "#5b21b6" }}>
+                              {li.quantityWrongItem} Wrong Item
+                            </span>
+                          )}
+                          {(li.quantityMissing ?? 0) > 0 && (
+                            <span style={{ fontSize: 10.5, fontWeight: 700, padding: "1px 6px", borderRadius: 4, background: "#f1f5f9", color: "#475569" }}>
+                              {li.quantityMissing} Missing
+                            </span>
+                          )}
+                          {li.rejectionNote && (
+                            <div style={{ width: "100%", fontSize: 11, color: "#64748b", fontStyle: "italic", marginTop: 2 }}>
+                              Note: {li.rejectionNote}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {isFullyReceived ? (
+                        <div style={{ display: "inline-block", background: "#d1fae5", color: "#065f46", fontSize: 11.5, fontWeight: 700, borderRadius: 20, padding: "3px 10px" }}>
+                          ✓ Completed ({totalAccounted(li)}/{li.quantityOrdered})
+                        </div>
+                      ) : (
+                        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                            <label style={{ fontSize: 12, color: "#374151", fontWeight: 600 }}>
+                              Accept (Sellable Stock)
+                              <input
+                                type="number" min={0} max={remaining}
+                                value={quantities[li.id] ?? "0"}
+                                onChange={(e) => setQuantities((prev) => ({ ...prev, [li.id]: e.target.value }))}
+                                style={{ display: "block", width: 90, marginTop: 4, border: "1px solid #d1d5db", borderRadius: 6, padding: "5px 8px", fontSize: 13, fontWeight: 600 }}
+                              />
+                            </label>
+                            {li.locationId ? (
+                              <span style={{ fontSize: 12, color: "#6b7280", marginTop: 16 }}>{li.locationName ?? "Assigned location"}</span>
+                            ) : (
+                              <>
+                                {li.locations.length > 1 && (
+                                  <label style={{ fontSize: 12, color: "#6b7280", flex: 1, minWidth: 160 }}>
+                                    Location
+                                    <select
+                                      value={locationEdits[li.id] ?? ""}
+                                      onChange={(e) => setLocationEdits((prev) => ({ ...prev, [li.id]: e.target.value }))}
+                                      style={{ display: "block", width: "100%", marginTop: 4, border: "1px solid #d1d5db", borderRadius: 6, padding: "5px 8px", fontSize: 13 }}
+                                    >
+                                      <option value="">Choose location…</option>
+                                      {li.locations.map((loc) => (
+                                        <option key={loc.id} value={loc.id}>{loc.name} ({loc.available} available)</option>
+                                      ))}
+                                    </select>
+                                  </label>
+                                )}
+                                {li.locations.length === 0 && (
+                                  <span style={{ fontSize: 11, color: "#991b1b", marginTop: 16 }}>No location found</span>
+                                )}
+                              </>
                             )}
-                            {li.locations.length === 0 && (
-                              <span style={{ fontSize: 11, color: "#991b1b" }}>No location found</span>
+                          </div>
+
+                          {/* Expandable Discrepancy & Damage Inputs */}
+                          <div>
+                            <button
+                              type="button"
+                              onClick={() => setOpenDiscrepancyFor((prev) => ({ ...prev, [li.id]: !prev[li.id] }))}
+                              style={{
+                                background: "transparent",
+                                border: "none",
+                                padding: 0,
+                                fontSize: 11.5,
+                                color: openDiscrepancyFor[li.id] ? "#4f46e5" : "#6b7280",
+                                fontWeight: 600,
+                                cursor: "pointer",
+                                display: "flex",
+                                alignItems: "center",
+                                gap: 4,
+                              }}
+                            >
+                              <span>{openDiscrepancyFor[li.id] ? "▾ Hide Discrepancy Details" : "▸ + Report Damage / Defects / Shortage"}</span>
+                            </button>
+
+                            {openDiscrepancyFor[li.id] && (
+                              <div style={{ marginTop: 6, padding: 10, background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 6, display: "flex", flexDirection: "column", gap: 8 }}>
+                                <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6 }}>
+                                  <div>
+                                    <label style={{ display: "block", fontSize: 10.5, color: "#92400e", fontWeight: 700 }}>Damaged</label>
+                                    <input
+                                      type="number" min={0} max={remaining}
+                                      placeholder="0"
+                                      value={rejectionEdits[li.id]?.damaged ?? ""}
+                                      onChange={(e) => setRejectionEdits((prev) => ({ ...prev, [li.id]: { ...prev[li.id], damaged: e.target.value } }))}
+                                      style={{ width: "100%", border: "1px solid #fde68a", borderRadius: 4, padding: "3px 6px", fontSize: 12, boxSizing: "border-box" }}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label style={{ display: "block", fontSize: 10.5, color: "#991b1b", fontWeight: 700 }}>Defective</label>
+                                    <input
+                                      type="number" min={0} max={remaining}
+                                      placeholder="0"
+                                      value={rejectionEdits[li.id]?.defective ?? ""}
+                                      onChange={(e) => setRejectionEdits((prev) => ({ ...prev, [li.id]: { ...prev[li.id], defective: e.target.value } }))}
+                                      style={{ width: "100%", border: "1px solid #fecaca", borderRadius: 4, padding: "3px 6px", fontSize: 12, boxSizing: "border-box" }}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label style={{ display: "block", fontSize: 10.5, color: "#5b21b6", fontWeight: 700 }}>Wrong Item</label>
+                                    <input
+                                      type="number" min={0} max={remaining}
+                                      placeholder="0"
+                                      value={rejectionEdits[li.id]?.wrongItem ?? ""}
+                                      onChange={(e) => setRejectionEdits((prev) => ({ ...prev, [li.id]: { ...prev[li.id], wrongItem: e.target.value } }))}
+                                      style={{ width: "100%", border: "1px solid #ddd6fe", borderRadius: 4, padding: "3px 6px", fontSize: 12, boxSizing: "border-box" }}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label style={{ display: "block", fontSize: 10.5, color: "#475569", fontWeight: 700 }}>Missing</label>
+                                    <input
+                                      type="number" min={0} max={remaining}
+                                      placeholder="0"
+                                      value={rejectionEdits[li.id]?.missing ?? ""}
+                                      onChange={(e) => setRejectionEdits((prev) => ({ ...prev, [li.id]: { ...prev[li.id], missing: e.target.value } }))}
+                                      style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 4, padding: "3px 6px", fontSize: 12, boxSizing: "border-box" }}
+                                    />
+                                  </div>
+                                </div>
+                                <div>
+                                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 3 }}>
+                                    <label style={{ fontSize: 10.5, color: "#6b7280", fontWeight: 600 }}>Rejection Note (Vendor Claim Context)</label>
+                                    <span style={{ fontSize: 10, color: "#9ca3af" }}>
+                                      {(rejectionEdits[li.id]?.note ?? "").length}/2000
+                                    </span>
+                                  </div>
+                                  <textarea
+                                    rows={2}
+                                    maxLength={2000}
+                                    placeholder="Explain damage, carrier crush, defect details, or barcode mismatch (up to 2000 chars)..."
+                                    value={rejectionEdits[li.id]?.note ?? ""}
+                                    onChange={(e) => setRejectionEdits((prev) => ({ ...prev, [li.id]: { ...prev[li.id], note: e.target.value } }))}
+                                    style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 4, padding: "4px 8px", fontSize: 11.5, boxSizing: "border-box", resize: "vertical" }}
+                                  />
+                                </div>
+                              </div>
                             )}
-                          </>
-                        )}
-                      </div>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   );
                 })}
