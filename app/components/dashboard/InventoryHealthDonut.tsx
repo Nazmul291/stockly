@@ -19,8 +19,7 @@ export function InventoryHealthDonut() {
   const deadStockCount = useDashboardStore((s) => s.data?.deadStockCount) ?? 0;
 
   const total = stats.totalProducts;
-
-  if (!loading && total === 0) return <p style={{ fontSize: 14, color: "#9ca3af" }}>No products tracked yet.</p>;
+  const hasProducts = total > 0;
 
   const segments = [
     { label: "Healthy", count: stats.inStock, color: "#33bd7c" },
@@ -41,12 +40,23 @@ export function InventoryHealthDonut() {
     return arc;
   });
 
+  const healthLabelColor = !hasProducts && !loading
+    ? "#9a99a9"
+    : health.label === "Good"
+    ? "#33bd7c"
+    : health.label === "Fair"
+    ? "#f0a12a"
+    : "#ee4f4f";
+
+  const displayHealthText = !hasProducts && !loading ? "0 Tracked" : health.label;
+  const displayHealthPct = !hasProducts && !loading ? 0 : health.pct;
+
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap" }}>
       <div style={{ position: "relative", width: 172, height: 172, flexShrink: 0 }}>
         <svg width={172} height={172} viewBox="0 0 172 172">
           <circle cx={CX} cy={CY} r={R} fill="none" stroke="#f4f3f8" strokeWidth={19} />
-          {arcs.map((s) => (
+          {hasProducts && arcs.map((s) => (
             <circle
               key={s.label}
               cx={CX} cy={CY} r={R}
@@ -60,8 +70,12 @@ export function InventoryHealthDonut() {
           ))}
         </svg>
         <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 1 }}>
-          <div style={{ fontSize: 31, fontWeight: 800, letterSpacing: "-1px", color: "#15151f" }}>{health.pct}%</div>
-          <div style={{ fontSize: 13, fontWeight: 600, color: health.label === "Good" ? "#33bd7c" : health.label === "Fair" ? "#f0a12a" : "#ee4f4f" }}>{health.label}</div>
+          <div className={loading ? "skeleton-text" : undefined} style={{ fontSize: 31, fontWeight: 800, letterSpacing: "-1px", color: hasProducts || loading ? "#15151f" : "#9a99a9" }}>
+            {displayHealthPct}%
+          </div>
+          <div className={loading ? "skeleton-text" : undefined} style={{ fontSize: 13, fontWeight: 600, color: healthLabelColor }}>
+            {displayHealthText}
+          </div>
         </div>
       </div>
       <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 16, minWidth: 140 }}>

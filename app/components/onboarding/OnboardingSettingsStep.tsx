@@ -4,16 +4,15 @@ import { OnboardingToggleField } from "./OnboardingToggleField";
 
 const THRESHOLD_OPTIONS = [1, 3, 5, 10, 15, 20, 25, 50];
 
-// Uses a fetcher instead of <Form> — see the comment in TermsAcceptanceStep.tsx.
-export function OnboardingSettingsStep({ existingSettings, onSubmit }: {
+// Uses a fetcher instead of <Form> so saving settings completes cleanly in the background.
+export function OnboardingSettingsStep({ existingSettings }: {
   existingSettings: { lowStockThreshold: number; autoHideEnabled: boolean; autoRepublishEnabled: boolean };
-  onSubmit?: () => void;
 }) {
   const fetcher = useFetcher();
   const submitting = fetcher.state !== "idle";
 
   return (
-    <fetcher.Form method="post" onSubmit={onSubmit}>
+    <fetcher.Form method="post">
       <input type="hidden" name="intent" value="save_settings" />
 
       <div style={{ marginBottom: 20 }}>
@@ -50,7 +49,10 @@ export function OnboardingSettingsStep({ existingSettings, onSubmit }: {
         />
       </div>
 
-      <OnboardingPrimaryButton loading={submitting}>Finish setup →</OnboardingPrimaryButton>
+      <OnboardingPrimaryButton loading={submitting}>
+        {submitting ? "Finishing setup…" : "Finish setup →"}
+      </OnboardingPrimaryButton>
     </fetcher.Form>
   );
 }
+

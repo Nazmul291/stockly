@@ -1,4 +1,4 @@
-import { Form } from "react-router";
+import { useFetcher } from "react-router";
 import type { PlanKey } from "../../lib/billing-plans";
 import { TRIAL_DAYS } from "../../lib/plan-limits";
 import { BillingPlanCards } from "./BillingPlanCards";
@@ -6,21 +6,19 @@ import { BillingFeatureComparisonTable } from "./BillingFeatureComparisonTable";
 
 // Step 3 of the inline wizard on app._index.tsx — same content as
 // app.billing._index.tsx (used later for plan switches/upgrades), just
-// without the <s-page> chrome since the nav menu is hidden here. Clicking a
-// plan still bounces out to Shopify's billing approval screen and back
-// through app.billing.confirm.tsx — that hop is inherent to Shopify billing
-// and can't be avoided, but viewing the plans themselves needs no navigation.
+// without the <s-page> chrome since the nav menu is hidden here.
 export function PlanSelectionStep({
   activePlan,
   error,
   isPromoConsumed,
-  onSubmitPromo,
 }: {
   activePlan: PlanKey | null;
   error: string | null;
   isPromoConsumed?: boolean;
-  onSubmitPromo?: () => void;
 }) {
+  const fetcher = useFetcher();
+  const claiming = fetcher.state !== "idle";
+
   return (
     <div style={{ minHeight: "100vh", background: "#f6f6f7", padding: "40px 16px", fontFamily: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" }}>
       <div style={{ maxWidth: 960, margin: "0 auto" }}>
@@ -73,10 +71,11 @@ export function PlanSelectionStep({
               </div>
 
               <div style={{ textAlign: "center", minWidth: 240 }}>
-                <Form method="post" onSubmit={() => onSubmitPromo?.()}>
+                <fetcher.Form method="post">
                   <input type="hidden" name="intent" value="claim_promotional_access" />
                   <button
                     type="submit"
+                    disabled={claiming}
                     style={{
                       background: "#fff",
                       color: "#065f46",
@@ -85,17 +84,18 @@ export function PlanSelectionStep({
                       padding: "14px 24px",
                       fontSize: 15,
                       fontWeight: 800,
-                      cursor: "pointer",
+                      cursor: claiming ? "not-allowed" : "pointer",
+                      opacity: claiming ? 0.75 : 1,
                       boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
                       transition: "transform 0.15s ease",
                       width: "100%",
                     }}
-                    onMouseOver={(e) => (e.currentTarget.style.transform = "scale(1.02)")}
-                    onMouseOut={(e) => (e.currentTarget.style.transform = "scale(1)")}
+                    onMouseOver={(e) => { if (!claiming) e.currentTarget.style.transform = "scale(1.02)"; }}
+                    onMouseOut={(e) => { e.currentTarget.style.transform = "scale(1)"; }}
                   >
-                    🎁 Claim 14 Days Free Access Now
+                    {claiming ? "Activating 14-Day Free Access…" : "🎁 Claim 14 Days Free Access Now"}
                   </button>
-                </Form>
+                </fetcher.Form>
                 <p style={{ margin: "8px 0 0", fontSize: 12, color: "#a7f3d0" }}>100% Free · No credit card required</p>
               </div>
             </div>

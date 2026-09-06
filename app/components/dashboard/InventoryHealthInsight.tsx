@@ -41,6 +41,7 @@ function HealthTrendSparkline({ color, gradientId }: { color: string; gradientId
 export function InventoryHealthInsight() {
   const loading = useDashboardStore((s) => s.data === null);
   const health = useDashboardStore((s) => s.data?.health) ?? DEFAULT_HEALTH;
+  const totalProducts = useDashboardStore((s) => s.data?.stats.totalProducts) ?? 0;
 
   if (loading) {
     return <div className="skeleton-text" style={{ height: 62, borderRadius: 14 }} />;
@@ -49,7 +50,9 @@ export function InventoryHealthInsight() {
   const { direction, deltaPts } = health.trend;
 
   const message =
-    direction === "better"
+    totalProducts === 0
+      ? ["No inventory tracked yet.", "Sync your Shopify products to calculate health trends."]
+      : direction === "better"
       ? ["Your inventory health is better than last week.", "Keep it up! You're making great progress."]
       : direction === "worse"
       ? [`Your inventory health dipped ${Math.abs(deltaPts ?? 0)} point${Math.abs(deltaPts ?? 0) === 1 ? "" : "s"} from last week.`, "Worth a look."]
