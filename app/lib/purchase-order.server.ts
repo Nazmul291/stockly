@@ -1407,12 +1407,28 @@ export async function receivePurchaseOrderItems(
   // Update Shopify inventory ONLY for accepted (good) units
   const acceptedReceipts = validReceipts.filter((r) => r.quantityReceived > 0);
   if (acceptedReceipts.length > 0) {
-    const levelsByVariant = await getVariantLocationLevels(admin, acceptedReceipts.map((r) => r.line.variantId));
+    // Group accepted receipts by (variantId + targetLocationId) to avoid duplicate inventoryItemId/locationId
+    const grouped = new Map<
+      string,
+      { line: (typeof acceptedReceipts)[0]["line"]; totalReceived: number; targetLocationId: string | null }
+    >();
+    for (const { line, quantityReceived, locationId: receiptLocationId } of acceptedReceipts) {
+      const targetLocationId = line.locationId ?? receiptLocationId ?? null;
+      const key = `${line.variantId.toString()}:::${targetLocationId ?? "default"}`;
+      const existing = grouped.get(key);
+      if (existing) {
+        existing.totalReceived += quantityReceived;
+      } else {
+        grouped.set(key, { line, totalReceived: quantityReceived, targetLocationId });
+      }
+    }
+
+    const uniqueVariantIds = Array.from(new Set(acceptedReceipts.map((r) => r.line.variantId)));
+    const levelsByVariant = await getVariantLocationLevels(admin, uniqueVariantIds);
 
     const quantities: Array<{ inventoryItemId: string; locationId: string; quantity: number; changeFromQuantity: null }> = [];
-    for (const { line, quantityReceived, locationId: receiptLocationId } of acceptedReceipts) {
+    for (const { line, totalReceived, targetLocationId } of grouped.values()) {
       const levels = levelsByVariant.get(line.variantId.toString()) ?? [];
-      const targetLocationId = line.locationId ?? receiptLocationId ?? null;
       const existing = targetLocationId ? levels.find((l) => l.locationId === targetLocationId) : undefined;
 
       let level: VariantLocationLevel;
@@ -1439,7 +1455,7 @@ export async function receivePurchaseOrderItems(
       quantities.push({
         inventoryItemId: level.inventoryItemId,
         locationId: level.locationId,
-        quantity: level.available + quantityReceived,
+        quantity: level.available + totalReceived,
         changeFromQuantity: null,
       });
     }
