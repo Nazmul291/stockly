@@ -14,10 +14,19 @@ import type { InventoryDelta } from "../stores/products-store";
 // row delta to offer and just pass topics, which still trigger a full
 // refetch as before.
 export async function publishEvent(shop: string, topics: string[], delta?: InventoryDelta): Promise<void> {
-  if (!redis) return;
-  try {
-    await redis.publish(`events:${shop}`, JSON.stringify({ topics, ts: Date.now(), delta }));
-  } catch (err) {
-    console.error("[broadcast] publish failed:", err instanceof Error ? err.message : err);
+  const payload = JSON.stringify({ topics, ts: Date.now(), delta });
+  if (redis) {
+    try {
+      await redis.publish(`events:${shop}`, payload);
+    } catch (err) {
+      console.error("[broadcast] publish failed:", err instanceof Error ? err.message : err);
+    }
+  } else {
+    try {
+      const { emitter } = await import("./live-stream-emitter.server");
+      emitter.emit(shop, payload);
+    } catch {
+      // best-effort in-process fallback
+    }
   }
 }

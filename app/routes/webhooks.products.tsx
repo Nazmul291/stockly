@@ -63,12 +63,23 @@ const PRODUCT_VARIANTS_INVENTORY_QUERY = `
 `;
 
 async function fetchTrueInventory(
-  admin: WebhookAdminClient,
+  admin: WebhookAdminClient | undefined,
+  shop: string,
   productId: string,
 ): Promise<{ qtyByVariantId: Map<string, number>; customThreshold: number | null } | null> {
-  if (!admin) return null;
+  let client = admin;
+  if (!client) {
+    try {
+      const { unauthenticated } = await import("../shopify.server");
+      const auth = await unauthenticated.admin(shop);
+      client = auth.admin;
+    } catch {
+      // ignore
+    }
+  }
+  if (!client) return null;
   try {
-    const res = await admin.graphql(PRODUCT_VARIANTS_INVENTORY_QUERY, {
+    const res = await client.graphql(PRODUCT_VARIANTS_INVENTORY_QUERY, {
       variables: { id: `gid://shopify/Product/${productId}` },
     });
     const json: ProductVariantsInventoryResponse = await res.json();
@@ -143,7 +154,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     const [settings, storeSession, trueInventory] = await Promise.all([
       prisma.storeSettings.findUnique({ where: { shop } }),
       getCachedSession(shop),
-      fetchTrueInventory(admin, productId),
+      fetchTrueInventory(admin, shop, productId),
     ]);
     const globalThreshold = settings?.lowStockThreshold ?? 5;
     const effectiveThreshold =
@@ -236,8 +247,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
     if (shopifyStatus === "ACTIVE") {
       // 1. Separate tracked vs untracked variants from the webhook payload
-      const trackedVariants = variants.filter((v) => v.inventory_management === "shopify");
-      const untrackedVariants = variants.filter((v) => v.inventory_management !== "shopify");
+      const trackedVariants = variants.filter((v) => v.inventory_management?.toLowerCase() === "shopify");
+      const untrackedVariants = variants.filter((v) => v.inventory_management?.toLowerCase() !== "shopify");
 
       // 2. If any variants are untracked in Shopify, ensure they are removed from inventoryTracking
       if (untrackedVariants.length > 0) {
@@ -285,7 +296,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         const [settings, storeSession, trueInventory] = await Promise.all([
           prisma.storeSettings.findUnique({ where: { shop } }),
           getCachedSession(shop),
-          fetchTrueInventory(admin, productId),
+          fetchTrueInventory(admin, shop, productId),
         ]);
         const globalThreshold = settings?.lowStockThreshold ?? 5;
         const effectiveThreshold =
@@ -366,10 +377,9 @@ export const action = async ({ request }: ActionFunctionArgs) => {
           .map((v) => ({ inventoryItemId: v.inventory_item_id!, productId, variantId: v.id! })),
       ).catch((err) => console.error("[Webhook] inventory_item_map sync failed:", err));
 
-      if (hadInventoryChanges) {
-        console.log(`[Webhook] Synced tracked variants for product ${productId} (${title}) for ${shop}`);
-        publishEvent(shop, ["products", "dashboard", "analytics"]).catch(() => {});
-      }
+      // Always publish real-time update event so frontend updates instantly
+      console.log(`[Webhook] Synced product ${productId} (${title}) for ${shop}`);
+      publishEvent(shop, ["products", "dashboard", "analytics"]).catch(() => {});
     }
   }
 
