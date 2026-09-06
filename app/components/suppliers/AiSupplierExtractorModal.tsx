@@ -18,8 +18,7 @@ export function AiSupplierExtractorModal({
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<MetafieldExtractionResult | null>(null);
-  const [remainingCredits, setRemainingCredits] = useState<number | null>(null);
-  const [creditsPercentUsed, setCreditsPercentUsed] = useState<number | null>(null);
+  const [tokensPercentUsed, setTokensPercentUsed] = useState<number | null>(null);
   const [supplierForm, setSupplierForm] = useState<ExtractedSupplierData>({
     name: "",
     email: "",
@@ -42,13 +41,10 @@ export function AiSupplierExtractorModal({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ productId }),
         });
-        const data = (await res.json()) as MetafieldExtractionResult;
+        const data = await res.json();
         if (cancelled) return;
-        if (typeof data.remainingCredits === "number") {
-          setRemainingCredits(data.remainingCredits);
-        }
-        if (typeof (data as any).creditsPercentUsed === "number") {
-          setCreditsPercentUsed((data as any).creditsPercentUsed);
+        if (data.usage?.percentUsed != null) {
+          setTokensPercentUsed(data.usage.percentUsed);
         }
         if (!res.ok || data.error) {
           setError(data.explanation || data.error || "Failed to extract supplier from metafields.");
@@ -164,18 +160,18 @@ export function AiSupplierExtractorModal({
             </div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            {remainingCredits !== null && (remainingCredits <= 5 || (creditsPercentUsed !== null && creditsPercentUsed >= 90)) && (
+            {tokensPercentUsed !== null && tokensPercentUsed >= 90 && (
               <span
                 style={{
                   fontSize: 11,
-                  color: remainingCredits === 0 ? "#dc2626" : "#b45309",
+                  color: tokensPercentUsed >= 100 ? "#dc2626" : "#b45309",
                   fontWeight: 600,
-                  background: remainingCredits === 0 ? "#fee2e2" : "#fef3c7",
+                  background: tokensPercentUsed >= 100 ? "#fee2e2" : "#fef3c7",
                   padding: "2px 8px",
                   borderRadius: 12,
                 }}
               >
-                {remainingCredits === 0 ? "⚠️ 0 credits left" : `⚠️ ${creditsPercentUsed ?? 90}% used`}
+                {tokensPercentUsed >= 100 ? "⚠️ Daily limit reached" : `⚠️ ${tokensPercentUsed}% used`}
               </span>
             )}
             <button

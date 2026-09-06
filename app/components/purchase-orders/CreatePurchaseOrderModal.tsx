@@ -313,8 +313,7 @@ export function CreatePurchaseOrderModal({
   const [pickerOpen, setPickerOpen] = useState(false);
 
   const [detectingUrl, setDetectingUrl] = useState(false);
-  const [aiCreditsLeft, setAiCreditsLeft] = useState<number | null>(null);
-  const [aiCreditsPercentUsed, setAiCreditsPercentUsed] = useState<number | null>(null);
+  const [aiTokensPercentUsed, setAiTokensPercentUsed] = useState<number | null>(null);
   const [aiDetectMsg, setAiDetectMsg] = useState<{ type: "success" | "error" | "info"; text: string } | null>(null);
 
   const [createdPo, setCreatedPo] = useState<CreatedPurchaseOrder | null>(null);
@@ -364,15 +363,12 @@ export function CreatePurchaseOrderModal({
         body: JSON.stringify({ productId: activeProductId }),
       });
       const data = await res.json();
-      if (typeof data.remainingCredits === "number") {
-        setAiCreditsLeft(data.remainingCredits);
-      }
-      if (typeof data.creditsPercentUsed === "number") {
-        setAiCreditsPercentUsed(data.creditsPercentUsed);
+      if (data.usage?.percentUsed != null) {
+        setAiTokensPercentUsed(data.usage.percentUsed);
       }
       if (!res.ok || data.error) {
-        if (data.error === "AI_CREDITS_EXHAUSTED") {
-          setAiDetectMsg({ type: "error", text: data.explanation || "AI credits exhausted. Upgrade plan or buy more credits." });
+        if (data.quotaExceeded || data.error === "AI_DAILY_LIMIT_REACHED") {
+          setAiDetectMsg({ type: "error", text: data.explanation || "Today's AI daily token limit reached. Resets at 00:00 UTC." });
         } else {
           setAiDetectMsg({ type: "error", text: data.explanation || data.error || "Failed to detect product URL with AI." });
         }
@@ -894,18 +890,18 @@ export function CreatePurchaseOrderModal({
                     Product URL <span style={{ color: "#dc2626" }}>*</span>
                   </label>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    {aiCreditsLeft !== null && (aiCreditsLeft <= 5 || (aiCreditsPercentUsed !== null && aiCreditsPercentUsed >= 90)) && (
+                    {aiTokensPercentUsed !== null && aiTokensPercentUsed >= 90 && (
                       <span
                         style={{
                           fontSize: 11,
-                          color: aiCreditsLeft === 0 ? "#dc2626" : "#b45309",
+                          color: aiTokensPercentUsed >= 100 ? "#dc2626" : "#b45309",
                           fontWeight: 600,
-                          background: aiCreditsLeft === 0 ? "#fee2e2" : "#fef3c7",
+                          background: aiTokensPercentUsed >= 100 ? "#fee2e2" : "#fef3c7",
                           padding: "1px 6px",
                           borderRadius: 10,
                         }}
                       >
-                        {aiCreditsLeft === 0 ? "⚠️ 0 credits left" : `⚠️ ${aiCreditsPercentUsed ?? 90}% used`}
+                        {aiTokensPercentUsed >= 100 ? "⚠️ Daily limit reached" : `⚠️ ${aiTokensPercentUsed}% used`}
                       </span>
                     )}
                     <button

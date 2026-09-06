@@ -24,17 +24,34 @@ export type ShopAiDailyUsage = {
   percentRemaining: number;
   tokensUsed: number;
   dailyLimit: number;
+  baseDailyLimit: number;
+  rolloverTokens: number;
   canGenerate: boolean;
   resetsAtUtc: string;
 };
 
 /**
+ * Calculates rollover tokens with a 2x max capacity cap.
+ * If base daily allocation is 10k, max rollover is 10k (total available cap: 20k).
+ */
+function computeRollover(
+  baseLimit: number,
+  prevTokensUsed: number,
+  prevRollover: number,
+): number {
+  const prevEffectiveLimit = baseLimit + prevRollover;
+  const prevUnused = Math.max(0, prevEffectiveLimit - prevTokensUsed);
+  // Cap rollover to 1x baseLimit so (baseLimit + rollover) <= 2x baseLimit
+  return Math.min(baseLimit, prevUnused);
+}
+
+/**
  * Retrieves the current shop's daily AI token usage and percentage consumption.
- * Automatically performs a zero-overhead lazy rollover at 00:00 UTC if the date changed.
+ * Automatically performs an atomic rollover of unused tokens (up to 2x daily cap) at 00:00 UTC.
  */
 export async function getShopAiDailyUsage(shop: string, plan?: string | null): Promise<ShopAiDailyUsage> {
   const today = getTodayUtcDate();
-  const dailyLimit = getPlanDailyTokenLimit(plan);
+  const baseLimit = getPlanDailyTokenLimit(plan);
 
   try {
     const settings = await prisma.storeSettings.findUnique({
@@ -42,12 +59,12 @@ export async function getShopAiDailyUsage(shop: string, plan?: string | null): P
       select: {
         aiDailyTokensUsed: true,
         aiDailyTokensDate: true,
+        aiRolloverTokens: true,
         customAiDailyTokenLimit: true,
       },
     });
 
     if (!settings) {
-      // Check if session exists before attempting create to satisfy foreign key
       const sessionExists = await prisma.session.findUnique({
         where: { shop },
         select: { id: true },
@@ -59,6 +76,7 @@ export async function getShopAiDailyUsage(shop: string, plan?: string | null): P
             shop,
             aiDailyTokensUsed: 0,
             aiDailyTokensDate: today,
+            aiRolloverTokens: 0,
           },
         });
       }
@@ -67,36 +85,45 @@ export async function getShopAiDailyUsage(shop: string, plan?: string | null): P
         percentUsed: 0,
         percentRemaining: 100,
         tokensUsed: 0,
-        dailyLimit,
+        dailyLimit: baseLimit,
+        baseDailyLimit: baseLimit,
+        rolloverTokens: 0,
         canGenerate: true,
         resetsAtUtc: "00:00 UTC",
       };
     }
 
+    const effectiveBaseLimit = getPlanDailyTokenLimit(plan, settings.customAiDailyTokenLimit);
     let tokensUsed = settings.aiDailyTokensUsed ?? 0;
+    let rolloverTokens = settings.aiRolloverTokens ?? 0;
 
-    // Lazy daily reset if the date has changed since last usage
+    // Lazy daily reset & rollover if date changed
     if (settings.aiDailyTokensDate !== today) {
+      const newRollover = computeRollover(effectiveBaseLimit, tokensUsed, rolloverTokens);
       await prisma.storeSettings.update({
         where: { shop },
         data: {
           aiDailyTokensUsed: 0,
           aiDailyTokensDate: today,
+          aiRolloverTokens: newRollover,
         },
       });
       tokensUsed = 0;
+      rolloverTokens = newRollover;
     }
 
-    const effectiveLimit = getPlanDailyTokenLimit(plan, settings.customAiDailyTokenLimit);
-    const percentUsed = Math.min(100, Math.round((tokensUsed / effectiveLimit) * 100));
+    const totalAvailableLimit = effectiveBaseLimit + rolloverTokens;
+    const percentUsed = Math.min(100, Math.round((tokensUsed / totalAvailableLimit) * 100));
     const percentRemaining = Math.max(0, 100 - percentUsed);
 
     return {
       percentUsed,
       percentRemaining,
       tokensUsed,
-      dailyLimit: effectiveLimit,
-      canGenerate: tokensUsed < effectiveLimit,
+      dailyLimit: totalAvailableLimit,
+      baseDailyLimit: effectiveBaseLimit,
+      rolloverTokens,
+      canGenerate: tokensUsed < totalAvailableLimit,
       resetsAtUtc: "00:00 UTC",
     };
   } catch (err) {
@@ -105,7 +132,9 @@ export async function getShopAiDailyUsage(shop: string, plan?: string | null): P
       percentUsed: 0,
       percentRemaining: 100,
       tokensUsed: 0,
-      dailyLimit,
+      dailyLimit: baseLimit,
+      baseDailyLimit: baseLimit,
+      rolloverTokens: 0,
       canGenerate: true,
       resetsAtUtc: "00:00 UTC",
     };
@@ -113,7 +142,7 @@ export async function getShopAiDailyUsage(shop: string, plan?: string | null): P
 }
 
 /**
- * Atomically records token usage after an AI request and returns updated daily metrics.
+ * Atomically records token usage after an AI request, handling rollovers seamlessly.
  */
 export async function recordAiTokenUsage(
   shop: string,
@@ -121,7 +150,7 @@ export async function recordAiTokenUsage(
   plan?: string | null,
 ): Promise<ShopAiDailyUsage> {
   const today = getTodayUtcDate();
-  const dailyLimit = getPlanDailyTokenLimit(plan);
+  const baseLimit = getPlanDailyTokenLimit(plan);
 
   try {
     const settings = await prisma.storeSettings.findUnique({
@@ -129,13 +158,25 @@ export async function recordAiTokenUsage(
       select: {
         aiDailyTokensUsed: true,
         aiDailyTokensDate: true,
+        aiRolloverTokens: true,
         customAiDailyTokenLimit: true,
       },
     });
 
+    const effectiveBaseLimit = getPlanDailyTokenLimit(plan, settings?.customAiDailyTokenLimit);
     const isDifferentDay = settings?.aiDailyTokensDate !== today;
-    const currentTokens = isDifferentDay ? 0 : (settings?.aiDailyTokensUsed ?? 0);
-    const nextTokens = currentTokens + Math.max(1, tokensConsumed);
+
+    let nextRollover = settings?.aiRolloverTokens ?? 0;
+    let nextUsedTokens = (settings?.aiDailyTokensUsed ?? 0) + Math.max(1, tokensConsumed);
+
+    if (isDifferentDay) {
+      nextRollover = computeRollover(
+        effectiveBaseLimit,
+        settings?.aiDailyTokensUsed ?? 0,
+        settings?.aiRolloverTokens ?? 0,
+      );
+      nextUsedTokens = Math.max(1, tokensConsumed);
+    }
 
     const sessionExists = await prisma.session.findUnique({
       where: { shop },
@@ -147,41 +188,49 @@ export async function recordAiTokenUsage(
         where: { shop },
         create: {
           shop,
-          aiDailyTokensUsed: nextTokens,
+          aiDailyTokensUsed: nextUsedTokens,
           aiDailyTokensDate: today,
+          aiRolloverTokens: nextRollover,
         },
         update: {
-          aiDailyTokensUsed: nextTokens,
+          aiDailyTokensUsed: nextUsedTokens,
           aiDailyTokensDate: today,
+          aiRolloverTokens: nextRollover,
         },
         select: {
           aiDailyTokensUsed: true,
+          aiRolloverTokens: true,
           customAiDailyTokenLimit: true,
         },
       });
 
-      const effectiveLimit = getPlanDailyTokenLimit(plan, updated.customAiDailyTokenLimit);
-      const tokensUsed = updated.aiDailyTokensUsed;
-      const percentUsed = Math.min(100, Math.round((tokensUsed / effectiveLimit) * 100));
-      const percentRemaining = Math.max(0, 100 - percentUsed);
+      const updatedBaseLimit = getPlanDailyTokenLimit(plan, updated.customAiDailyTokenLimit);
+      const totalAvailable = updatedBaseLimit + updated.aiRolloverTokens;
+      const percentUsed = Math.min(100, Math.round((updated.aiDailyTokensUsed / totalAvailable) * 100));
 
       return {
         percentUsed,
-        percentRemaining,
-        tokensUsed,
-        dailyLimit: effectiveLimit,
-        canGenerate: tokensUsed < effectiveLimit,
+        percentRemaining: Math.max(0, 100 - percentUsed),
+        tokensUsed: updated.aiDailyTokensUsed,
+        dailyLimit: totalAvailable,
+        baseDailyLimit: updatedBaseLimit,
+        rolloverTokens: updated.aiRolloverTokens,
+        canGenerate: updated.aiDailyTokensUsed < totalAvailable,
         resetsAtUtc: "00:00 UTC",
       };
     }
 
-    const percentUsed = Math.min(100, Math.round((nextTokens / dailyLimit) * 100));
+    const totalAvailable = effectiveBaseLimit + nextRollover;
+    const percentUsed = Math.min(100, Math.round((nextUsedTokens / totalAvailable) * 100));
+
     return {
       percentUsed,
       percentRemaining: Math.max(0, 100 - percentUsed),
-      tokensUsed: nextTokens,
-      dailyLimit,
-      canGenerate: nextTokens < dailyLimit,
+      tokensUsed: nextUsedTokens,
+      dailyLimit: totalAvailable,
+      baseDailyLimit: effectiveBaseLimit,
+      rolloverTokens: nextRollover,
+      canGenerate: nextUsedTokens < totalAvailable,
       resetsAtUtc: "00:00 UTC",
     };
   } catch (err) {
@@ -190,7 +239,9 @@ export async function recordAiTokenUsage(
       percentUsed: 0,
       percentRemaining: 100,
       tokensUsed: tokensConsumed,
-      dailyLimit,
+      dailyLimit: baseLimit,
+      baseDailyLimit: baseLimit,
+      rolloverTokens: 0,
       canGenerate: true,
       resetsAtUtc: "00:00 UTC",
     };

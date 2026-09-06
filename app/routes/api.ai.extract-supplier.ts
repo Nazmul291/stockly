@@ -3,6 +3,8 @@ import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
 import { extractSupplierFromProductMetafields, type ExtractedSupplierData } from "../lib/ai-supplier-extractor.server";
 import { linkSupplierToProduct } from "../lib/supplier-sync.server";
+import { getShopAiDailyUsage, recordAiTokenUsage } from "../lib/ai-usage.server";
+import { getCachedSession } from "../lib/shop-cache.server";
 
 export const action = async ({ request }: ActionFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
@@ -42,7 +44,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     return Response.json({ success: false, error: "productId is required" }, { status: 400 });
   }
 
-  // Case 1: Merchant directly approved/edited the supplier data and wants to apply it (no credit cost)
+  // Case 1: Merchant directly approved/edited the supplier data and wants to apply it (no token/credit cost)
   if (body.manualSupplier) {
     const linkRes = await linkSupplierToProduct(shop, productId, body.manualSupplier, admin);
     return Response.json({
@@ -56,35 +58,27 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     });
   }
 
-  // Case 2: Extract supplier / platform info via AI — check AI credits balance
-  let settings = await prisma.storeSettings.findUnique({
-    where: { shop },
-    select: { aiCreditsBalance: true, aiCreditsUsed: true },
-  });
+  // Case 2: Extract supplier / platform info via AI — uses unified daily token quota + rollover
+  const storeSession = await getCachedSession(shop);
+  const plan = storeSession?.plan ?? null;
+  const currentUsage = await getShopAiDailyUsage(shop, plan);
 
-  if (!settings) {
-    settings = await prisma.storeSettings.create({
-      data: { shop, aiCreditsBalance: 50, aiCreditsUsed: 0 },
-      select: { aiCreditsBalance: true, aiCreditsUsed: true },
-    });
-  }
-
-  const totalCredits = (settings.aiCreditsBalance || 0) + (settings.aiCreditsUsed || 0) || 50;
-  const initialPercentUsed = Math.min(100, Math.round(((settings.aiCreditsUsed || 0) / totalCredits) * 100));
-
-  if (settings.aiCreditsBalance <= 0) {
-    return Response.json({
-      success: false,
-      hasSupplier: false,
-      confidence: 0,
-      matchedMetafields: [],
-      supplier: null,
-      remainingCredits: 0,
-      creditsUsed: settings.aiCreditsUsed,
-      creditsPercentUsed: 100,
-      explanation: "You have used all available AI extraction credits (0 remaining). You can purchase additional credits or upgrade your plan in Billing.",
-      error: "AI_CREDITS_EXHAUSTED",
-    }, { status: 402 });
+  if (!currentUsage.canGenerate) {
+    return Response.json(
+      {
+        success: false,
+        hasSupplier: false,
+        quotaExceeded: true,
+        confidence: 0,
+        matchedMetafields: [],
+        supplier: null,
+        usage: currentUsage,
+        percentUsed: 100,
+        explanation: `Today's AI token limit (${currentUsage.dailyLimit.toLocaleString()} tokens) is reached. It will reset at 00:00 UTC.`,
+        error: "AI_DAILY_LIMIT_REACHED",
+      },
+      { status: 429 },
+    );
   }
 
   const extractionResult = await extractSupplierFromProductMetafields(admin, productId);
@@ -96,25 +90,13 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       confidence: extractionResult.confidence,
       matchedMetafields: extractionResult.matchedMetafields,
       explanation: extractionResult.explanation,
-      remainingCredits: settings.aiCreditsBalance,
-      creditsUsed: settings.aiCreditsUsed,
-      creditsPercentUsed: initialPercentUsed,
+      usage: currentUsage,
       error: extractionResult.error,
     });
   }
 
-  // Atomically decrement 1 credit on successful extraction
-  const updatedSettings = await prisma.storeSettings.update({
-    where: { shop },
-    data: {
-      aiCreditsBalance: { decrement: 1 },
-      aiCreditsUsed: { increment: 1 },
-    },
-    select: { aiCreditsBalance: true, aiCreditsUsed: true },
-  });
-
-  const newTotal = (updatedSettings.aiCreditsBalance || 0) + (updatedSettings.aiCreditsUsed || 0) || 50;
-  const updatedPercentUsed = Math.min(100, Math.round(((updatedSettings.aiCreditsUsed || 0) / newTotal) * 100));
+  // Record token usage (~500 tokens for metafield inspection)
+  const updatedUsage = await recordAiTokenUsage(shop, 500, plan);
 
   // If auto-apply was requested
   let linkInfo: { supplierId: string; supplierName: string; updatedVariantsCount: number } | null = null;
@@ -136,9 +118,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     matchedMetafields: extractionResult.matchedMetafields,
     supplier: extractionResult.supplier,
     explanation: extractionResult.explanation,
-    remainingCredits: updatedSettings.aiCreditsBalance,
-    creditsUsed: updatedSettings.aiCreditsUsed,
-    creditsPercentUsed: updatedPercentUsed,
+    usage: updatedUsage,
     applied: Boolean(linkInfo),
     linkInfo,
   });
