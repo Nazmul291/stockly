@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
+import { useFetcher } from "react-router";
 import type { RejectionInput } from "../../lib/purchase-order-receive";
 import { getRejectionTotal, computeAutoAccepted } from "../../lib/purchase-order-receive";
 
@@ -13,6 +14,16 @@ export type LineDiscrepancyModalProps = {
   arrivalQuantity: number;
   initialDiscrepancies?: RejectionInput;
   onSave: (discrepancy: RejectionInput, acceptedQty: number) => void;
+  // Optional PO & Supplier context for AI notes, platform handling, and direct email claims
+  lineItemId?: string;
+  purchaseOrderId?: string;
+  poNumber?: string | null;
+  isPlatformOrder?: boolean;
+  platformName?: string | null;
+  platformUrl?: string | null;
+  platformOrderId?: string | null;
+  supplierName?: string | null;
+  supplierEmail?: string | null;
 };
 
 export function LineDiscrepancyModal({
@@ -25,12 +36,25 @@ export function LineDiscrepancyModal({
   arrivalQuantity,
   initialDiscrepancies,
   onSave,
+  lineItemId,
+  purchaseOrderId,
+  poNumber,
+  isPlatformOrder,
+  platformName,
+  platformUrl,
+  platformOrderId,
+  supplierName,
+  supplierEmail,
 }: LineDiscrepancyModalProps) {
   const [damaged, setDamaged] = useState(initialDiscrepancies?.damaged ?? "");
   const [defective, setDefective] = useState(initialDiscrepancies?.defective ?? "");
   const [wrongItem, setWrongItem] = useState(initialDiscrepancies?.wrongItem ?? "");
   const [missing, setMissing] = useState(initialDiscrepancies?.missing ?? "");
   const [note, setNote] = useState(initialDiscrepancies?.note ?? "");
+  const [isGeneratingAI, setIsGeneratingAI] = useState(false);
+  const [emailStatusMsg, setEmailStatusMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  const claimFetcher = useFetcher<{ success: boolean; error?: string; message?: string }>();
 
   // Reset local state when modal opens or initialDiscrepancies change
   useEffect(() => {
@@ -40,8 +64,25 @@ export function LineDiscrepancyModal({
       setWrongItem(initialDiscrepancies?.wrongItem ?? "");
       setMissing(initialDiscrepancies?.missing ?? "");
       setNote(initialDiscrepancies?.note ?? "");
+      setEmailStatusMsg(null);
     }
   }, [isOpen, initialDiscrepancies]);
+
+  // Handle email send fetcher response
+  useEffect(() => {
+    if (claimFetcher.state === "idle" && claimFetcher.data) {
+      if (claimFetcher.data.success) {
+        setEmailStatusMsg({ type: "success", text: claimFetcher.data.message || "Claim email sent to supplier!" });
+        // Close modal after brief success confirmation
+        const timer = setTimeout(() => {
+          onClose();
+        }, 1200);
+        return () => clearTimeout(timer);
+      } else {
+        setEmailStatusMsg({ type: "error", text: claimFetcher.data.error || "Failed to send claim email." });
+      }
+    }
+  }, [claimFetcher.state, claimFetcher.data, onClose]);
 
   if (!isOpen || typeof document === "undefined") return null;
 
@@ -56,11 +97,91 @@ export function LineDiscrepancyModal({
   const totalIssues = getRejectionTotal(currentRejection);
   const acceptedQty = computeAutoAccepted(arrivalQuantity, currentRejection);
   const isOverLimit = totalIssues > arrivalQuantity;
+  const isSendingClaim = claimFetcher.state !== "idle";
 
-  function handleSave() {
+  function handleSaveOnly() {
     if (isOverLimit) return;
     onSave(currentRejection, acceptedQty);
     onClose();
+  }
+
+  function handleSaveAndSendToSupplier() {
+    if (isOverLimit || !purchaseOrderId || !supplierEmail) return;
+    // 1. Save locally to the table row
+    onSave(currentRejection, acceptedQty);
+
+    // 2. Dispatch email claim request to server
+    const claimData = {
+      purchaseOrderId,
+      lineItemId,
+      productTitle: itemTitle,
+      variantTitle: itemSubtitle,
+      sku,
+      arrivalQuantity,
+      quantityDamaged: parseInt(damaged, 10) || 0,
+      quantityDefective: parseInt(defective, 10) || 0,
+      quantityWrongItem: parseInt(wrongItem, 10) || 0,
+      quantityMissing: parseInt(missing, 10) || 0,
+      rejectionNote: note.trim() || undefined,
+    };
+
+    claimFetcher.submit(
+      {
+        intent: "send_discrepancy_claim",
+        claimData: JSON.stringify(claimData),
+      },
+      {
+        method: "post",
+        action: `/app/purchase-orders/${purchaseOrderId}`,
+      },
+    );
+  }
+
+  async function handleGenerateAINote() {
+    setIsGeneratingAI(true);
+    try {
+      const res = await fetch("/api/ai-claim-note", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          productTitle: itemTitle,
+          variantTitle: itemSubtitle,
+          sku,
+          arrivalQuantity,
+          damaged: parseInt(damaged, 10) || 0,
+          defective: parseInt(defective, 10) || 0,
+          wrongItem: parseInt(wrongItem, 10) || 0,
+          missing: parseInt(missing, 10) || 0,
+          poNumber,
+          supplierName,
+          platformName: isPlatformOrder ? platformName : null,
+          platformOrderId,
+        }),
+      });
+
+      const data = (await res.json()) as { success?: boolean; note?: string };
+      if (data?.note) {
+        setNote(data.note);
+      }
+    } catch (err) {
+      console.error("AI Claim note generation failed:", err);
+      // Instant fallback note if API fetch fails
+      const issues: string[] = [];
+      const d = parseInt(damaged, 10) || 0;
+      const def = parseInt(defective, 10) || 0;
+      const w = parseInt(wrongItem, 10) || 0;
+      const m = parseInt(missing, 10) || 0;
+      if (d > 0) issues.push(`${d} damaged`);
+      if (def > 0) issues.push(`${def} defective`);
+      if (w > 0) issues.push(`${w} wrong item`);
+      if (m > 0) issues.push(`${m} missing`);
+
+      setNote(
+        `Discrepancy notice for ${itemTitle}: Arrived ${arrivalQuantity} units. ${issues.length > 0 ? `Issues: ${issues.join(", ")}.` : "Issues noted upon inspection."} Requesting credit memo or replacement.`,
+      );
+    } finally {
+      setIsGeneratingAI(false);
+    }
   }
 
   function handleClearAll() {
@@ -86,7 +207,7 @@ export function LineDiscrepancyModal({
         fontFamily: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
       }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && !isSendingClaim) onClose();
       }}
     >
       <div
@@ -96,7 +217,7 @@ export function LineDiscrepancyModal({
           background: "#ffffff",
           borderRadius: 12,
           width: "100%",
-          maxWidth: 520,
+          maxWidth: 540,
           boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.25)",
           border: "1px solid #e2e8f0",
           display: "flex",
@@ -144,12 +265,13 @@ export function LineDiscrepancyModal({
           <button
             type="button"
             onClick={onClose}
+            disabled={isSendingClaim}
             style={{
               background: "transparent",
               border: "none",
               fontSize: 18,
               color: "#94a3b8",
-              cursor: "pointer",
+              cursor: isSendingClaim ? "not-allowed" : "pointer",
               padding: "4px 8px",
               borderRadius: 6,
             }}
@@ -159,7 +281,96 @@ export function LineDiscrepancyModal({
         </div>
 
         {/* Body */}
-        <div style={{ padding: "18px 20px", overflowY: "auto", display: "flex", flexDirection: "column", gap: 16 }}>
+        <div style={{ padding: "18px 20px", overflowY: "auto", display: "flex", flexDirection: "column", gap: 14 }}>
+          {/* Platform Order Notice & Direct Link */}
+          {isPlatformOrder ? (
+            <div
+              style={{
+                background: "#fff7ed",
+                border: "1px solid #fed7aa",
+                borderRadius: 8,
+                padding: "10px 12px",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 10,
+              }}
+            >
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 700, color: "#c2410c", display: "flex", alignItems: "center", gap: 5 }}>
+                  <span>🛒 {platformName || "Platform / Marketplace"} Purchase</span>
+                  {platformOrderId && <span style={{ fontSize: 11, color: "#9a3412", fontWeight: 600 }}>· Order #{platformOrderId}</span>}
+                </div>
+                <div style={{ fontSize: 11.5, color: "#9a3412", marginTop: 2 }}>
+                  Submit claims & refund requests directly in your {platformName || "platform"} dispute resolution center.
+                </div>
+              </div>
+              {platformUrl && (
+                <a
+                  href={platformUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    color: "#ea580c",
+                    background: "#ffffff",
+                    border: "1px solid #fdba74",
+                    borderRadius: 6,
+                    padding: "5px 10px",
+                    textDecoration: "none",
+                    whiteSpace: "nowrap",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 4,
+                    flexShrink: 0,
+                  }}
+                >
+                  <span>Open on {platformName || "Platform"}</span>
+                  <span>↗</span>
+                </a>
+              )}
+            </div>
+          ) : supplierEmail ? (
+            <div
+              style={{
+                background: "#f0f9ff",
+                border: "1px solid #bae6fd",
+                borderRadius: 8,
+                padding: "8px 12px",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                fontSize: 11.5,
+              }}
+            >
+              <span style={{ color: "#0369a1", fontWeight: 600 }}>
+                🏢 Supplier: <strong>{supplierName || "Direct Supplier"}</strong> ({supplierEmail})
+              </span>
+              <span style={{ color: "#0284c7", fontSize: 11, fontWeight: 500 }}>
+                Direct email claim supported
+              </span>
+            </div>
+          ) : null}
+
+          {/* Email Send Status Banner */}
+          {emailStatusMsg && (
+            <div
+              style={{
+                padding: "8px 12px",
+                borderRadius: 6,
+                fontSize: 12.5,
+                fontWeight: 600,
+                background: emailStatusMsg.type === "success" ? "#dcfce7" : "#fee2e2",
+                color: emailStatusMsg.type === "success" ? "#166534" : "#991b1b",
+                border: `1px solid ${emailStatusMsg.type === "success" ? "#86efac" : "#fca5a5"}`,
+              }}
+            >
+              {emailStatusMsg.type === "success" ? "✓ " : "⚠️ "}
+              {emailStatusMsg.text}
+            </div>
+          )}
+
           {/* Summary Indicator Cards */}
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1.2fr", gap: 10 }}>
             <div style={{ padding: "10px 12px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 8 }}>
@@ -195,7 +406,7 @@ export function LineDiscrepancyModal({
             <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155", marginBottom: 8 }}>
               Discrepancy Breakdown
             </label>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
               {/* Damaged */}
               <div style={{ padding: "10px 12px", background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 8 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
@@ -306,13 +517,36 @@ export function LineDiscrepancyModal({
             </div>
           </div>
 
-          {/* Rejection Note */}
+          {/* Rejection Note + AI Draft Button */}
           <div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
               <label style={{ fontSize: 12, fontWeight: 700, color: "#334155" }}>
                 Inspection Note (Vendor / Carrier Claim Details)
               </label>
-              <span style={{ fontSize: 11, color: "#94a3b8" }}>{note.length}/2000</span>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <button
+                  type="button"
+                  disabled={isGeneratingAI}
+                  onClick={handleGenerateAINote}
+                  style={{
+                    background: "linear-gradient(135deg, #eff6ff 0%, #ede9fe 100%)",
+                    border: "1px solid #c7d2fe",
+                    borderRadius: 6,
+                    padding: "3px 8px",
+                    fontSize: 11.5,
+                    fontWeight: 600,
+                    color: "#4338ca",
+                    cursor: isGeneratingAI ? "wait" : "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 4,
+                  }}
+                  title="Generate a professional supplier claim note using AI"
+                >
+                  <span>{isGeneratingAI ? "✨ Generating Draft…" : "✨ AI Draft Claim Note"}</span>
+                </button>
+                <span style={{ fontSize: 11, color: "#94a3b8" }}>{note.length}/2000</span>
+              </div>
             </div>
             <textarea
               rows={3}
@@ -344,11 +578,14 @@ export function LineDiscrepancyModal({
             alignItems: "center",
             justifyContent: "space-between",
             background: "#f8fafc",
+            gap: 10,
+            flexWrap: "wrap",
           }}
         >
           {totalIssues > 0 ? (
             <button
               type="button"
+              disabled={isSendingClaim}
               onClick={handleClearAll}
               style={{
                 background: "transparent",
@@ -356,19 +593,20 @@ export function LineDiscrepancyModal({
                 fontSize: 12.5,
                 fontWeight: 600,
                 color: "#ef4444",
-                cursor: "pointer",
+                cursor: isSendingClaim ? "not-allowed" : "pointer",
                 padding: 0,
               }}
             >
               Clear Issues
             </button>
           ) : (
-            <span style={{ fontSize: 12, color: "#64748b" }}>All units will be marked good</span>
+            <span style={{ fontSize: 12, color: "#64748b" }}>All units marked good</span>
           )}
 
-          <div style={{ display: "flex", gap: 10 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <button
               type="button"
+              disabled={isSendingClaim}
               onClick={onClose}
               style={{
                 padding: "8px 14px",
@@ -378,24 +616,52 @@ export function LineDiscrepancyModal({
                 color: "#475569",
                 fontSize: 13,
                 fontWeight: 600,
-                cursor: "pointer",
+                cursor: isSendingClaim ? "not-allowed" : "pointer",
               }}
             >
               Cancel
             </button>
+
+            {/* Direct Supplier Email Claim Button */}
+            {!isPlatformOrder && supplierEmail && purchaseOrderId && totalIssues > 0 && (
+              <button
+                type="button"
+                disabled={isOverLimit || isSendingClaim}
+                onClick={handleSaveAndSendToSupplier}
+                style={{
+                  padding: "8px 14px",
+                  borderRadius: 6,
+                  border: "1px solid #bae6fd",
+                  background: isOverLimit || isSendingClaim ? "#94a3b8" : "#0284c7",
+                  color: "#ffffff",
+                  fontSize: 13,
+                  fontWeight: 700,
+                  cursor: isOverLimit || isSendingClaim ? "not-allowed" : "pointer",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 5,
+                  boxShadow: "0 1px 2px rgba(0,0,0,0.05)",
+                }}
+                title={`Save discrepancy and email claim report to ${supplierEmail}`}
+              >
+                <span>{isSendingClaim ? "Sending Email…" : "Apply & Send to Supplier ✉️"}</span>
+              </button>
+            )}
+
+            {/* Standard Apply & Update Button */}
             <button
               type="button"
-              disabled={isOverLimit}
-              onClick={handleSave}
+              disabled={isOverLimit || isSendingClaim}
+              onClick={handleSaveOnly}
               style={{
                 padding: "8px 16px",
                 borderRadius: 6,
                 border: "none",
-                background: isOverLimit ? "#94a3b8" : "#4f46e5",
+                background: isOverLimit || isSendingClaim ? "#94a3b8" : "#4f46e5",
                 color: "#ffffff",
                 fontSize: 13,
                 fontWeight: 700,
-                cursor: isOverLimit ? "not-allowed" : "pointer",
+                cursor: isOverLimit || isSendingClaim ? "not-allowed" : "pointer",
                 boxShadow: "0 1px 2px rgba(0,0,0,0.05)",
               }}
             >
@@ -405,6 +671,6 @@ export function LineDiscrepancyModal({
         </div>
       </div>
     </div>,
-    document.body
+    document.body,
   );
 }

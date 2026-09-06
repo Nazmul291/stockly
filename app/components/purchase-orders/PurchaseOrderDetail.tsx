@@ -1425,6 +1425,15 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
           itemSubtitle={activeDiscrepancyLine.variantTitle}
           sku={activeDiscrepancyLine.sku}
           imageUrl={activeDiscrepancyLine.imageUrl}
+          lineItemId={activeDiscrepancyLine.id}
+          purchaseOrderId={po.id}
+          poNumber={String(po.poNumber)}
+          isPlatformOrder={po.orderType === "platform" || !!po.platformName}
+          platformName={po.platformName}
+          platformUrl={po.platformUrl}
+          platformOrderId={po.platformOrderId}
+          supplierName={po.supplier?.name}
+          supplierEmail={po.supplier?.email}
           arrivalQuantity={
             arrivalEdits[activeDiscrepancyLine.id] !== undefined && arrivalEdits[activeDiscrepancyLine.id].trim() !== ""
               ? Math.max(0, parseInt(arrivalEdits[activeDiscrepancyLine.id], 10) || 0)

@@ -5,7 +5,7 @@ import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
 import { getCachedSession, getCachedShopAddress, getCachedShopEmail, getCachedShopName, invalidateShopCache } from "../lib/shop-cache.server";
 import { canUseFeature } from "../lib/plan-limits";
-import { sendPurchaseOrderEmail } from "../lib/notifications";
+import { sendPurchaseOrderEmail, sendDiscrepancyClaimEmail } from "../lib/notifications";
 import { receivePurchaseOrderItems, getVariantLocationsForPicker, getVariantPricing, type VariantLocationLevel, sanitizeQuantity, sanitizeUnitCost } from "../lib/purchase-order.server";
 import { PurchaseOrderDetail, type PurchaseOrderDetailData } from "../components/purchase-orders/PurchaseOrderDetail";
 import { canReceive as canReceiveStatus, canSendToSupplier } from "../lib/purchase-order-status";
@@ -340,6 +340,33 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       return { success: true as const, intent };
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to receive items.";
+      return { success: false as const, error: message };
+    }
+  }
+
+  if (intent === "send_discrepancy_claim") {
+    try {
+      const claimPayload = JSON.parse((form.get("claimData") as string) ?? "{}");
+      const res = await sendDiscrepancyClaimEmail(shop, {
+        purchaseOrderId: id,
+        lineItemId: claimPayload.lineItemId,
+        productTitle: claimPayload.productTitle || "Product",
+        variantTitle: claimPayload.variantTitle,
+        sku: claimPayload.sku,
+        arrivalQuantity: claimPayload.arrivalQuantity || 0,
+        quantityDamaged: claimPayload.quantityDamaged,
+        quantityDefective: claimPayload.quantityDefective,
+        quantityWrongItem: claimPayload.quantityWrongItem,
+        quantityMissing: claimPayload.quantityMissing,
+        rejectionNote: claimPayload.rejectionNote,
+      });
+      if (res.success) {
+        return { success: true as const, intent, message: "Discrepancy claim email sent to supplier successfully." };
+      } else {
+        return { success: false as const, error: res.error || "Failed to send discrepancy email to supplier." };
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to process discrepancy claim email.";
       return { success: false as const, error: message };
     }
   }
