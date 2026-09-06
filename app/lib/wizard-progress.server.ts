@@ -27,12 +27,13 @@ export async function getWizardProgress(shop: string): Promise<WizardProgress> {
     getPromotionalStatus(shop),
   ]);
 
-  const isPromo = promoStatus.isPromotionalActive;
+  const hasPaidPlan = Boolean(session?.plan);
+  const isPromo = !hasPaidPlan && promoStatus.isPromotionalActive;
 
   return {
     termsAccepted: setupProgress?.termsAccepted ?? false,
     onboardingDone: !!(setupProgress?.globalSettingsConfigured && setupProgress?.notificationsConfigured),
-    hasPlan: session?.plan != null || isPromo,
+    hasPlan: hasPaidPlan || isPromo,
     activePlan: session?.plan ?? (isPromo ? "enterprise" : null),
     isPromotionalActive: isPromo,
     isPromoConsumed: promoStatus.isPromoConsumed,
