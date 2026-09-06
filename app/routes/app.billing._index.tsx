@@ -21,9 +21,12 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     getPromotionalStatus(session.shop),
   ]);
 
+  const hasPaidPlan = Boolean(dbSession?.plan);
+  const isPromo = !hasPaidPlan && promo.isPromotionalActive;
+
   return {
     activePlan: (dbSession?.plan ?? null) as PlanKey | null,
-    isPromotionalActive: promo.isPromotionalActive,
+    isPromotionalActive: isPromo,
     promotionalDaysRemaining: promo.daysRemaining,
     promotionalEndsAt: promo.promotionalEndsAt ? promo.promotionalEndsAt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : null,
   };

@@ -100,18 +100,25 @@ export async function getPromotionalStatus(shop: string): Promise<PromotionalSta
     };
   }
 
-  const lead = await prisma.promotionalLead.findUnique({
-    where: { shop },
-  });
+  const [lead, session] = await Promise.all([
+    prisma.promotionalLead.findUnique({
+      where: { shop },
+    }),
+    prisma.session.findFirst({
+      where: { shop, isOnline: false },
+      select: { plan: true },
+    }),
+  ]);
 
+  const hasPaidPlan = Boolean(session?.plan);
   const now = Date.now();
   const endsAtTime = lead?.promotionalEndsAt ? new Date(lead.promotionalEndsAt).getTime() : 0;
-  const isPromotionalActive = Boolean(endsAtTime > now);
-  // A promo is consumed if it was previously activated/granted and is now expired
-  const isPromoConsumed = Boolean(lead?.promotionalGrantedAt && !isPromotionalActive);
+  const isPromotionalActive = Boolean(endsAtTime > now && !hasPaidPlan);
+  // A promo is consumed if it was previously activated/granted and is now expired or overridden by paid plan
+  const isPromoConsumed = Boolean(lead?.promotionalGrantedAt && (!isPromotionalActive || hasPaidPlan));
   // An available pending promo exists if lead is registered (e.g. by admin or marketing) and not yet claimed
-  const hasAvailablePromo = Boolean(lead && lead.promotionalGrantedAt === null);
-  const daysRemaining = isPromotionalActive ? Math.max(1, Math.ceil((endsAtTime - now) / (1000 * 60 * 60 * 24))) : 0;
+  const hasAvailablePromo = Boolean(lead && lead.promotionalGrantedAt === null && !hasPaidPlan);
+  const daysRemaining = (endsAtTime > now && !hasPaidPlan) ? Math.max(1, Math.ceil((endsAtTime - now) / (1000 * 60 * 60 * 24))) : 0;
 
   const result: PromotionalStatusInfo = {
     isPromotionalActive,
