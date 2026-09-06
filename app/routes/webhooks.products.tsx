@@ -45,7 +45,10 @@ const PRODUCT_DETAILS_QUERY = `#graphql
           }
         }
       }
-      customThreshold: metafield(namespace: "stock_alert", key: "custom_threshold") {
+      customThreshold: metafield(namespace: "stockly", key: "custom_threshold") {
+        value
+      }
+      customThresholdLegacy: metafield(namespace: "stock_alert", key: "custom_threshold") {
         value
       }
       variants(first: 100) {
@@ -133,7 +136,8 @@ async function fetchTrueProductDetails(
     });
 
     const img = p.featuredMedia?.preview?.image;
-    const customThreshold = p.customThreshold?.value ? parseInt(p.customThreshold.value) : null;
+    const thresholdVal = p.customThreshold?.value ?? p.customThresholdLegacy?.value;
+    const customThreshold = thresholdVal ? parseInt(thresholdVal) : null;
     const legacyProductId = p.id ? p.id.split("/").pop() : productId;
 
     return {

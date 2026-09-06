@@ -63,8 +63,11 @@ type ProductMetafieldsQueryResponse = {
   data?: {
     product: {
       customThreshold: { id: string; value: string } | null;
+      customThresholdLegacy: { id: string; value: string } | null;
       autoHide: { id: string; value: string } | null;
+      autoHideLegacy: { id: string; value: string } | null;
       autoRepublish: { id: string; value: string } | null;
+      autoRepublishLegacy: { id: string; value: string } | null;
     } | null;
   };
 };
@@ -262,10 +265,13 @@ export async function processInventoryEvent(data: InventoryEventJobData): Promis
       const json: ProductMetafieldsQueryResponse = await res.json();
       const p = json.data?.product;
       if (p) {
+        const rawCustom = p.customThreshold?.value ?? p.customThresholdLegacy?.value;
+        const rawHide = p.autoHide?.value ?? p.autoHideLegacy?.value;
+        const rawRepublish = p.autoRepublish?.value ?? p.autoRepublishLegacy?.value;
         productMeta = {
-          customThreshold: p.customThreshold?.value ? parseInt(p.customThreshold.value) : null,
-          autoHide: p.autoHide?.value !== undefined ? p.autoHide.value === "true" : null,
-          autoRepublish: p.autoRepublish?.value !== undefined ? p.autoRepublish.value === "true" : null,
+          customThreshold: rawCustom ? parseInt(rawCustom) : null,
+          autoHide: rawHide !== undefined ? rawHide === "true" : null,
+          autoRepublish: rawRepublish !== undefined ? rawRepublish === "true" : null,
         };
       }
       metafieldCache.set(cacheMetaKey, { data: productMeta, expiresAt: Date.now() + 5 * 60 * 1000 });

@@ -1,10 +1,14 @@
 export const PRODUCT_METAFIELDS_QUERY = `
   query getProductMetafields($id: ID!) {
     product(id: $id) {
-      customThreshold: metafield(namespace: "stock_alert", key: "custom_threshold") { id value }
-      autoHide: metafield(namespace: "stock_alert", key: "auto_hide") { id value }
-      autoRepublish: metafield(namespace: "stock_alert", key: "auto_republish") { id value }
-      pricingRule: metafield(namespace: "stock_alert", key: "pricing_rule") { id value }
+      customThreshold: metafield(namespace: "stockly", key: "custom_threshold") { id value }
+      customThresholdLegacy: metafield(namespace: "stock_alert", key: "custom_threshold") { id value }
+      autoHide: metafield(namespace: "stockly", key: "auto_hide") { id value }
+      autoHideLegacy: metafield(namespace: "stock_alert", key: "auto_hide") { id value }
+      autoRepublish: metafield(namespace: "stockly", key: "auto_republish") { id value }
+      autoRepublishLegacy: metafield(namespace: "stock_alert", key: "auto_republish") { id value }
+      pricingRule: metafield(namespace: "stockly", key: "pricing_rule") { id value }
+      pricingRuleLegacy: metafield(namespace: "stock_alert", key: "pricing_rule") { id value }
     }
   }
 `;
@@ -17,7 +21,8 @@ export const PRODUCTS_PRICING_RULES_QUERY = `
     nodes(ids: $ids) {
       ... on Product {
         id
-        metafield(namespace: "stock_alert", key: "pricing_rule") { value }
+        pricingRule: metafield(namespace: "stockly", key: "pricing_rule") { value }
+        pricingRuleLegacy: metafield(namespace: "stock_alert", key: "pricing_rule") { value }
       }
     }
   }

@@ -283,7 +283,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
         variables: {
           metafields: [{
             ownerId: `gid://shopify/Product/${productId}`,
-            namespace: "stock_alert",
+            namespace: "stockly",
             key: "pricing_rule",
             type: "json",
             value: JSON.stringify({ enabled: pricingRuleEnabled, type: pricingRuleType, value: pricingRuleValue }),
@@ -304,12 +304,12 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       const ownerId = `gid://shopify/Product/${productId}`;
 
       const metafieldsToSet: MetafieldInput[] = [
-        { ownerId, namespace: "stock_alert", key: "auto_hide", value: String(autoHide), type: "boolean" },
-        { ownerId, namespace: "stock_alert", key: "auto_republish", value: String(autoRepublish), type: "boolean" },
+        { ownerId, namespace: "stockly", key: "auto_hide", value: String(autoHide), type: "boolean" },
+        { ownerId, namespace: "stockly", key: "auto_republish", value: String(autoRepublish), type: "boolean" },
       ];
 
       if (!isNaN(parsedCustomThreshold) && parsedCustomThreshold >= 0) {
-        metafieldsToSet.push({ ownerId, namespace: "stock_alert", key: "custom_threshold", value: String(parsedCustomThreshold), type: "number_integer" });
+        metafieldsToSet.push({ ownerId, namespace: "stockly", key: "custom_threshold", value: String(parsedCustomThreshold), type: "number_integer" });
       }
 
       try {
@@ -324,7 +324,12 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       if (customThresholdRaw === "" && customThresholdMetafieldId) {
         try {
           await admin.graphql(METAFIELDS_DELETE_MUTATION, {
-            variables: { metafields: [{ ownerId, namespace: "stock_alert", key: "custom_threshold" }] },
+            variables: {
+              metafields: [
+                { ownerId, namespace: "stockly", key: "custom_threshold" },
+                { ownerId, namespace: "stock_alert", key: "custom_threshold" },
+              ],
+            },
           });
         } catch {
           // Non-critical

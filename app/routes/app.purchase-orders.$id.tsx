@@ -66,6 +66,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
     trackingUrl: po.trackingUrl,
     carrier: po.carrier,
     totalCost: po.totalCost,
+    discountAmount: po.discountAmount,
     referenceNumber: po.referenceNumber,
     supplierNote: po.supplierNote,
     terms: po.terms,
@@ -181,7 +182,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       );
     }
     const refreshed = await prisma.purchaseOrderLineItem.findMany({ where: { purchaseOrderId: id } });
-    const totalCost = refreshed.reduce((sum, li) => sum + li.quantityOrdered * (li.unitCost ?? 0), 0);
+    const subtotal = refreshed.reduce((sum, li) => sum + li.quantityOrdered * (li.unitCost ?? 0), 0);
     // Same "merchant-facing, mirrors Shopify's own create screen" fields as
     // createPurchaseOrder — editable while still a draft, same as the line
     // items and supplier above. Gated on form.has(...), not just reading with
@@ -191,11 +192,27 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     // the same as "submitted blank" would silently wipe out a reference
     // number/note/terms/tags set from the Purchase Orders page the moment
     // the merchant edited the same draft from the product page instead.
-    const detailsPatch: { referenceNumber?: string | null; supplierNote?: string | null; terms?: string | null; tags?: string[] } = {};
+    const detailsPatch: {
+      referenceNumber?: string | null;
+      supplierNote?: string | null;
+      terms?: string | null;
+      tags?: string[];
+      discountAmount?: number | null;
+    } = {};
     if (form.has("referenceNumber")) detailsPatch.referenceNumber = ((form.get("referenceNumber") as string) ?? "").trim() || null;
     if (form.has("supplierNote")) detailsPatch.supplierNote = ((form.get("supplierNote") as string) ?? "").trim() || null;
     if (form.has("terms")) detailsPatch.terms = ((form.get("terms") as string) ?? "").trim() || null;
     if (form.has("tags")) detailsPatch.tags = (JSON.parse((form.get("tags") as string) ?? "[]") as string[]).map((t) => t.trim()).filter(Boolean);
+
+    let effectiveDiscount = po?.discountAmount ?? 0;
+    if (form.has("discountAmount")) {
+      const rawDiscount = ((form.get("discountAmount") as string) ?? "").trim();
+      const parsed = rawDiscount && !isNaN(parseFloat(rawDiscount)) ? Math.max(0, parseFloat(rawDiscount)) : null;
+      detailsPatch.discountAmount = parsed;
+      effectiveDiscount = parsed ?? 0;
+    }
+
+    const totalCost = Math.max(0, subtotal - effectiveDiscount);
     await prisma.purchaseOrder.updateMany({
       where: { id, shop },
       data: { totalCost, ...detailsPatch, ...(supplierId ? { supplierId } : {}) },

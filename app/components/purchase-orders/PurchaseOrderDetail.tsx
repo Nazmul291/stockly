@@ -157,6 +157,7 @@ export type PurchaseOrderDetailData = {
   trackingUrl?: string | null;
   carrier?: string | null;
   totalCost: number | null;
+  discountAmount?: number | null;
   referenceNumber: string | null;
   supplierNote: string | null;
   terms: string | null;
@@ -401,6 +402,103 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
   const [supplierNote, setSupplierNote] = useState(po.supplierNote ?? "");
   const [terms, setTerms] = useState(po.terms ?? "");
   const [tagsInput, setTagsInput] = useState(po.tags.join(", "));
+  const [discountAmount, setDiscountAmount] = useState<string>(po.discountAmount != null ? String(po.discountAmount) : "");
+  const [isEditingTargetTotal, setIsEditingTargetTotal] = useState(false);
+  const [targetTotalInput, setTargetTotalInput] = useState("");
+
+  const [generatingNote, setGeneratingNote] = useState(false);
+  const [suggestingTags, setSuggestingTags] = useState(false);
+  const [poAiMsg, setPoAiMsg] = useState<{ type: "success" | "error" | "info"; text: string } | null>(null);
+
+  const TERMS_PRESETS = [
+    "Net 15",
+    "Net 30",
+    "Net 60",
+    "Due on Receipt",
+    "50% Upfront, 50% Delivery",
+    "PIA",
+    "COD",
+  ];
+
+  async function handleAiGenerateSupplierNote() {
+    setGeneratingNote(true);
+    setPoAiMsg(null);
+    try {
+      const res = await fetch("/api/ai-po-assistant", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "generate_note",
+          supplierName: po.supplier?.name || po.platformName || undefined,
+          terms: terms.trim() || undefined,
+          referenceNumber: referenceNumber.trim() || undefined,
+          orderType: po.orderType as any,
+          platformName: po.platformName || undefined,
+          currency: po.currency,
+          items: po.lineItems.map((li) => ({
+            title: li.variantTitle ? `Product (${li.variantTitle})` : "Product",
+            variantTitle: li.variantTitle,
+            sku: li.sku,
+            quantity: parseInt(lineEdits[li.id]?.quantityOrdered, 10) || li.quantityOrdered,
+            unitCost: parseFloat(lineEdits[li.id]?.unitCost) || li.unitCost,
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        setPoAiMsg({ type: "error", text: data.message || data.error || "Failed to generate note." });
+        return;
+      }
+      if (data.note) {
+        setSupplierNote(data.note);
+        setPoAiMsg({ type: "success", text: "✨ Generated professional supplier note!" });
+      }
+    } catch {
+      setPoAiMsg({ type: "error", text: "Network error contacting AI assistant." });
+    } finally {
+      setGeneratingNote(false);
+    }
+  }
+
+  async function handleAiSuggestTags() {
+    setSuggestingTags(true);
+    setPoAiMsg(null);
+    try {
+      const res = await fetch("/api/ai-po-assistant", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "suggest_tags",
+          supplierName: po.supplier?.name || po.platformName || undefined,
+          terms: terms.trim() || undefined,
+          referenceNumber: referenceNumber.trim() || undefined,
+          orderType: po.orderType as any,
+          platformName: po.platformName || undefined,
+          items: po.lineItems.map((li) => ({
+            title: li.variantTitle ? `Product (${li.variantTitle})` : "Product",
+            variantTitle: li.variantTitle,
+            sku: li.sku,
+            quantity: parseInt(lineEdits[li.id]?.quantityOrdered, 10) || li.quantityOrdered,
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        setPoAiMsg({ type: "error", text: data.message || data.error || "Failed to suggest tags." });
+        return;
+      }
+      if (data.tags && Array.isArray(data.tags)) {
+        const current = tagsInput ? tagsInput.split(",").map((t) => t.trim()).filter(Boolean) : [];
+        const merged = Array.from(new Set([...current, ...data.tags]));
+        setTagsInput(merged.join(", "));
+        setPoAiMsg({ type: "success", text: `✨ Added ${data.tags.length} smart tag(s)!` });
+      }
+    } catch {
+      setPoAiMsg({ type: "error", text: "Network error suggesting tags." });
+    } finally {
+      setSuggestingTags(false);
+    }
+  }
 
   const [isEditingTracking, setIsEditingTracking] = useState(false);
   const [trackingNum, setTrackingNum] = useState(po.trackingNumber ?? "");
@@ -428,6 +526,22 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
   const hasValidLine = Object.values(lineEdits).some((e) => (parseInt(e.quantityOrdered) || 0) > 0);
   const lastActionIntent = actionFetcher.data?.intent;
 
+  const draftSubtotal = po.lineItems.reduce(
+    (sum, li) => sum + (parseInt(lineEdits[li.id]?.quantityOrdered ?? "0", 10) || 0) * (parseFloat(lineEdits[li.id]?.unitCost ?? "0") || 0),
+    0,
+  );
+  const parsedDraftDiscount = parseFloat(discountAmount) || 0;
+  const draftNetTotal = Math.max(0, draftSubtotal - parsedDraftDiscount);
+
+  function handleApplyTargetTotal() {
+    const target = parseFloat(targetTotalInput);
+    if (!isNaN(target) && target >= 0) {
+      const computedDiscount = Math.max(0, draftSubtotal - target);
+      setDiscountAmount(computedDiscount > 0 ? computedDiscount.toFixed(2) : "");
+    }
+    setIsEditingTargetTotal(false);
+  }
+
   function currentLineItems() {
     return po.lineItems.map((li) => ({
       id: li.id,
@@ -447,6 +561,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
         supplierNote,
         terms,
         tags: JSON.stringify(currentTags()),
+        discountAmount,
       },
       { method: "post" },
     );
@@ -459,6 +574,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
         referenceNumber,
         supplierNote,
         tags: JSON.stringify(currentTags()),
+        discountAmount,
       },
       { method: "post" },
     );
@@ -874,39 +990,153 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
         )}
       </div>
 
-      <div style={{ marginBottom: 16, padding: "12px 16px", background: "#f9fafb", borderRadius: 8, border: "1px solid #e5e7eb" }}>
-        <p style={{ margin: "0 0 10px", fontSize: 13, fontWeight: 600, color: "#111827" }}>Purchase order details</p>
+      <div style={{ marginBottom: 20, padding: "18px 20px", background: "#f8fafc", borderRadius: 10, border: "1px solid #e2e8f0" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 14, paddingBottom: 10, borderBottom: "1px solid #edf2f7" }}>
+          <span style={{ fontSize: 14 }}>📋</span>
+          <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#0f172a", textTransform: "uppercase", letterSpacing: "0.03em" }}>
+            Purchase Order Details & Vendor Terms
+          </p>
+        </div>
         {isDraft ? (
-          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+            {poAiMsg && (
+              <div
+                style={{
+                  fontSize: 12.5,
+                  padding: "8px 12px",
+                  borderRadius: 6,
+                  background: poAiMsg.type === "success" ? "#ecfdf5" : poAiMsg.type === "error" ? "#fef2f2" : "#f0f9ff",
+                  color: poAiMsg.type === "success" ? "#065f46" : poAiMsg.type === "error" ? "#991b1b" : "#0369a1",
+                  border: `1px solid ${poAiMsg.type === "success" ? "#a7f3d0" : poAiMsg.type === "error" ? "#fecaca" : "#bae6fd"}`,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 6,
+                }}
+              >
+                {poAiMsg.text}
+              </div>
+            )}
+
             <div>
-              <label style={{ display: "block", fontSize: 12, color: "#6b7280", marginBottom: 4 }}>Reference number</label>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 6 }}>
+                <label style={{ fontSize: 12.5, fontWeight: 600, color: "#1e293b" }}>Reference Number</label>
+                <span style={{ fontSize: 11.5, color: "#64748b" }}>Supplier quote #, invoice #, or ERP reference</span>
+              </div>
               <input
-                type="text" maxLength={255} value={referenceNumber} onChange={(e) => setReferenceNumber(e.target.value)}
-                style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box" }}
+                type="text"
+                maxLength={255}
+                placeholder="e.g. QT-8921 / INV-2026-X / QB-PO-102"
+                value={referenceNumber}
+                onChange={(e) => setReferenceNumber(e.target.value)}
+                style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "8px 12px", fontSize: 13, background: "#fff", boxSizing: "border-box" }}
               />
             </div>
+
             <div>
-              <label style={{ display: "block", fontSize: 12, color: "#6b7280", marginBottom: 4 }}>Note to supplier</label>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                <label style={{ fontSize: 12.5, fontWeight: 600, color: "#1e293b" }}>Note to Supplier</label>
+                <button
+                  type="button"
+                  onClick={handleAiGenerateSupplierNote}
+                  disabled={generatingNote}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 5,
+                    background: "linear-gradient(135deg, #eff6ff 0%, #ede9fe 100%)",
+                    border: "1px solid #c7d2fe",
+                    borderRadius: 14,
+                    padding: "3px 10px",
+                    fontSize: 11.5,
+                    fontWeight: 600,
+                    color: "#4338ca",
+                    cursor: generatingNote ? "not-allowed" : "pointer",
+                    boxShadow: "0 1px 2px rgba(0,0,0,0.05)",
+                  }}
+                >
+                  <img src="/stockly-ai-logo.png" alt="AI" style={{ width: 13, height: 13, objectFit: "contain" }} />
+                  {generatingNote ? "Generating Note…" : "Auto-Generate with AI"}
+                </button>
+              </div>
               <textarea
-                rows={2} maxLength={5000} value={supplierNote} onChange={(e) => setSupplierNote(e.target.value)}
-                style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box", resize: "vertical" }}
+                rows={3}
+                maxLength={5000}
+                placeholder="Instructions for packaging, delivery expectations, QC inspection, etc."
+                value={supplierNote}
+                onChange={(e) => setSupplierNote(e.target.value)}
+                style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "9px 12px", fontSize: 13, lineHeight: 1.45, background: "#fff", boxSizing: "border-box", resize: "vertical" }}
               />
             </div>
-            <div style={{ display: "flex", gap: 10 }}>
-              <div style={{ flex: 1 }}>
-                <label style={{ display: "block", fontSize: 12, color: "#6b7280", marginBottom: 4 }}>Terms</label>
-                <input
-                  type="text" value={terms} onChange={(e) => setTerms(e.target.value)}
-                  style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box" }}
-                />
+
+            <div>
+              <label style={{ display: "block", fontSize: 12.5, fontWeight: 600, color: "#1e293b", marginBottom: 6 }}>Payment Terms</label>
+              <input
+                type="text"
+                placeholder="e.g. Net 30, Due on Receipt, 50% Upfront"
+                value={terms}
+                onChange={(e) => setTerms(e.target.value)}
+                style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "8px 12px", fontSize: 13, background: "#fff", boxSizing: "border-box" }}
+              />
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+                {TERMS_PRESETS.map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setTerms(p)}
+                    style={{
+                      background: terms === p ? "#e0e7ff" : "#fff",
+                      color: terms === p ? "#3730a3" : "#475569",
+                      border: `1px solid ${terms === p ? "#a5b4fc" : "#cbd5e1"}`,
+                      borderRadius: 6,
+                      padding: "3px 8px",
+                      fontSize: 11,
+                      cursor: "pointer",
+                      fontWeight: terms === p ? 600 : 500,
+                    }}
+                  >
+                    {p}
+                  </button>
+                ))}
               </div>
-              <div style={{ flex: 1 }}>
-                <label style={{ display: "block", fontSize: 12, color: "#6b7280", marginBottom: 4 }}>Tags</label>
-                <input
-                  type="text" placeholder="Comma separated" value={tagsInput} onChange={(e) => setTagsInput(e.target.value)}
-                  style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box" }}
-                />
+              <div style={{ marginTop: 8, padding: "8px 12px", background: "#f1f5f9", border: "1px solid #e2e8f0", borderRadius: 6, fontSize: 11.5, color: "#475569", lineHeight: 1.4, display: "flex", alignItems: "flex-start", gap: 6 }}>
+                <span style={{ fontSize: 12, flexShrink: 0, marginTop: 1 }}>ℹ️</span>
+                <span>Please contact your supplier to confirm payment terms before selecting. Stockly assumes no liability for commercial payment agreements.</span>
               </div>
+            </div>
+
+            <div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                <label style={{ fontSize: 12.5, fontWeight: 600, color: "#1e293b" }}>Tags</label>
+                <button
+                  type="button"
+                  onClick={handleAiSuggestTags}
+                  disabled={suggestingTags}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 5,
+                    background: "linear-gradient(135deg, #fdf4ff 0%, #fae8ff 100%)",
+                    border: "1px solid #f0abfc",
+                    borderRadius: 14,
+                    padding: "3px 10px",
+                    fontSize: 11.5,
+                    fontWeight: 600,
+                    color: "#86198f",
+                    cursor: suggestingTags ? "not-allowed" : "pointer",
+                    boxShadow: "0 1px 2px rgba(0,0,0,0.05)",
+                  }}
+                >
+                  <img src="/stockly-ai-logo.png" alt="AI" style={{ width: 13, height: 13, objectFit: "contain" }} />
+                  {suggestingTags ? "Suggesting Tags…" : "AI Suggest Tags"}
+                </button>
+              </div>
+              <input
+                type="text"
+                placeholder="Comma separated e.g. Rush, Restock"
+                value={tagsInput}
+                onChange={(e) => setTagsInput(e.target.value)}
+                style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "8px 12px", fontSize: 13, background: "#fff", boxSizing: "border-box" }}
+              />
             </div>
           </div>
         ) : (
@@ -1195,22 +1425,207 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
         </table>
       </div>
 
-      <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginBottom: 4, flexWrap: "wrap" }}>
-        <span style={{ fontSize: 15, fontWeight: 700, color: "#111827" }}>
-          Total: {po.totalCost != null ? formatMoney(po.totalCost, po.currency ?? "USD") : "—"}
-        </span>
-        {isForeignCurrency && po.totalCost != null && (
-          <span style={{ fontSize: 13, color: "#059669", fontWeight: 600 }}>
-            (⇄ {formatMoney(Math.ceil(po.totalCost * (po.fxRate || 1) * 100) / 100, po.shopCurrency ?? "USD")} in {po.shopCurrency})
-          </span>
-        )}
-      </div>
-      {missingCostCount > 0 && (
-        <p style={{ fontSize: 12, color: "#92400e", marginBottom: 20 }}>
-          Excludes {missingCostCount} item{missingCostCount !== 1 ? "s" : ""} with no unit cost set — the total above is incomplete.
-        </p>
+      {isDraft ? (
+        <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 10, padding: "14px 16px", marginTop: 14, marginBottom: 20 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+            <span style={{ fontSize: 13, color: "#475569", fontWeight: 500 }}>
+              Subtotal ({po.lineItems.length} item{po.lineItems.length !== 1 ? "s" : ""}):
+            </span>
+            <span style={{ fontSize: 13.5, fontWeight: 600, color: "#0f172a" }}>{formatMoney(draftSubtotal, po.currency ?? "USD")}</span>
+          </div>
+
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, gap: 12 }}>
+            <label style={{ fontSize: 13, color: "#475569", display: "flex", alignItems: "center", gap: 5, fontWeight: 500 }}>
+              <span>Discount Amount ({po.currency ?? "USD"}):</span>
+            </label>
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <input
+                type="number"
+                min={0}
+                step={0.01}
+                placeholder="0.00"
+                value={discountAmount}
+                onChange={(e) => setDiscountAmount(e.target.value)}
+                style={{ width: 110, border: "1px solid #cbd5e1", borderRadius: 6, padding: "5px 8px", fontSize: 13, textAlign: "right", background: "#fff" }}
+              />
+              {parsedDraftDiscount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setDiscountAmount("")}
+                  title="Remove discount"
+                  style={{ background: "#fee2e2", border: "1px solid #fca5a5", color: "#b91c1c", borderRadius: 4, cursor: "pointer", fontSize: 11, padding: "2px 6px", fontWeight: 600 }}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+          </div>
+
+          {parsedDraftDiscount > 0 && (
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, color: "#059669", fontSize: 12 }}>
+              <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                <span>🏷️ Discount Applied</span>
+                {draftSubtotal > 0 && (
+                  <span style={{ fontSize: 11, color: "#065f46", background: "#d1fae5", padding: "1px 6px", borderRadius: 4, fontWeight: 600 }}>
+                    {((parsedDraftDiscount / draftSubtotal) * 100).toFixed(1)}% off
+                  </span>
+                )}
+              </span>
+              <span style={{ fontWeight: 700 }}>-{formatMoney(parsedDraftDiscount, po.currency ?? "USD")}</span>
+            </div>
+          )}
+
+          {/* Total Estimated Cost Row with Agreed Total Editor */}
+          <div style={{ paddingTop: 10, borderTop: "1px solid #e2e8f0" }}>
+            {!isEditingTargetTotal ? (
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <span style={{ fontWeight: 700, fontSize: 13.5, color: "#0f172a" }}>
+                    Total Estimated Cost ({po.currency ?? "USD"}):
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTargetTotalInput(draftNetTotal > 0 ? draftNetTotal.toFixed(2) : draftSubtotal.toFixed(2));
+                      setIsEditingTargetTotal(true);
+                    }}
+                    title="Click to enter the negotiated final price and auto-calculate discount"
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 4,
+                      background: "#eff6ff",
+                      border: "1px solid #bfdbfe",
+                      borderRadius: 6,
+                      padding: "3px 8px",
+                      fontSize: 11.5,
+                      fontWeight: 600,
+                      color: "#1d4ed8",
+                      cursor: "pointer",
+                      transition: "all 0.15s ease",
+                    }}
+                  >
+                    ✏️ Set Agreed Total
+                  </button>
+                </div>
+                <span style={{ color: "#1e40af", fontSize: 15.5, fontWeight: 700 }}>{formatMoney(draftNetTotal, po.currency ?? "USD")}</span>
+              </div>
+            ) : (
+              <div style={{ background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: 8, padding: "10px 12px" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                  <label style={{ fontSize: 12, fontWeight: 700, color: "#1e3a8a", display: "flex", alignItems: "center", gap: 4 }}>
+                    <span>🤝 Enter Agreed Supplier Total ({po.currency ?? "USD"}):</span>
+                  </label>
+                  <span style={{ fontSize: 11, color: "#2563eb", fontWeight: 500 }}>Auto-computes discount</span>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <div style={{ position: "relative", flex: 1 }}>
+                    <span style={{ position: "absolute", left: 8, top: "50%", transform: "translateY(-50%)", fontSize: 12, color: "#64748b", fontWeight: 600 }}>
+                      {po.currency ?? "USD"}
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={0.01}
+                      autoFocus
+                      placeholder={draftSubtotal > 0 ? draftSubtotal.toFixed(2) : "0.00"}
+                      value={targetTotalInput}
+                      onChange={(e) => setTargetTotalInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleApplyTargetTotal();
+                        } else if (e.key === "Escape") {
+                          setIsEditingTargetTotal(false);
+                        }
+                      }}
+                      style={{
+                        width: "100%",
+                        border: "1px solid #93c5fd",
+                        borderRadius: 6,
+                        padding: "6px 8px 6px 42px",
+                        fontSize: 13,
+                        fontWeight: 600,
+                        background: "#fff",
+                        boxSizing: "border-box",
+                      }}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleApplyTargetTotal}
+                    style={{
+                      background: "#2563eb",
+                      color: "#fff",
+                      border: "none",
+                      borderRadius: 6,
+                      padding: "6px 14px",
+                      fontSize: 12,
+                      fontWeight: 600,
+                      cursor: "pointer",
+                    }}
+                  >
+                    Apply
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingTargetTotal(false)}
+                    style={{
+                      background: "#fff",
+                      color: "#475569",
+                      border: "1px solid #cbd5e1",
+                      borderRadius: 6,
+                      padding: "6px 10px",
+                      fontSize: 12,
+                      cursor: "pointer",
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+                <div style={{ fontSize: 11, color: "#475569", marginTop: 5 }}>
+                  Subtotal is <strong>{formatMoney(draftSubtotal, po.currency ?? "USD")}</strong>. Entering a negotiated amount will automatically set the discount.
+                </div>
+              </div>
+            )}
+          </div>
+
+          {isForeignCurrency && (
+            <div style={{ marginTop: 10, padding: "8px 12px", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: 6 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, color: "#065f46" }}>
+                <span style={{ fontWeight: 600 }}>Converted for Shopify ({po.shopCurrency}):</span>
+                <span style={{ fontWeight: 700, fontSize: 13 }}>≈ {formatMoney(Math.ceil(draftNetTotal * (po.fxRate || 1) * 100) / 100, po.shopCurrency ?? "USD")}</span>
+              </div>
+              <div style={{ fontSize: 11, color: "#047857", marginTop: 3 }}>
+                1 {po.currency} ≈ {(po.fxRate || 1).toFixed(4)} {po.shopCurrency} · Cost per item in Shopify will sync as {formatMoney(Math.ceil(draftNetTotal * (po.fxRate || 1) * 100) / 100, po.shopCurrency ?? "USD")}
+              </div>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div style={{ marginBottom: 20 }}>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginBottom: 4, flexWrap: "wrap" }}>
+            <span style={{ fontSize: 15, fontWeight: 700, color: "#111827" }}>
+              Total: {po.totalCost != null ? formatMoney(po.totalCost, po.currency ?? "USD") : "—"}
+            </span>
+            {po.discountAmount != null && po.discountAmount > 0 && (
+              <span style={{ fontSize: 12, color: "#059669", fontWeight: 600, background: "#d1fae5", padding: "2px 8px", borderRadius: 6 }}>
+                Includes {formatMoney(po.discountAmount, po.currency ?? "USD")} discount
+              </span>
+            )}
+            {isForeignCurrency && po.totalCost != null && (
+              <span style={{ fontSize: 13, color: "#059669", fontWeight: 600 }}>
+                (⇄ {formatMoney(Math.ceil(po.totalCost * (po.fxRate || 1) * 100) / 100, po.shopCurrency ?? "USD")} in {po.shopCurrency})
+              </span>
+            )}
+          </div>
+          {missingCostCount > 0 && (
+            <p style={{ fontSize: 12, color: "#92400e", margin: 0 }}>
+              Excludes {missingCostCount} item{missingCostCount !== 1 ? "s" : ""} with no unit cost set — the total above is incomplete.
+            </p>
+          )}
+        </div>
       )}
-      {missingCostCount === 0 && <div style={{ marginBottom: 20 }} />}
 
       {po.lineItems.some((li) => (li.quantityRejected ?? 0) > 0) && (
         <div
@@ -1292,6 +1707,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                   supplierNote,
                   terms,
                   tags: JSON.stringify(currentTags()),
+                  discountAmount,
                 },
                 { method: "post" },
               );

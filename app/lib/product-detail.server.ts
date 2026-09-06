@@ -295,9 +295,13 @@ export async function getProductDetail(shop: string, productId: string, plan: st
         data?: {
           product?: {
             customThreshold: { id: string; value: string } | null;
+            customThresholdLegacy: { id: string; value: string } | null;
             autoHide: { id: string; value: string } | null;
+            autoHideLegacy: { id: string; value: string } | null;
             autoRepublish: { id: string; value: string } | null;
+            autoRepublishLegacy: { id: string; value: string } | null;
             pricingRule: { id: string; value: string } | null;
+            pricingRuleLegacy: { id: string; value: string } | null;
           } | null;
         };
       } | null>,
@@ -356,12 +360,16 @@ export async function getProductDetail(shop: string, productId: string, plan: st
   }
 
   const p = metafields?.data?.product;
-  const pricingRule = parsePricingRuleConfig(p?.pricingRule?.value);
+  const rawPricingRule = p?.pricingRule?.value ?? p?.pricingRuleLegacy?.value;
+  const pricingRule = parsePricingRuleConfig(rawPricingRule);
+  const rawCustomThreshold = p?.customThreshold ?? p?.customThresholdLegacy;
+  const rawAutoHide = p?.autoHide?.value ?? p?.autoHideLegacy?.value;
+  const rawAutoRepublish = p?.autoRepublish?.value ?? p?.autoRepublishLegacy?.value;
   const configure: ProductDetailConfigure = {
-    customThreshold: p?.customThreshold?.value ?? "",
-    customThresholdMetafieldId: p?.customThreshold?.id ?? null,
-    autoHide: p?.autoHide?.value !== undefined ? p.autoHide?.value === "true" : null,
-    autoRepublish: p?.autoRepublish?.value !== undefined ? p.autoRepublish?.value === "true" : null,
+    customThreshold: rawCustomThreshold?.value ?? "",
+    customThresholdMetafieldId: rawCustomThreshold?.id ?? null,
+    autoHide: rawAutoHide !== undefined ? rawAutoHide === "true" : null,
+    autoRepublish: rawAutoRepublish !== undefined ? rawAutoRepublish === "true" : null,
     pricingRuleEnabled: pricingRule.enabled,
     pricingRuleType: pricingRule.type,
     pricingRuleValue: String(pricingRule.value),

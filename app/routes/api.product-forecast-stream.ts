@@ -8,9 +8,33 @@ import {
   analyzeProductDemandBatchWithGemini,
   classifyProductSeasonality,
   type ProductSalesData,
+  type AIForecastPrediction,
+  type SeasonalityClassification,
 } from "../lib/ai-forecast-engine.server";
 
 const HISTORY_DAYS = 30;
+const FORECAST_CACHE_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
+
+type ForecastStreamResult = {
+  history: ReturnType<typeof buildForecastCurves>["history"];
+  forecast: ReturnType<typeof buildForecastCurves>["forecast"];
+  stockOutDate: string | null;
+  currentQuantity: number;
+  avgDailySales: number | null;
+  aiPrediction: AIForecastPrediction | null;
+  seasonality: SeasonalityClassification;
+};
+
+// 2-hour in-memory cache per product forecast so opening/switching product
+// pages does not trigger repeated Shopify Orders GraphQL or Gemini API round-trips.
+const forecastCache = new Map<string, { data: ForecastStreamResult; expiresAt: number }>();
+
+function pruneForecastCache() {
+  const now = Date.now();
+  for (const [k, entry] of forecastCache) {
+    if (now > entry.expiresAt) forecastCache.delete(k);
+  }
+}
 
 // Single-shot, modeled on api.product-detail-stream.ts — fetched lazily by
 // DemandForecastSection only once mounted (Enterprise plans only), so the
@@ -50,6 +74,14 @@ export const loader = ({ request }: LoaderFunctionArgs) => {
 
     const currentQuantity = rows.reduce((sum, r) => sum + r.currentQuantity, 0);
     const avgDailySales = rows[0].manualDailySales ?? rows[0].avgDailySales ?? null;
+
+    // Check cache before fetching sales history or calling Gemini
+    const cacheKey = `${shop}:${productId}:${currentQuantity}:${avgDailySales}`;
+    const cached = forecastCache.get(cacheKey);
+    if (cached && Date.now() < cached.expiresAt) {
+      return cached.data;
+    }
+
     const productTitle = rows[0].productTitle || "Product";
     const sku = rows[0].sku || null;
     const leadTimeDays = settings?.supplierLeadTimeDays ?? 7;
@@ -77,7 +109,7 @@ export const loader = ({ request }: LoaderFunctionArgs) => {
 
     const aiPrediction = aiMap.get(productId) ?? null;
 
-    return {
+    const result: ForecastStreamResult = {
       history,
       forecast,
       stockOutDate,
@@ -86,5 +118,11 @@ export const loader = ({ request }: LoaderFunctionArgs) => {
       aiPrediction,
       seasonality,
     };
+
+    if (forecastCache.size > 200) pruneForecastCache();
+    forecastCache.set(cacheKey, { data: result, expiresAt: Date.now() + FORECAST_CACHE_TTL_MS });
+
+    return result;
   });
 };
+

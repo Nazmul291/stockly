@@ -259,7 +259,7 @@ export async function generateJSONResponse<T>(prompt: string, systemInstruction?
     generationConfig: {
       temperature: 0.1,
       responseMimeType: "application/json",
-      maxOutputTokens: 1500,
+      maxOutputTokens: 4096,
     },
   };
 
@@ -278,12 +278,24 @@ export async function generateJSONResponse<T>(prompt: string, systemInstruction?
     return null;
   }
 
-  const text = extractText(await res.json());
-  if (!text) return null;
+  const rawText = extractText(await res.json());
+  if (!rawText) return null;
+
+  let cleaned = rawText.trim();
+  if (cleaned.startsWith("```json")) {
+    cleaned = cleaned.slice(7);
+  } else if (cleaned.startsWith("```")) {
+    cleaned = cleaned.slice(3);
+  }
+  if (cleaned.endsWith("```")) {
+    cleaned = cleaned.slice(0, -3);
+  }
+  cleaned = cleaned.trim();
+
   try {
-    return JSON.parse(text) as T;
+    return JSON.parse(cleaned) as T;
   } catch (err) {
-    console.error("[Gemini] Failed to parse JSON response:", text);
+    console.error("[Gemini] Failed to parse JSON response:", rawText);
     return null;
   }
 }

@@ -202,14 +202,14 @@ export const action = async ({ request }: ActionFunctionArgs) => {
               const metafieldsToSet: Array<{ ownerId: string; namespace: string; key: string; value: string; type: string }> = [
                 {
                   ownerId: productGid,
-                  namespace: "stock_alert",
+                  namespace: "stockly",
                   key: "last_order_type",
                   value: orderType,
                   type: "single_line_text_field",
                 },
                 {
                   ownerId: productGid,
-                  namespace: "stock_alert",
+                  namespace: "stockly",
                   key: "last_currency",
                   value: po.currency || "USD",
                   type: "single_line_text_field",
@@ -220,22 +220,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
                 metafieldsToSet.push(
                   {
                     ownerId: productGid,
-                    namespace: "stock_alert",
+                    namespace: "stockly",
                     key: "platform_url",
-                    value: po.platformUrl,
-                    type: "single_line_text_field",
-                  },
-                  {
-                    ownerId: productGid,
-                    namespace: "stock_alert",
-                    key: "supplier_url",
-                    value: po.platformUrl,
-                    type: "single_line_text_field",
-                  },
-                  {
-                    ownerId: productGid,
-                    namespace: "custom",
-                    key: "supplier_url",
                     value: po.platformUrl,
                     type: "single_line_text_field",
                   },
@@ -243,7 +229,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
                 if (po.platformName) {
                   metafieldsToSet.push({
                     ownerId: productGid,
-                    namespace: "stock_alert",
+                    namespace: "stockly",
                     key: "platform_name",
                     value: po.platformName,
                     type: "single_line_text_field",
@@ -253,14 +239,14 @@ export const action = async ({ request }: ActionFunctionArgs) => {
                 metafieldsToSet.push(
                   {
                     ownerId: productGid,
-                    namespace: "stock_alert",
+                    namespace: "stockly",
                     key: "supplier_id",
                     value: supplierId,
                     type: "single_line_text_field",
                   },
                   {
                     ownerId: productGid,
-                    namespace: "stock_alert",
+                    namespace: "stockly",
                     key: "supplier_name",
                     value: po.supplierName || "",
                     type: "single_line_text_field",

@@ -63,6 +63,7 @@ type SyncProductEdge = {
     id: string; title: string; status: string; tags: string[]; vendor: string | null;
     featuredMedia: { preview: { image: { url: string; altText: string | null } | null } | null } | null;
     customThreshold: { value: string } | null;
+    customThresholdLegacy: { value: string } | null;
     variants: { edges: SyncProductVariantEdge[] };
   };
 };
@@ -87,7 +88,8 @@ const SYNC_PRODUCTS_GRAPHQL = `
         node {
           id title status tags vendor
           featuredMedia { preview { image { url altText } } }
-          customThreshold: metafield(namespace: "stock_alert", key: "custom_threshold") { value }
+          customThreshold: metafield(namespace: "stockly", key: "custom_threshold") { value }
+          customThresholdLegacy: metafield(namespace: "stock_alert", key: "custom_threshold") { value }
           variants(first: $variantsFirst) {
             edges {
               node {
@@ -279,8 +281,9 @@ async function runProductSync({ admin, shop, plan, maxProducts, threshold, monit
         const vendor = p.vendor?.trim() || null;
 
         // Per-product custom thresholds are a Pro feature; ignore the metafield for basic stores.
+        const thresholdVal = p.customThreshold?.value ?? p.customThresholdLegacy?.value;
         const productThreshold =
-          canUseFeature(plan, "perProductThresholds") && p.customThreshold?.value ? parseInt(p.customThreshold.value) : threshold;
+          canUseFeature(plan, "perProductThresholds") && thresholdVal ? parseInt(thresholdVal) : threshold;
 
         for (const ve of p.variants.edges) {
           const v = ve.node;
