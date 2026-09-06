@@ -135,6 +135,8 @@ export default function App() {
           background: "linear-gradient(90deg, #ecfdf5 0%, #f0fdf4 100%)",
           borderBottom: "1px solid #a7f3d0",
           padding: "9px 20px",
+          minHeight: 40,
+          boxSizing: "border-box",
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",

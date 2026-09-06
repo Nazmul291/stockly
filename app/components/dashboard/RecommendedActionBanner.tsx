@@ -45,7 +45,7 @@ export function RecommendedActionBanner() {
   const stockOutSoonCount = useDashboardStore((s) => s.data?.stockOutSoonCount) ?? 0;
 
   if (loading) {
-    return <div className="skeleton-text" style={{ marginTop: 16, height: 118, borderRadius: 18 }} />;
+    return <div className="skeleton-text" style={{ marginTop: 16, minHeight: 124, borderRadius: 18, boxSizing: "border-box" }} />;
   }
 
   // topRecommendedProduct is only ever non-null on plans that can place a
@@ -53,7 +53,7 @@ export function RecommendedActionBanner() {
   if (topProduct) {
     const orderByLabel = topProduct.orderByDate ? format(new Date(`${topProduct.orderByDate}T00:00:00`), "MMM d") : null;
     return (
-      <div style={{ marginTop: 16, border: "1px solid #e0daf8", borderRadius: 18, background: "#f2eeff", padding: "20px 22px", display: "flex", alignItems: "center", gap: 22, flexWrap: "wrap" }}>
+      <div style={{ marginTop: 16, border: "1px solid #e0daf8", borderRadius: 18, background: "#f2eeff", padding: "20px 22px", minHeight: 124, boxSizing: "border-box", display: "flex", alignItems: "center", gap: 22, flexWrap: "wrap" }}>
         <RecommendedActionIllustration />
         <div style={{ flex: 1, minWidth: 200, display: "flex", flexDirection: "column", gap: 4 }}>
           <div style={{ fontSize: 12.5, fontWeight: 700, color: "#4b4a63" }}>Recommended Action</div>
@@ -88,7 +88,7 @@ export function RecommendedActionBanner() {
 
   if (stockOutSoonCount === 0) {
     return (
-      <div style={{ marginTop: 16, border: "1px solid #e0daf8", borderRadius: 18, background: "#f2eeff", padding: "18px 22px", display: "flex", alignItems: "center", gap: 14 }}>
+      <div style={{ marginTop: 16, border: "1px solid #e0daf8", borderRadius: 18, background: "#f2eeff", padding: "18px 22px", minHeight: 124, boxSizing: "border-box", display: "flex", alignItems: "center", gap: 14 }}>
         <div style={{ width: 44, height: 44, borderRadius: "50%", background: "#e6ddff", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#6d4aff" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="m8.5 12.5 2.5 2.5 4.5-5" /></svg>
         </div>
@@ -104,7 +104,7 @@ export function RecommendedActionBanner() {
   }
 
   return (
-    <div style={{ marginTop: 16, border: "1px solid #e0daf8", borderRadius: 18, background: "#f2eeff", padding: "18px 22px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
+    <div style={{ marginTop: 16, border: "1px solid #e0daf8", borderRadius: 18, background: "#f2eeff", padding: "18px 22px", minHeight: 124, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
         <div style={{ width: 44, height: 44, borderRadius: "50%", background: "#e6ddff", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#6d4aff" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" /></svg>
