@@ -1,123 +1,157 @@
-# Stockly AI — Master Video Generator Prompts & Voice Clone Production Kit 🎬
+# Stockly AI — Master Image-to-Video (I2V) Prompts & Video Production Kit 🎬
 
-This master kit contains **copy-paste ready visual prompts for AI Video Generators** (Runway Gen-3 Alpha, Luma Dream Machine, Kling AI, OpenAI Sora, Google Veo, Pika) and a complete guide for **ElevenLabs Voice Cloning** using your personal voice.
+This master kit maps the **exact captured raw screenshots** (from `marketing/raw-screenshots/`) into a **6-Scene high-converting marketing video**. It includes:
+1. **Exact Screenshot Mapping** (which screenshot number and file to upload).
+2. **Scene Enhancement Prompts** (for Gemini / Midjourney / Photoshop if upscaling or styling).
+3. **Copy-Paste Image-to-Video (I2V) Animation Prompts** (for Runway Gen-3 Alpha, Kling AI, Luma Dream Machine, Google Veo).
+4. **Synchronized Voiceover Script & Audio Timing** (for ElevenLabs).
 
 ---
 
-## 🎙️ 1. ElevenLabs Voice Cloning & Audio Setup
+## 📸 Overview: 6-Scene Screenshot Mapping
 
-### Step 1: Upload Your Voice Sample
-1. Log in to [ElevenLabs.io](https://elevenlabs.io) and go to **Voices → Add Generative or Cloned Voice → Instant Voice Cloning**.
-2. Name the voice: `Stockly Founder (Nazmul)`.
-3. Upload 1 to 3 clean audio recordings of your voice (the clear audio messages you recorded).
+| Scene # | Time | Raw Screenshot File | Screenshot # | Feature Highlight |
+| :--- | :--- | :--- | :--- | :--- |
+| **Scene 1** | `0:00 – 0:05` | [`Screenshot from 2026-09-07 03-07-27.png`](file:///home/nazmul-hawlader/Desktop/App/stockly-projects/stockly/marketing/raw-screenshots/Screenshot%20from%202026-09-07%2003-07-27.png) | **Shot #01** | Dashboard Hero & 80% Inventory Health Donut |
+| **Scene 2** | `0:05 – 0:13` | [`Screenshot from 2026-09-07 03-08-16.png`](file:///home/nazmul-hawlader/Desktop/App/stockly-projects/stockly/marketing/raw-screenshots/Screenshot%20from%202026-09-07%2003-08-16.png) | **Shot #03** | AI Demand Intelligence & Bézier Forecast Curve |
+| **Scene 3** | `0:13 – 0:19` | [`Screenshot from 2026-09-07 03-08-37.png`](file:///home/nazmul-hawlader/Desktop/App/stockly-projects/stockly/marketing/raw-screenshots/Screenshot%20from%202026-09-07%2003-08-37.png) | **Shot #06** | 1-Click PO Modal with "Auto-Generate Note with AI" |
+| **Scene 4** | `0:19 – 0:25` | [`Screenshot from 2026-09-07 03-11-10.png`](file:///home/nazmul-hawlader/Desktop/App/stockly-projects/stockly/marketing/raw-screenshots/Screenshot%20from%202026-09-07%2003-11-10.png) | **Shot #09** | Supplier Order Pipeline Tracking (Ordered & Countdown) |
+| **Scene 5** | `0:25 – 0:31` | [`Screenshot from 2026-09-07 03-12-08.png`](file:///home/nazmul-hawlader/Desktop/App/stockly-projects/stockly/marketing/raw-screenshots/Screenshot%20from%202026-09-07%2003-12-08.png) | **Shot #12** | Smart QC Receiving Modal with "AI Draft Claim Note" |
+| **Scene 6** | `0:31 – 0:36` | [`Screenshot from 2026-09-07 03-16-13.png`](file:///home/nazmul-hawlader/Desktop/App/stockly-projects/stockly/marketing/raw-screenshots/Screenshot%20from%202026-09-07%2003-16-13.png) & Logo Lockup | **Shot #23** | Multi-Channel Alerts (Slack/Email) & 7-Day Free Trial CTA |
 
-### Step 2: Optimal Voice Settings
-* **Stability:** `68% – 72%` *(keeps delivery crisp, confident, and professional)*
-* **Clarity / Similarity:** `85%` *(maximizes original vocal tone reproduction)*
-* **Style Exaggeration:** `0% – 5%` *(keeps business tone natural without artificial drama)*
-* **Speaker Boost:** `ON`
+---
 
-### Step 3: Exact Voiceover Text to Paste (Duration: 34.5s · 78 Words)
+## 🎙️ 1. Master Voiceover Script (Duration: 35s · 78 Words)
+
+Paste this directly into **ElevenLabs** (Voice: `Adam` or `Brian`, Stability `70%`, Clarity `85%`):
 
 ```text
 Every Shopify stockout is lost revenue you never see.
 
 Meet Stockly.
 
-Our AI doesn't just count inventory — it analyzes real-time sales velocity and supplier lead times to calculate the exact day you'll run out.
+Our AI analyzes real-time sales velocity and supplier lead times to predict the exact day you'll run out.
 
-The second stock gets low, get instant alerts on Email and Slack.
+Generate automated supplier purchase orders in one click with intelligent AI line notes.
 
-Then generate supplier purchase orders in one click with intelligent AI line notes.
+And when shipments arrive, AI automatically drafts discrepancy and damage claims.
 
-Stockly. Stop stockouts. Recover lost sales.
+Stockly. Stop stockouts. Recover lost revenue.
 
 Start your seven-day free trial on Shopify today.
 ```
 
 ---
 
-## 🎥 2. Scene-by-Scene AI Video Prompts (Runway Gen-3 / Luma / Kling / Sora / Veo)
+## 🎥 2. Scene-by-Scene Image-to-Video (I2V) Prompts
 
-> 💡 **Branding Note:** All scenes feature Stockly's brand aesthetics — dark obsidian background (`#0e0d17`), electric indigo glow (`#6d4aff`), emerald stock indicators (`#27ae72`), and Stockly's official logo mark (`logo.png`).
+> 💡 **How to Use:**
+> 1. Upload the specified **Source Screenshot** as the **First Frame / Starting Image** in your AI video generator (Runway Gen-3, Kling AI, Luma Dream Machine, Google Veo).
+> 2. Copy & paste the **I2V Motion Prompt**.
+> 3. Set duration to **5s** (or generate 5s/10s and trim in editor).
 
 ---
 
-### 🎬 Scene 1: The Stockout Pain (0:00 – 0:05 | 5 Seconds)
-* **Voiceover:** *"Every Shopify stockout is lost revenue you never see."*
-* **Video Generator Prompt:**
+### 🎬 Scene 1: The Inventory Health Hook (0:00 – 0:05 | 5s)
+* **Source Screenshot:** `Shot #01` (`Screenshot from 2026-09-07 03-07-27.png`)
+* **Voiceover:** *"Every Shopify stockout is lost revenue you never see. Meet Stockly."*
+* **What Happens:** The camera glides forward toward the 80% Inventory Health donut chart and the top alert metric cards. The circular donut pulses with a subtle emerald glow, and stats numbers shimmer.
+* **Image-to-Video (I2V) Prompt:**
   ```text
-  Cinematic close-up macro shot of a sleek dark-mode e-commerce product interface on a floating glass screen. A premium wireless headphone product listing displays inventory dropping from 3 units to 0. A bold neon crimson red 'SOLD OUT' alert badge flashes with glowing particles. Below it, an amber ticker counter animates downwards showing '-$2,450 Lost Revenue'. Ambient dark moody lighting, subtle volumetric smoke, 4k resolution, ultra-clean UI motion graphics, 60fps, octane render aesthetic, no blurry artifacts.
+  Image-to-Video: Cinematic 3D camera slowly pushing forward into this dashboard interface. The circular '80% Healthy Stock' donut chart gently illuminates with an emerald green and violet neon pulse. The 'Top Items to Watch' and 'Critical Stockout' alert cards have subtle glassmorphism lighting reflections sliding across the cards. Ambient dark tech atmosphere, ultra-smooth 60fps motion, photorealistic SaaS interface animation, 4k render.
   ```
-* **Camera Movement:** Slow dramatic push-in zoom into the red Sold Out badge.
-* **Negative Prompt:** `blurry, low resolution, distorted text, messy layout, pixelated, 2D cartoon, noisy`
+* **Camera Setting:** `Zoom In (Speed: 3)` / `Slow forward dolly`.
+* **Negative Prompt:** `warped text, jittery frame, distorted chart, messy blur, glitching letters`
 
 ---
 
-### 🎬 Scene 2: Introducing Stockly AI (0:05 – 0:09 | 4 Seconds)
-* **Voiceover:** *"Meet Stockly."*
-* **Video Generator Prompt:**
+### 🎬 Scene 2: AI Demand Velocity & Forecast Curve (0:05 – 0:13 | 8s)
+* **Source Screenshot:** `Shot #03` (`Screenshot from 2026-09-07 03-08-16.png`)
+* **Voiceover:** *"Our AI analyzes real-time sales velocity and supplier lead times to predict the exact day you'll run out."*
+* **What Happens:** Camera tracks right along the Bézier sales forecast curve. The purple forecast line glows and animates across the grid, highlighting the warning badge `~4d left — Order by Sep 6`.
+* **Image-to-Video (I2V) Prompt:**
   ```text
-  Smooth cinematic 3D camera pan transitioning into the futuristic Stockly dashboard. In the center, a glowing electric violet icon badge with a lightning bolt pulses softly. Below it, a sleek circular vector donut chart smoothly animates from 0% to 94% with radiant emerald green and violet neon gradients. Floating typography reads '94% Healthy Inventory'. High-tech ambient violet rim lighting, clean UI glassmorphism, floating stats cards, studio product showcase lighting, 8k resolution, photorealistic tech commercial.
+  Image-to-Video: Smooth horizontal camera pan across the AI Demand Intelligence section. The violet sales forecast Bézier curve chart glows brightly with cyan light particles tracing along its trajectory. The 'Reorder Recommendation' card subtly expands with a high-tech electric shimmer. The text badge '~4d left' pulses with an amber warning glow. Clean UI motion graphics, depth of field blur on background, crisp vector sharpness, 4k resolution.
   ```
-* **Camera Movement:** Smooth 3D tilt-up and gentle forward dolly.
-* **Negative Prompt:** `overexposed, shaky camera, low quality, warped logos, flat 2D graphic, cluttered screen`
+* **Camera Setting:** `Pan Right (Speed: 2)` / `Tracking shot`.
+* **Negative Prompt:** `broken curve, fuzzy graph lines, unreadable text, flickering screen, morphing UI`
 
 ---
 
-### 🎬 Scene 3: AI Demand Velocity Forecast (0:09 – 0:17 | 8 Seconds)
-* **Voiceover:** *"Our AI doesn't just count inventory — it analyzes real-time sales velocity and supplier lead times to calculate the exact day you'll run out."*
-* **Video Generator Prompt:**
+### 🎬 Scene 3: 1-Click AI Purchase Order Drafting (0:13 – 0:19 | 6s)
+* **Source Screenshot:** `Shot #06` (`Screenshot from 2026-09-07 03-08-37.png`)
+* **Voiceover:** *"Generate automated supplier purchase orders in one click with intelligent AI line notes."*
+* **What Happens:** The purple button `Auto-Generate with AI` triggers a subtle violet particle ripple. The supplier note field fills in smoothly with a glowing typing cursor, and the `Create Purchase Order` button clicks down with an emerald ripple.
+* **Image-to-Video (I2V) Prompt:**
   ```text
-  Cinematic floating holographic UI card displaying an AI demand forecasting line chart. A glowing electric purple and cyan Bézier curve draws smoothly across a dark timeline grid from left to right. A glowing badge lights up with text '⚡ High Velocity (+2d Safety Buffer)'. At the 2-day mark on the curve, an interactive pulse marker expands with a red warning badge 'Stockout in ~2 Days — Reorder Today'. Glowing data particles, high-tech fintech aesthetic, smooth 60fps animation, crisp typography, 4k render.
+  Image-to-Video: Dynamic macro shot of this Create Purchase Order modal. A soft electric violet glow radiates from the 'Auto-Generate with AI' sparkle button. In the Supplier Instructions field, a luminous typing cursor animates smoothly as text generates. The bottom 'Create Purchase Order' button illuminates with a bright emerald green click ripple shockwave. Premium Apple keynote aesthetic, studio UI lighting, pristine typography, 60fps.
   ```
-* **Camera Movement:** Slow tracking camera sliding along the trajectory of the glowing curve.
-* **Negative Prompt:** `glitchy graph, broken curves, illegible text, low frame rate, noisy background`
+* **Camera Setting:** `Static with subtle float` / `Micro zoom into modal`.
+* **Negative Prompt:** `garbled text, distorted input boxes, low resolution, glitchy typing`
 
 ---
 
-### 🎬 Scene 4: Instant Multi-Channel Alerts (0:17 – 0:23 | 6 Seconds)
-* **Voiceover:** *"The second stock gets low, get instant alerts on Email and Slack."*
-* **Video Generator Prompt:**
+### 🎬 Scene 4: Supplier Order Pipeline & Tracking (0:19 – 0:25 | 6s)
+* **Source Screenshot:** `Shot #09` (`Screenshot from 2026-09-07 03-11-10.png`)
+* **Voiceover:** *"Track every shipment from order to delivery in real-time."*
+* **What Happens:** The pipeline timeline `Draft → Ordered → Confirmed → Received` lights up step-by-step. The 7-day confirmation countdown bar pulses smoothly.
+* **Image-to-Video (I2V) Prompt:**
   ```text
-  Dynamic split-screen floating glass notification cards in dark space. On the left, a sleek dark-mode Slack Connect notification pops up with smooth spring physics showing '#inventory-alerts: Low stock on 12 units' with interactive green action buttons. On the right, a glowing email digest notification arrives with a product thumbnail and delivery checkmark. Soft studio neon lighting in magenta and emerald, depth of field blur in background, premium Apple keynote aesthetic, 4k resolution.
+  Image-to-Video: Cinematic smooth tilt down focusing on the purchase order tracking pipeline. The progression line from 'Draft' to 'Ordered' illuminates with an emerald green laser glow. The 'Confirmation Due' timer badge and supplier tracking details shine with soft ambient lighting reflections. Professional e-commerce logistics software animation, crisp UI lines, 4k render.
   ```
-* **Camera Movement:** Elegant orbital pan around the two floating notification cards.
-* **Negative Prompt:** `cluttered, static 2D snapshot, flat text, poor contrast, oversaturated`
+* **Camera Setting:** `Tilt Down (Speed: 2)` / `Slow gentle pedestal`.
+* **Negative Prompt:** `blurry status badges, warped tables, flickering text, noise artifacts`
 
 ---
 
-### 🎬 Scene 5: 1-Click AI Purchase Orders (0:23 – 0:29 | 6 Seconds)
-* **Voiceover:** *"Then generate supplier purchase orders in one click with intelligent AI line notes."*
-* **Video Generator Prompt:**
+### 🎬 Scene 5: Smart QC & AI Discrepancy Claim Drafting (0:25 – 0:31 | 6s)
+* **Source Screenshot:** `Shot #12` (`Screenshot from 2026-09-07 03-12-08.png`)
+* **Voiceover:** *"And when shipments arrive, AI automatically drafts discrepancy and damage claims."*
+* **What Happens:** Focus on the QC receiving modal. The `AI Draft Claim Note` button activates with a purple burst, and the formal supplier credit claim text illuminates with highlighted tags `[Defective: 5 units] [Damaged: 2 units]`.
+* **Image-to-Video (I2V) Prompt:**
   ```text
-  Futuristic glass purchase order modal window expanding with purple AI sparkles and particle bursts. Text lines and item quantities auto-fill smoothly. In the note field, a polished supplier instruction note types out in real-time with a glowing cursor: 'Please confirm receipt and processing for 150 units with QC inspection.' An electric indigo button labeled '1-Click Dispatch PO' clicks down with a radiant emerald ripple shockwave effect. High-end SaaS product commercial, pristine typography, 8k render.
+  Image-to-Video: Center-focused cinematic zoom onto the Quality Inspection Claim modal. The 'AI Draft Claim Note' purple button pulses with glowing AI energy. The generated claim note text highlights in real-time with neon amber and purple accents explaining damaged units. Floating glass UI effect, clean high-tech fintech atmosphere, 60fps, 4k render.
   ```
-* **Camera Movement:** Center focus snap zoom onto the glowing Dispatch button.
-* **Negative Prompt:** `morphed buttons, unreadable typography, laggy animation, low resolution`
+* **Camera Setting:** `Zoom In (Speed: 2)` / `Center push-in`.
+* **Negative Prompt:** `unreadable claim text, distorted modal corners, pixelation, stuttering animation`
 
 ---
 
-### 🎬 Scene 6: Outro & Call to Action (0:29 – 0:35 | 6 Seconds)
-* **Voiceover:** *"Stockly. Stop stockouts. Recover lost sales. Start your seven-day free trial on Shopify today."*
-* **Video Generator Prompt:**
+### 🎬 Scene 6: Multi-Channel Alerts & Call to Action (0:31 – 0:36 | 5s)
+* **Source Screenshot:** `Shot #23` (`Screenshot from 2026-09-07 03-16-13.png`) + Stockly Brand Lockup
+* **Voiceover:** *"Stockly. Stop stockouts. Recover lost revenue. Start your seven-day free trial on Shopify today."*
+* **What Happens:** Multi-channel integration tiles (Slack, Email, Klaviyo) float gently in 3D perspective before pulling back into the bold Stockly logo, 5-star rating, and vibrant `Start 7-Day Free Trial` button.
+* **Image-to-Video (I2V) Prompt:**
   ```text
-  Epic cinematic finale lockup on a deep obsidian violet backdrop. The official Stockly logo glows radiantly in metallic violet and white chrome. Five glowing golden stars appear underneath with crisp text '4.9/5 on Shopify App Store'. A vibrant emerald green pill button shines with text 'Start 7-Day Free Trial'. Soft ambient particle bokeh, cinematic lens flare, high-end Apple / Shopify official commercial outro style, 8k resolution, flawless finish.
+  Image-to-Video: Cinematic 3D pull-back transition from floating Slack and Email integration cards to the central Stockly brand lockup. The Stockly metallic purple logo shines with radiant lens flare. A vibrant emerald green pill button glows brightly with text 'Start 7-Day Free Trial'. Five golden star badges illuminate underneath. Epic SaaS commercial finale, studio cinematic lighting, 8k resolution, flawless finish.
   ```
-* **Camera Movement:** Majestic slow pull-back revealing the full brand lockup.
-* **Negative Prompt:** `wrong logo, blurry text, washed out colors, low quality`
+* **Camera Setting:** `Pull Back / Zoom Out (Speed: 3)`.
+* **Negative Prompt:** `wrong logo, warped buttons, flat 2D graphic, low quality`
 
 ---
 
-## 🛠️ 3. Quick Video Assembly & Export Workflow
+## 🛠️ 3. Step-by-Step Video Production Workflow
 
-1. **Voice Generation:** Paste the 78-word script into your cloned voice in ElevenLabs → Export `stockly-voiceover.mp3`.
-2. **Video Clip Generation:**
-   - Copy each scene's prompt into **Runway Gen-3 Alpha** (select *Text to Video*, 720p/1080p, 5s or 10s).
-   - Alternatively, generate high-res scene visuals in **Midjourney / DALL-E 3** and animate them with **Luma Dream Machine** or **Kling AI** (*Image to Video* for 100% exact logo accuracy).
-3. **Assembly in CapCut / Premiere / DaVinci Resolve:**
-   - Place `stockly-voiceover.mp3` on Track 1.
-   - Lay down Scenes 1 to 6 in order on Track 2 matching the timeline cuts.
-   - Add ambient modern tech synth background music (volume at `-18dB`).
-   - Turn on Auto-Captions (styled with bold white font and yellow highlight keywords).
-   - Export in **1080x1920 (9:16 for Reels/Shorts)** and **1920x1080 (16:9 for Shopify Listing & YouTube)**.
+1. **Audio First:**
+   - Go to [ElevenLabs.io](https://elevenlabs.io).
+   - Paste the 78-word script.
+   - Download `stockly-voiceover.mp3`.
+
+2. **Generate Video Clips (Image-to-Video):**
+   - Open **Runway Gen-3 Alpha** / **Kling AI** / **Luma Dream Machine**.
+   - Select **Image to Video (I2V)**.
+   - For Scene 1: Upload `Shot #01` (`Screenshot from 2026-09-07 03-07-27.png`) → Paste Scene 1 Prompt → Generate.
+   - For Scene 2: Upload `Shot #03` (`Screenshot from 2026-09-07 03-08-16.png`) → Paste Scene 2 Prompt → Generate.
+   - For Scene 3: Upload `Shot #06` (`Screenshot from 2026-09-07 03-08-37.png`) → Paste Scene 3 Prompt → Generate.
+   - For Scene 4: Upload `Shot #09` (`Screenshot from 2026-09-07 03-11-10.png`) → Paste Scene 4 Prompt → Generate.
+   - For Scene 5: Upload `Shot #12` (`Screenshot from 2026-09-07 03-12-08.png`) → Paste Scene 5 Prompt → Generate.
+   - For Scene 6: Upload `Shot #23` (`Screenshot from 2026-09-07 03-16-13.png`) → Paste Scene 6 Prompt → Generate.
+
+3. **Assemble in CapCut / Premiere Pro / DaVinci Resolve:**
+   - **Track 1:** Place `stockly-voiceover.mp3`.
+   - **Track 2:** Lay the 6 generated video clips in order (1 to 6).
+   - **Track 3:** Add ambient modern electronic tech background music (`-18dB`).
+   - Add snappy whoosh/shimmer sound effects on transitions.
+   - Turn on Auto-Captions (White font with yellow highlighted keywords).
+   - Export in **16:9** (Shopify App Store / YouTube) and **9:16** (TikTok / Reels / Shorts).
+

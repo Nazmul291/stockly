@@ -34,4 +34,6 @@ shopify.app.dev.toml
 
 # Marketing assets (images)
 /marketing/assets/
-
+/marketing/draft-assets/
+/marketing/raw-screenshots/
+/marketing/animated-video
