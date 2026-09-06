@@ -69,6 +69,9 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     });
   }
 
+  const totalCredits = (settings.aiCreditsBalance || 0) + (settings.aiCreditsUsed || 0) || 50;
+  const initialPercentUsed = Math.min(100, Math.round(((settings.aiCreditsUsed || 0) / totalCredits) * 100));
+
   if (settings.aiCreditsBalance <= 0) {
     return Response.json({
       success: false,
@@ -77,6 +80,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       matchedMetafields: [],
       supplier: null,
       remainingCredits: 0,
+      creditsUsed: settings.aiCreditsUsed,
+      creditsPercentUsed: 100,
       explanation: "You have used all available AI extraction credits (0 remaining). You can purchase additional credits or upgrade your plan in Billing.",
       error: "AI_CREDITS_EXHAUSTED",
     }, { status: 402 });
@@ -92,6 +97,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       matchedMetafields: extractionResult.matchedMetafields,
       explanation: extractionResult.explanation,
       remainingCredits: settings.aiCreditsBalance,
+      creditsUsed: settings.aiCreditsUsed,
+      creditsPercentUsed: initialPercentUsed,
       error: extractionResult.error,
     });
   }
@@ -105,6 +112,9 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     },
     select: { aiCreditsBalance: true, aiCreditsUsed: true },
   });
+
+  const newTotal = (updatedSettings.aiCreditsBalance || 0) + (updatedSettings.aiCreditsUsed || 0) || 50;
+  const updatedPercentUsed = Math.min(100, Math.round(((updatedSettings.aiCreditsUsed || 0) / newTotal) * 100));
 
   // If auto-apply was requested
   let linkInfo: { supplierId: string; supplierName: string; updatedVariantsCount: number } | null = null;
@@ -127,6 +137,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     supplier: extractionResult.supplier,
     explanation: extractionResult.explanation,
     remainingCredits: updatedSettings.aiCreditsBalance,
+    creditsUsed: updatedSettings.aiCreditsUsed,
+    creditsPercentUsed: updatedPercentUsed,
     applied: Boolean(linkInfo),
     linkInfo,
   });

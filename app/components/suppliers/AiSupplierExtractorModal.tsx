@@ -19,6 +19,7 @@ export function AiSupplierExtractorModal({
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<MetafieldExtractionResult | null>(null);
   const [remainingCredits, setRemainingCredits] = useState<number | null>(null);
+  const [creditsPercentUsed, setCreditsPercentUsed] = useState<number | null>(null);
   const [supplierForm, setSupplierForm] = useState<ExtractedSupplierData>({
     name: "",
     email: "",
@@ -45,6 +46,9 @@ export function AiSupplierExtractorModal({
         if (cancelled) return;
         if (typeof data.remainingCredits === "number") {
           setRemainingCredits(data.remainingCredits);
+        }
+        if (typeof (data as any).creditsPercentUsed === "number") {
+          setCreditsPercentUsed((data as any).creditsPercentUsed);
         }
         if (!res.ok || data.error) {
           setError(data.explanation || data.error || "Failed to extract supplier from metafields.");
@@ -160,9 +164,18 @@ export function AiSupplierExtractorModal({
             </div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            {remainingCredits !== null && (
-              <span style={{ fontSize: 11, color: "#4f46e5", fontWeight: 600, background: "#e0e7ff", padding: "2px 8px", borderRadius: 12 }}>
-                ⚡ {remainingCredits} credits left
+            {remainingCredits !== null && (remainingCredits <= 5 || (creditsPercentUsed !== null && creditsPercentUsed >= 90)) && (
+              <span
+                style={{
+                  fontSize: 11,
+                  color: remainingCredits === 0 ? "#dc2626" : "#b45309",
+                  fontWeight: 600,
+                  background: remainingCredits === 0 ? "#fee2e2" : "#fef3c7",
+                  padding: "2px 8px",
+                  borderRadius: 12,
+                }}
+              >
+                {remainingCredits === 0 ? "⚠️ 0 credits left" : `⚠️ ${creditsPercentUsed ?? 90}% used`}
               </span>
             )}
             <button

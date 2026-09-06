@@ -314,6 +314,7 @@ export function CreatePurchaseOrderModal({
 
   const [detectingUrl, setDetectingUrl] = useState(false);
   const [aiCreditsLeft, setAiCreditsLeft] = useState<number | null>(null);
+  const [aiCreditsPercentUsed, setAiCreditsPercentUsed] = useState<number | null>(null);
   const [aiDetectMsg, setAiDetectMsg] = useState<{ type: "success" | "error" | "info"; text: string } | null>(null);
 
   const [createdPo, setCreatedPo] = useState<CreatedPurchaseOrder | null>(null);
@@ -365,6 +366,9 @@ export function CreatePurchaseOrderModal({
       const data = await res.json();
       if (typeof data.remainingCredits === "number") {
         setAiCreditsLeft(data.remainingCredits);
+      }
+      if (typeof data.creditsPercentUsed === "number") {
+        setAiCreditsPercentUsed(data.creditsPercentUsed);
       }
       if (!res.ok || data.error) {
         if (data.error === "AI_CREDITS_EXHAUSTED") {
@@ -890,9 +894,18 @@ export function CreatePurchaseOrderModal({
                     Product URL <span style={{ color: "#dc2626" }}>*</span>
                   </label>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    {aiCreditsLeft !== null && (
-                      <span style={{ fontSize: 11, color: "#4f46e5", fontWeight: 600, background: "#e0e7ff", padding: "1px 6px", borderRadius: 10 }}>
-                        ⚡ {aiCreditsLeft} credits
+                    {aiCreditsLeft !== null && (aiCreditsLeft <= 5 || (aiCreditsPercentUsed !== null && aiCreditsPercentUsed >= 90)) && (
+                      <span
+                        style={{
+                          fontSize: 11,
+                          color: aiCreditsLeft === 0 ? "#dc2626" : "#b45309",
+                          fontWeight: 600,
+                          background: aiCreditsLeft === 0 ? "#fee2e2" : "#fef3c7",
+                          padding: "1px 6px",
+                          borderRadius: 10,
+                        }}
+                      >
+                        {aiCreditsLeft === 0 ? "⚠️ 0 credits left" : `⚠️ ${aiCreditsPercentUsed ?? 90}% used`}
                       </span>
                     )}
                     <button
