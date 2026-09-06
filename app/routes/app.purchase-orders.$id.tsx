@@ -233,17 +233,12 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       }
       await prisma.purchaseOrder.updateMany({ where: { id, shop }, data: { status: "ordered", orderedAt: new Date() } });
       invalidateShopCache(shop);
-      sendPurchaseOrderEmail(shop, id)
-        .then(async (result) => {
-          if (result.success) {
-            await prisma.purchaseOrder.updateMany({ where: { id, shop }, data: { sentToSupplierAt: new Date() } });
-            invalidateShopCache(shop);
-          } else {
-            console.error(`[PO] Email failed for PO ${id}:`, result.error);
-          }
-        })
-        .catch((err) => console.error(`[PO] Email failed for PO ${id}:`, err));
-      return { success: true as const, intent };
+      const emailResult = await sendPurchaseOrderEmail(shop, id);
+      if (!emailResult.success) {
+        console.warn(`[PO] Supplier email not sent for PO ${id}:`, emailResult.error);
+      }
+      invalidateShopCache(shop);
+      return { success: true as const, intent, emailSent: emailResult.success, emailError: emailResult.error };
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to place the order.";
       return { success: false as const, error: message };
@@ -325,20 +320,13 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     if (!canSendToSupplier(po.status)) {
       return { success: false as const, error: "This purchase order can no longer be sent." };
     }
-    // Fire-and-forget — same detached-async pattern as app.products.tsx's
-    // "sync" intent. The email send re-fetches the PO itself, so it doesn't
-    // depend on this request's context still being alive when it resolves.
-    sendPurchaseOrderEmail(shop, id)
-      .then(async (result) => {
-        if (result.success) {
-          await prisma.purchaseOrder.updateMany({ where: { id, shop }, data: { sentToSupplierAt: new Date() } });
-          invalidateShopCache(shop);
-        } else {
-          console.error(`[PO] Email failed for PO ${id}:`, result.error);
-        }
-      })
-      .catch((err) => console.error(`[PO] Email failed for PO ${id}:`, err));
-    return { success: true as const, intent, message: "Sending email…" };
+    const emailResult = await sendPurchaseOrderEmail(shop, id);
+    invalidateShopCache(shop);
+    if (emailResult.success) {
+      return { success: true as const, intent, message: "Email sent successfully to supplier." };
+    } else {
+      return { success: false as const, error: emailResult.error || "Failed to send email to supplier." };
+    }
   }
 
   if (intent === "receive_items") {

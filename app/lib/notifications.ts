@@ -1241,10 +1241,6 @@ export async function sendPurchaseOrderEmail(shop: string, purchaseOrderId: stri
   // deliberately issues a fresh window.
   const confirmDays = settings?.supplierConfirmDays ?? DEFAULT_CONFIRM_DAYS;
   const deadline = confirmationDeadline(new Date(), confirmDays);
-  await prisma.purchaseOrder.update({
-    where: { id: po.id },
-    data: { confirmationExpiresAt: deadline },
-  });
 
   const { subject, html } = getPurchaseOrderEmailTemplate(
     // The confirm link turns "reply and tell us" into one click, and is what
@@ -1276,6 +1272,10 @@ export async function sendPurchaseOrderEmail(shop: string, purchaseOrderId: stri
       text: htmlToPlainText(html),
     });
     console.log(`[Notifications] PO #${po.poNumber} sent to ${po.supplier.email} for ${shop}${bcc ? ` (bcc: ${bcc})` : ''}`);
+    await prisma.purchaseOrder.update({
+      where: { id: po.id },
+      data: { confirmationExpiresAt: deadline, sentToSupplierAt: new Date() },
+    });
     return { success: true };
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Failed to send email.';
