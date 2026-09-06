@@ -58,7 +58,7 @@ export async function getCachedSession(shop: string) {
   const cached = await readCache<Awaited<ReturnType<typeof prisma.session.findFirst>>>(key);
   if (cached !== undefined) return cached;
   const data = await prisma.session.findFirst({ where: { shop, isOnline: false } });
-  if (data && !data.plan) {
+  if (data) {
     const promo = await prisma.promotionalLead.findUnique({
       where: { shop },
       select: { promotionalEndsAt: true },

@@ -16,6 +16,8 @@ import { PRODUCT_METAFIELDS_QUERY } from "./graphql";
 import { computeStockOutDays } from "./velocity.server";
 import { fireOutboundWebhook } from "./outbound-webhook.server";
 import { canUseFeature } from "./plan-limits";
+import { canAddProduct } from "./plan-enforcement";
+import { syncInventoryItemMap } from "./inventory-item-map.server";
 import { publishEvent } from "./broadcast.server";
 import { Prisma } from "@prisma/client";
 
@@ -147,7 +149,7 @@ export async function processInventoryEvent(data: InventoryEventJobData): Promis
   }
 
   // ── 2. DB lookups ─────────────────────────────────────────────────────────
-  const [existingTracking, settings, storeSession] = await Promise.all([
+  const [dbTracking, settings, storeSession] = await Promise.all([
     prisma.inventoryTracking.findUnique({
       where: { shop_variantId: { shop, variantId: BigInt(variantId) } },
     }),
@@ -155,10 +157,6 @@ export async function processInventoryEvent(data: InventoryEventJobData): Promis
     getCachedSession(shop),
   ]);
 
-  if (!existingTracking) {
-    console.log(`[InventoryEvent] Variant ${variantId} not tracked in DB for ${shop} — skipping`);
-    return;
-  }
   if (!storeSession?.plan) {
     console.log(`[InventoryEvent] No active plan for ${shop} — skipping`);
     return;
@@ -167,6 +165,39 @@ export async function processInventoryEvent(data: InventoryEventJobData): Promis
     console.warn(`[InventoryEvent] No store settings found for ${shop} — skipping`);
     return;
   }
+
+  let existingTracking = dbTracking;
+  if (!existingTracking) {
+    const { canAdd } = await canAddProduct(shop);
+    if (!canAdd) {
+      console.log(`[InventoryEvent] Variant ${variantId} not tracked in DB and plan limit reached for ${shop} — skipping`);
+      return;
+    }
+    const globalThreshold = settings.lowStockThreshold ?? 5;
+    const initialQty = variant?.inventoryQuantity ?? 0;
+    const initialStatus = (initialQty <= 0) ? "out_of_stock" : (initialQty <= globalThreshold) ? "low_stock" : "in_stock";
+    existingTracking = await prisma.inventoryTracking.create({
+      data: {
+        shop,
+        productId: BigInt(productId),
+        variantId: BigInt(variantId),
+        productTitle: variant?.title && variant.title !== "Default Title" ? `${product?.handle ?? "Product"} - ${variant.title}` : (product?.handle ?? "Product"),
+        variantTitle: variant?.title ?? null,
+        currentQuantity: initialQty,
+        previousQuantity: initialQty,
+        inventoryStatus: initialStatus,
+        imageUrl: productImageUrl,
+        monitoringEnabled: true,
+      },
+    });
+    await syncInventoryItemMap(shop, storeSession.plan, [{
+      inventoryItemId,
+      productId,
+      variantId,
+    }]).catch(() => {});
+    publishEvent(shop, ["products", "dashboard", "analytics"]).catch(() => {});
+  }
+
   if (!existingTracking.monitoringEnabled) {
     console.log(
       `[InventoryEvent] Monitoring disabled for variant ${variantId} (${existingTracking.productTitle}) on ${shop} — skipping`,

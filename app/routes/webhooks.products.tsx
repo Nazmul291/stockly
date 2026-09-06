@@ -235,25 +235,53 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     }
 
     if (shopifyStatus === "ACTIVE") {
-      const existing = await prisma.inventoryTracking.findFirst({
+      // 1. Separate tracked vs untracked variants from the webhook payload
+      const trackedVariants = variants.filter((v) => v.inventory_management === "shopify");
+      const untrackedVariants = variants.filter((v) => v.inventory_management !== "shopify");
+
+      // 2. If any variants are untracked in Shopify, ensure they are removed from inventoryTracking
+      if (untrackedVariants.length > 0) {
+        const untrackedVariantIds = untrackedVariants
+          .map((v) => v.id?.toString())
+          .filter((id): id is string => Boolean(id))
+          .map((id) => BigInt(id));
+        if (untrackedVariantIds.length > 0) {
+          await prisma.inventoryTracking.deleteMany({
+            where: { shop, variantId: { in: untrackedVariantIds } },
+          });
+        }
+      }
+
+      // 3. If ALL variants are untracked, clean up the product completely
+      if (trackedVariants.length === 0) {
+        await prisma.inventoryTracking.deleteMany({
+          where: { shop, productId: BigInt(productId) },
+        });
+        await deleteInventoryItemMapForProducts(shop, [productId]).catch(() => {});
+        publishEvent(shop, ["products", "dashboard", "analytics"]).catch(() => {});
+        return new Response(null, { status: 200 });
+      }
+
+      // 4. Identify which tracked variants are newly tracked vs already tracked
+      const existingVariants = await prisma.inventoryTracking.findMany({
         where: { shop, productId: BigInt(productId) },
-        select: { id: true },
+        select: { variantId: true },
       });
+      const existingVariantIdSet = new Set(existingVariants.map((r) => r.variantId.toString()));
+      const newlyTrackedVariants = trackedVariants.filter((v) => v.id && !existingVariantIdSet.has(v.id.toString()));
 
-      if (!existing) {
-        // Product just became active — start tracking it again (mirrors PRODUCTS_CREATE).
-        const trackedVariants = variants.filter((v) => v.inventory_management === "shopify");
-        if (trackedVariants.length === 0) return new Response(null, { status: 200 });
+      let hadInventoryChanges = untrackedVariants.length > 0 && existingVariantIdSet.size > 0;
 
-        const { canAdd } = await canAddProduct(shop);
-        if (!canAdd) {
-          console.log(`[Webhook] Product ${productId} not re-added — plan limit reached for ${shop}`);
-          return new Response(null, { status: 200 });
+      if (newlyTrackedVariants.length > 0) {
+        // If the product was not tracked at all before, check plan limit
+        if (existingVariants.length === 0) {
+          const { canAdd } = await canAddProduct(shop);
+          if (!canAdd) {
+            console.log(`[Webhook] Product ${productId} not added — plan limit reached for ${shop}`);
+            return new Response(null, { status: 200 });
+          }
         }
 
-        // Seed the true status from the reliable cross-location quantity —
-        // see the PRODUCTS_CREATE handler above for why hardcoding "in_stock"
-        // silently swallows a real restock alert.
         const [settings, storeSession, trueInventory] = await Promise.all([
           prisma.storeSettings.findUnique({ where: { shop } }),
           getCachedSession(shop),
@@ -267,13 +295,22 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         const statusFor = (qty: number): "in_stock" | "low_stock" | "out_of_stock" =>
           qty <= 0 ? "out_of_stock" : qty <= effectiveThreshold ? "low_stock" : "in_stock";
 
-        for (const v of trackedVariants) {
+        for (const v of newlyTrackedVariants) {
           const variantId = v.id?.toString();
           if (!variantId) continue;
           const qty = trueInventory?.qtyByVariantId.get(variantId) ?? (v.inventory_quantity ?? 0);
 
-          await prisma.inventoryTracking.create({
-            data: {
+          await prisma.inventoryTracking.upsert({
+            where: { shop_variantId: { shop, variantId: BigInt(variantId) } },
+            update: {
+              productTitle: title,
+              variantTitle: v.title ?? null,
+              sku: v.sku || null,
+              imageUrl,
+              imageAlt,
+              monitoringEnabled: true,
+            },
+            create: {
               shop,
               productId: BigInt(productId),
               variantId: BigInt(variantId),
@@ -285,64 +322,55 @@ export const action = async ({ request }: ActionFunctionArgs) => {
               inventoryStatus: statusFor(qty),
               imageUrl,
               imageAlt,
+              monitoringEnabled: true,
             },
           });
         }
-        await syncInventoryItemMap(
-          shop,
-          storeSession?.plan,
-          trackedVariants
-            .filter((v) => v.id && v.inventory_item_id)
-            .map((v) => ({ inventoryItemId: v.inventory_item_id!, productId, variantId: v.id! })),
-        ).catch((err) => console.error("[Webhook] inventory_item_map sync failed:", err));
-        console.log(`[Webhook] Re-added product ${productId} (${title}) — ${trackedVariants.length} variant(s) for ${shop} after status change to ACTIVE`);
+        hadInventoryChanges = true;
+      }
+
+      // 5. Always sync whole-product fields (title, image, tags, vendor)
+      const rawTags: string | undefined = data?.tags;
+      const normalizedTags = typeof rawTags === "string"
+        ? (rawTags.split(",").map((t) => t.trim()).filter(Boolean).join(",") || null)
+        : undefined;
+      const rawVendor: string | undefined = data?.vendor;
+      await prisma.inventoryTracking.updateMany({
+        where: { shop, productId: BigInt(productId) },
+        data: {
+          ...(title ? { productTitle: title } : {}),
+          imageUrl,
+          imageAlt,
+          ...(normalizedTags !== undefined ? { tags: normalizedTags } : {}),
+          ...(typeof rawVendor === "string" ? { vendor: rawVendor.trim() || null } : {}),
+        },
+      });
+
+      // 6. Sync SKU and variant title for tracked variants
+      for (const v of trackedVariants) {
+        const variantId = v.id?.toString();
+        if (!variantId) continue;
+        await prisma.inventoryTracking.updateMany({
+          where: { shop, variantId: BigInt(variantId) },
+          data: { sku: v.sku || null, variantTitle: v.title ?? null },
+        });
+      }
+
+      // 7. Sync inventory item map for all tracked variants
+      const session = await getCachedSession(shop);
+      await syncInventoryItemMap(
+        shop,
+        session?.plan,
+        trackedVariants
+          .filter((v) => v.id && v.inventory_item_id)
+          .map((v) => ({ inventoryItemId: v.inventory_item_id!, productId, variantId: v.id! })),
+      ).catch((err) => console.error("[Webhook] inventory_item_map sync failed:", err));
+
+      if (hadInventoryChanges) {
+        console.log(`[Webhook] Synced tracked variants for product ${productId} (${title}) for ${shop}`);
         publishEvent(shop, ["products", "dashboard", "analytics"]).catch(() => {});
-        return new Response(null, { status: 200 });
       }
     }
-
-    // Always sync title and image (whole-product fields) regardless of status change.
-    //
-    // tags/vendor are refreshed here too. They previously weren't, so local
-    // copies went stale until the shop's next full sync — harmless while
-    // they only fed a reporting split, but forecast rules can be scoped to
-    // a tag or vendor, and a stale copy there means ordering against the
-    // wrong rule. REST sends tags as a comma-separated string with spaces
-    // ("a, b"); normalized to match the sync path's join(",") form.
-    const rawTags: string | undefined = data?.tags;
-    const normalizedTags = typeof rawTags === "string"
-      ? (rawTags.split(",").map((t) => t.trim()).filter(Boolean).join(",") || null)
-      : undefined;
-    const rawVendor: string | undefined = data?.vendor;
-    await prisma.inventoryTracking.updateMany({
-      where: { shop, productId: BigInt(productId) },
-      data: {
-        ...(title ? { productTitle: title } : {}),
-        imageUrl,
-        imageAlt,
-        // Only written when the payload actually carried the field, so a
-        // partial payload can't blank out good data.
-        ...(normalizedTags !== undefined ? { tags: normalizedTags } : {}),
-        ...(typeof rawVendor === "string" ? { vendor: rawVendor.trim() || null } : {}),
-      },
-    });
-
-    // SKU and variant title are per-variant — sync each variant present in the payload.
-    for (const v of variants) {
-      const variantId = v.id?.toString();
-      if (!variantId) continue;
-      await prisma.inventoryTracking.updateMany({
-        where: { shop, variantId: BigInt(variantId) },
-        data: { sku: v.sku || null, variantTitle: v.title ?? null },
-      });
-    }
-    // Deliberately no publishEvent here — this branch only ever touches
-    // cosmetic fields (title/image/sku), never quantity/status, so there's
-    // no row to add/remove and nothing the existing inventory delta doesn't
-    // already cover. A live push here would force a full products-list
-    // refetch (Shopify GraphQL + DB) on every minor product edit for a
-    // benefit no merchant is likely to need instantly — title/image changes
-    // show up next time the page is loaded/navigated to instead.
   }
 
   } catch (err) {
