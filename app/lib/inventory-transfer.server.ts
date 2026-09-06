@@ -196,14 +196,30 @@ async function deductOriginInventory(
   originLocationId: string,
   lines: Array<{ variantId: bigint; quantityTransfer: number }>,
 ) {
-  const levelsByVariant = await getVariantLocationLevels(admin, lines.map((l) => l.variantId));
+  // Aggregate total transfer quantity per variantId (e.g., when multiple orders request the same variant)
+  const quantityByVariant = new Map<string, { variantId: bigint; totalTransfer: number }>();
+  for (const line of lines) {
+    if (line.quantityTransfer <= 0) continue;
+    const key = line.variantId.toString();
+    const existing = quantityByVariant.get(key);
+    if (existing) {
+      existing.totalTransfer += line.quantityTransfer;
+    } else {
+      quantityByVariant.set(key, { variantId: line.variantId, totalTransfer: line.quantityTransfer });
+    }
+  }
+
+  if (quantityByVariant.size === 0) return;
+
+  const uniqueVariantIds = Array.from(quantityByVariant.values()).map((v) => v.variantId);
+  const levelsByVariant = await getVariantLocationLevels(admin, uniqueVariantIds);
   const quantities: Array<{ inventoryItemId: string; locationId: string; quantity: number; changeFromQuantity: null }> = [];
 
-  for (const line of lines) {
-    const levels = levelsByVariant.get(line.variantId.toString()) ?? [];
+  for (const [variantIdStr, { totalTransfer }] of quantityByVariant.entries()) {
+    const levels = levelsByVariant.get(variantIdStr) ?? [];
     const originLevel = levels.find((l) => l.locationId === originLocationId);
     if (originLevel && originLevel.inventoryItemId) {
-      const newQty = Math.max(0, originLevel.available - line.quantityTransfer);
+      const newQty = Math.max(0, originLevel.available - totalTransfer);
       quantities.push({
         inventoryItemId: originLevel.inventoryItemId,
         locationId: originLocationId,
@@ -226,11 +242,35 @@ async function addDestinationInventory(
   receipts: Array<{ variantId: bigint; quantityReceived: number; productTitle?: string | null; sku?: string | null }>,
   reason: "movement_received" | "movement_canceled" | "received" | "restock" = "movement_received",
 ) {
-  const levelsByVariant = await getVariantLocationLevels(admin, receipts.map((r) => r.variantId));
+  // Aggregate total received quantity per variantId (e.g., when multiple orders request the same variant)
+  const aggregatedReceipts = new Map<
+    string,
+    { variantId: bigint; totalReceived: number; productTitle?: string | null; sku?: string | null }
+  >();
+  for (const r of receipts) {
+    if (r.quantityReceived <= 0) continue;
+    const key = r.variantId.toString();
+    const existing = aggregatedReceipts.get(key);
+    if (existing) {
+      existing.totalReceived += r.quantityReceived;
+    } else {
+      aggregatedReceipts.set(key, {
+        variantId: r.variantId,
+        totalReceived: r.quantityReceived,
+        productTitle: r.productTitle,
+        sku: r.sku,
+      });
+    }
+  }
+
+  if (aggregatedReceipts.size === 0) return;
+
+  const uniqueVariantIds = Array.from(aggregatedReceipts.values()).map((r) => r.variantId);
+  const levelsByVariant = await getVariantLocationLevels(admin, uniqueVariantIds);
   const quantities: Array<{ inventoryItemId: string; locationId: string; quantity: number; changeFromQuantity: null }> = [];
 
-  for (const { variantId, quantityReceived, productTitle, sku } of receipts) {
-    const levels = levelsByVariant.get(variantId.toString()) ?? [];
+  for (const [variantIdStr, { totalReceived, productTitle, sku }] of aggregatedReceipts.entries()) {
+    const levels = levelsByVariant.get(variantIdStr) ?? [];
     let destLevel = levels.find((l) => l.locationId === destinationLocationId);
 
     if (!destLevel) {
@@ -246,7 +286,7 @@ async function addDestinationInventory(
     quantities.push({
       inventoryItemId: destLevel.inventoryItemId,
       locationId: destinationLocationId,
-      quantity: destLevel.available + quantityReceived,
+      quantity: destLevel.available + totalReceived,
       changeFromQuantity: null,
     });
   }

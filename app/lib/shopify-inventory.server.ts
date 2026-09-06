@@ -25,10 +25,20 @@ export async function setInventoryQuantities(
   quantities: InventoryQuantityInput[],
   reason: string,
 ): Promise<{ userErrors: string[] }> {
+  if (quantities.length === 0) return { userErrors: [] };
+
+  // Safeguard: Ensure (inventoryItemId, locationId) pairs are strictly unique
+  const dedupedMap = new Map<string, InventoryQuantityInput>();
+  for (const q of quantities) {
+    const key = `${q.inventoryItemId}:::${q.locationId}`;
+    dedupedMap.set(key, q);
+  }
+  const uniqueQuantities = Array.from(dedupedMap.values());
+
   const res = await admin.graphql(INVENTORY_SET_MUTATION, {
     variables: {
       idempotencyKey: crypto.randomUUID(),
-      input: { name: "available", reason, quantities },
+      input: { name: "available", reason, quantities: uniqueQuantities },
     },
   });
   const json: { data?: { inventorySetQuantities?: { userErrors: Array<{ message: string }> } } } = await res.json();
