@@ -26,6 +26,15 @@ export type LineDiscrepancyModalProps = {
   supplierEmail?: string | null;
 };
 
+export type DailyAiUsageStats = {
+  percentUsed: number;
+  percentRemaining: number;
+  tokensUsed: number;
+  dailyLimit: number;
+  canGenerate: boolean;
+  resetsAtUtc: string;
+};
+
 export function LineDiscrepancyModal({
   isOpen,
   onClose,
@@ -53,10 +62,11 @@ export function LineDiscrepancyModal({
   const [note, setNote] = useState(initialDiscrepancies?.note ?? "");
   const [isGeneratingAI, setIsGeneratingAI] = useState(false);
   const [emailStatusMsg, setEmailStatusMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [dailyUsage, setDailyUsage] = useState<DailyAiUsageStats | null>(null);
 
   const claimFetcher = useFetcher<{ success: boolean; error?: string; message?: string }>();
 
-  // Reset local state when modal opens or initialDiscrepancies change
+  // Reset local state & fetch current daily AI usage when modal opens
   useEffect(() => {
     if (isOpen) {
       setDamaged(initialDiscrepancies?.damaged ?? "");
@@ -65,6 +75,16 @@ export function LineDiscrepancyModal({
       setMissing(initialDiscrepancies?.missing ?? "");
       setNote(initialDiscrepancies?.note ?? "");
       setEmailStatusMsg(null);
+
+      // Fetch live daily AI token percentage usage
+      fetch("/api/ai-claim-note")
+        .then((res) => res.json())
+        .then((data) => {
+          if (data?.usage) {
+            setDailyUsage(data.usage);
+          }
+        })
+        .catch(() => {});
     }
   }, [isOpen, initialDiscrepancies]);
 
@@ -98,6 +118,7 @@ export function LineDiscrepancyModal({
   const acceptedQty = computeAutoAccepted(arrivalQuantity, currentRejection);
   const isOverLimit = totalIssues > arrivalQuantity;
   const isSendingClaim = claimFetcher.state !== "idle";
+  const isDailyLimitReached = (dailyUsage?.percentUsed ?? 0) >= 100;
 
   function handleSaveOnly() {
     if (isOverLimit) return;
@@ -138,6 +159,7 @@ export function LineDiscrepancyModal({
   }
 
   async function handleGenerateAINote() {
+    if (isDailyLimitReached) return;
     setIsGeneratingAI(true);
     try {
       const res = await fetch("/api/ai-claim-note", {
@@ -159,7 +181,26 @@ export function LineDiscrepancyModal({
         }),
       });
 
-      const data = (await res.json()) as { success?: boolean; note?: string };
+      const data = (await res.json()) as {
+        success?: boolean;
+        note?: string;
+        usage?: DailyAiUsageStats;
+        quotaExceeded?: boolean;
+        message?: string;
+      };
+
+      if (data?.usage) {
+        setDailyUsage(data.usage);
+      }
+
+      if (data?.quotaExceeded) {
+        setEmailStatusMsg({
+          type: "error",
+          text: data.message || "Daily AI token quota (100%) has been reached. Resets at 00:00 UTC.",
+        });
+        return;
+      }
+
       if (data?.note) {
         setNote(data.note);
       }
@@ -353,7 +394,7 @@ export function LineDiscrepancyModal({
             </div>
           ) : null}
 
-          {/* Email Send Status Banner */}
+          {/* Email / Quota Status Banner */}
           {emailStatusMsg && (
             <div
               style={{
@@ -517,31 +558,97 @@ export function LineDiscrepancyModal({
             </div>
           </div>
 
-          {/* Rejection Note + AI Draft Button */}
+          {/* Rejection Note + AI Draft Button + Percentage Meter */}
           <div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
               <label style={{ fontSize: 12, fontWeight: 700, color: "#334155" }}>
                 Inspection Note (Vendor / Carrier Claim Details)
               </label>
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                {/* Daily Percentage Usage Indicator */}
+                {dailyUsage && (
+                  <div
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 4,
+                      fontSize: 10.5,
+                      fontWeight: 700,
+                      padding: "2px 7px",
+                      borderRadius: 12,
+                      background:
+                        dailyUsage.percentUsed >= 100
+                          ? "#fee2e2"
+                          : dailyUsage.percentUsed >= 70
+                          ? "#fef3c7"
+                          : "#dcfce7",
+                      color:
+                        dailyUsage.percentUsed >= 100
+                          ? "#991b1b"
+                          : dailyUsage.percentUsed >= 70
+                          ? "#92400e"
+                          : "#166534",
+                      border: `1px solid ${
+                        dailyUsage.percentUsed >= 100
+                          ? "#fca5a5"
+                          : dailyUsage.percentUsed >= 70
+                          ? "#fde68a"
+                          : "#bbf7d0"
+                      }`,
+                      cursor: "help",
+                    }}
+                    title={`${dailyUsage.tokensUsed.toLocaleString()} / ${dailyUsage.dailyLimit.toLocaleString()} daily tokens used (${dailyUsage.percentRemaining}% remaining) · Resets at ${dailyUsage.resetsAtUtc}`}
+                  >
+                    <span
+                      style={{
+                        width: 6,
+                        height: 6,
+                        borderRadius: "50%",
+                        background:
+                          dailyUsage.percentUsed >= 100
+                            ? "#ef4444"
+                            : dailyUsage.percentUsed >= 70
+                            ? "#f59e0b"
+                            : "#22c55e",
+                      }}
+                    />
+                    <span>
+                      {dailyUsage.percentUsed >= 100
+                        ? "100% Used"
+                        : `${dailyUsage.percentUsed}% Used`}
+                    </span>
+                  </div>
+                )}
+
+                {/* AI Draft Button */}
                 <button
                   type="button"
-                  disabled={isGeneratingAI}
+                  disabled={isGeneratingAI || isDailyLimitReached}
                   onClick={handleGenerateAINote}
                   style={{
-                    background: "linear-gradient(135deg, #eff6ff 0%, #ede9fe 100%)",
-                    border: "1px solid #c7d2fe",
+                    background: isDailyLimitReached
+                      ? "#f1f5f9"
+                      : "linear-gradient(135deg, #eff6ff 0%, #ede9fe 100%)",
+                    border: `1px solid ${isDailyLimitReached ? "#cbd5e1" : "#c7d2fe"}`,
                     borderRadius: 6,
                     padding: "3px 8px",
                     fontSize: 11.5,
                     fontWeight: 600,
-                    color: "#4338ca",
-                    cursor: isGeneratingAI ? "wait" : "pointer",
+                    color: isDailyLimitReached ? "#94a3b8" : "#4338ca",
+                    cursor: isDailyLimitReached
+                      ? "not-allowed"
+                      : isGeneratingAI
+                      ? "wait"
+                      : "pointer",
                     display: "inline-flex",
                     alignItems: "center",
                     gap: 4,
                   }}
-                  title="Generate a professional supplier claim note using AI"
+                  title={
+                    isDailyLimitReached
+                      ? "Daily AI quota is 100% used. Resets at 00:00 UTC."
+                      : "Generate a professional supplier claim note using AI"
+                  }
                 >
                   <span>{isGeneratingAI ? "✨ Generating Draft…" : "✨ AI Draft Claim Note"}</span>
                 </button>

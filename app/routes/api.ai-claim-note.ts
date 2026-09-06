@@ -1,4 +1,7 @@
-import type { ActionFunctionArgs } from "react-router";
+import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
+import { authenticate } from "../shopify.server";
+import { getCachedSession } from "../lib/shop-cache.server";
+import { getShopAiDailyUsage, recordAiTokenUsage } from "../lib/ai-usage.server";
 
 const API_BASE = "https://generativelanguage.googleapis.com/v1beta";
 const MODEL = process.env.GEMINI_MODEL ?? "gemini-3.6-flash";
@@ -17,6 +20,31 @@ export type ClaimNoteRequest = {
   platformName?: string | null;
   platformOrderId?: string | null;
 };
+
+import prisma from "../db.server";
+
+async function getAuthShopAndPlan(request: Request): Promise<{ shop: string; plan: string | null }> {
+  try {
+    const { session } = await authenticate.admin(request);
+    const storeSession = await getCachedSession(session.shop);
+    return { shop: session.shop, plan: storeSession?.plan ?? null };
+  } catch {
+    const url = new URL(request.url);
+    const shopParam = url.searchParams.get("shop");
+    if (shopParam) {
+      const storeSession = await getCachedSession(shopParam);
+      return { shop: shopParam, plan: storeSession?.plan ?? null };
+    }
+    const session = await prisma.session.findFirst({
+      orderBy: { id: "desc" },
+      select: { shop: true, plan: true },
+    });
+    if (session) {
+      return { shop: session.shop, plan: session.plan ?? null };
+    }
+    return { shop: "default.myshopify.com", plan: "basic" };
+  }
+}
 
 function buildFallbackNote(data: ClaimNoteRequest): string {
   const parts: string[] = [];
@@ -47,12 +75,43 @@ function buildFallbackNote(data: ClaimNoteRequest): string {
   return parts.join(" ");
 }
 
+/**
+ * GET: Returns the current shop's daily token usage, limit, and percentage consumed.
+ */
+export async function loader({ request }: LoaderFunctionArgs) {
+  const { shop, plan } = await getAuthShopAndPlan(request);
+  const usage = await getShopAiDailyUsage(shop, plan);
+  return Response.json({
+    success: true,
+    usage,
+  });
+}
+
+/**
+ * POST: Generates an AI claim note, checks daily quota, records tokens, and returns updated percentage.
+ */
 export async function action({ request }: ActionFunctionArgs) {
   if (request.method !== "POST") {
     return Response.json({ error: "Method not allowed" }, { status: 405 });
   }
 
   try {
+    const { shop, plan } = await getAuthShopAndPlan(request);
+    const currentUsage = await getShopAiDailyUsage(shop, plan);
+
+    if (!currentUsage.canGenerate) {
+      return Response.json(
+        {
+          success: false,
+          quotaExceeded: true,
+          percentUsed: 100,
+          usage: currentUsage,
+          message: `Today's AI token quota (${currentUsage.dailyLimit.toLocaleString()} tokens) is 100% used. Resets at 00:00 UTC.`,
+        },
+        { status: 429 },
+      );
+    }
+
     const data = (await request.json()) as ClaimNoteRequest;
     if (!data || !data.productTitle) {
       return Response.json({ error: "Invalid request payload" }, { status: 400 });
@@ -60,10 +119,12 @@ export async function action({ request }: ActionFunctionArgs) {
 
     const key = process.env.GEMINI_API_KEY;
     if (!key) {
+      const updatedUsage = await recordAiTokenUsage(shop, 100, plan);
       return Response.json({
         success: true,
         note: buildFallbackNote(data),
         source: "template",
+        usage: updatedUsage,
       });
     }
 
@@ -99,20 +160,31 @@ Rules:
 
     if (!res.ok) {
       console.warn(`[AIClaimNote] Gemini call failed (${res.status}), using smart fallback.`);
+      const updatedUsage = await recordAiTokenUsage(shop, 100, plan);
       return Response.json({
         success: true,
         note: buildFallbackNote(data),
         source: "fallback",
+        usage: updatedUsage,
       });
     }
 
-    const json = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+    const json = (await res.json()) as {
+      candidates?: { content?: { parts?: { text?: string }[] } }[];
+      usageMetadata?: { totalTokenCount?: number };
+    };
+
     const text = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+    const tokensConsumed = json.usageMetadata?.totalTokenCount || 750;
+
+    // Record consumed tokens in store settings
+    const updatedUsage = await recordAiTokenUsage(shop, tokensConsumed, plan);
 
     return Response.json({
       success: true,
       note: text || buildFallbackNote(data),
       source: "gemini",
+      usage: updatedUsage,
     });
   } catch (err) {
     console.error("[AIClaimNote] Error processing claim note:", err);
