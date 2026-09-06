@@ -17,6 +17,7 @@ import type { PurchaseOrderStatusValue } from "../../lib/purchase-order-status";
 import { canReceive as canReceiveStatus, canSendToSupplier } from "../../lib/purchase-order-status";
 import { PurchaseOrderTimeline } from "./PurchaseOrderTimeline";
 import { PLATFORM_THEME } from "../../lib/platform-orders";
+import { LineDiscrepancyModal } from "./LineDiscrepancyModal";
 
 function formatMoney(n: number, curr = "USD"): string {
   const sym = curr === "EUR" ? "€" : curr === "GBP" ? "£" : curr === "JPY" || curr === "CNY" ? "¥" : curr === "BDT" ? "৳" : curr === "INR" ? "₹" : "$";
@@ -354,7 +355,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
     () => Object.fromEntries(po.lineItems.map((li) => [li.id, String(remainingToReceive(li))])),
   );
   const [rejectionEdits, setRejectionEdits] = useState<Record<string, RejectionInput>>({});
-  const [openDiscrepancyFor, setOpenDiscrepancyFor] = useState<Record<string, boolean>>({});
+  const [activeDiscrepancyLine, setActiveDiscrepancyLine] = useState<PurchaseOrderDetailData["lineItems"][0] | null>(null);
   const [copiedClaim, setCopiedClaim] = useState(false);
 
   function handleArrivalChange(lineId: string, val: string, max: number) {
@@ -1093,158 +1094,98 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                         Completed ({totalAccounted(li)}/{li.quantityOrdered})
                       </span>
                     ) : (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 195 }}>
-                      {/* Arrival (Inbound / Sent by Supplier) */}
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-                        <span style={{ fontSize: 11, color: "#4b5563", fontWeight: 600 }}>
-                          Total Arrival:
-                        </span>
-                        <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                          <input
-                            type="number" min={0} max={remainingToReceive(li)}
-                            value={arrivalEdits[li.id] ?? String(remainingToReceive(li))}
-                            onChange={(e) => handleArrivalChange(li.id, e.target.value, remainingToReceive(li))}
-                            style={{ width: 65, border: "1px solid #d1d5db", borderRadius: 6, padding: "3px 6px", fontSize: 12.5, textAlign: "right" }}
-                            title="Total arriving units sent by supplier for this line"
-                          />
-                          <span style={{ fontSize: 11, color: "#9ca3af" }}>/ {remainingToReceive(li)}</span>
-                        </div>
-                      </div>
-
-                      {/* Accept (Sellable Good Stock) */}
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 6, padding: "4px 6px" }}>
-                        <span style={{ fontSize: 11, color: "#166534", fontWeight: 700 }}>
-                          Accept (Good):
-                        </span>
-                        <input
-                          type="number" min={0} max={remainingToReceive(li)}
-                          value={receiveEdits[li.id] ?? "0"}
-                          onChange={(e) => setReceiveEdits((prev) => ({ ...prev, [li.id]: e.target.value }))}
-                          style={{ width: 65, border: "1px solid #86efac", borderRadius: 5, padding: "3px 6px", fontSize: 12.5, fontWeight: 700, color: "#14532d", textAlign: "right", background: "#fff" }}
-                          title="Good sellable stock that will be added to Shopify inventory"
-                        />
-                      </div>
-
-                      {/* Auto-deduction visual summary if discrepancies exist */}
-                      {getRejectionTotal(rejectionEdits[li.id]) > 0 && (
-                        <div style={{ fontSize: 10.5, color: "#92400e", background: "#fef3c7", padding: "3px 6px", borderRadius: 4, fontWeight: 600 }}>
-                          ⚡ Auto-deducted: {arrivalEdits[li.id] ?? remainingToReceive(li)} Arrival − {getRejectionTotal(rejectionEdits[li.id])} Issues = {receiveEdits[li.id] ?? "0"} Accept
-                        </div>
-                      )}
-
-                      {/* Expandable Discrepancy & Damage Inputs */}
-                      <div>
-                        <button
-                          type="button"
-                          onClick={() => setOpenDiscrepancyFor((prev) => ({ ...prev, [li.id]: !prev[li.id] }))}
-                          style={{
-                            background: "transparent",
-                            border: "none",
-                            padding: 0,
-                            fontSize: 11,
-                            color: openDiscrepancyFor[li.id] || getRejectionTotal(rejectionEdits[li.id]) > 0 ? "#4f46e5" : "#6b7280",
-                            fontWeight: 600,
-                            cursor: "pointer",
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 3,
-                          }}
-                        >
-                          <span>
-                            {openDiscrepancyFor[li.id]
-                              ? "▾ Hide Discrepancies"
-                              : getRejectionTotal(rejectionEdits[li.id]) > 0
-                                ? `▸ Discrepancies (${getRejectionTotal(rejectionEdits[li.id])} units)`
-                                : "▸ + Report Damage / Defects"}
+                      <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 175 }}>
+                        {/* Arrival (Inbound / Sent by Supplier) */}
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                          <span style={{ fontSize: 11.5, color: "#475569", fontWeight: 600 }}>
+                            Arrival:
                           </span>
-                        </button>
-
-                        {openDiscrepancyFor[li.id] && (
-                          <div style={{ marginTop: 6, padding: 8, background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 6, display: "flex", flexDirection: "column", gap: 6 }}>
-                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-                              <div>
-                                <label style={{ display: "block", fontSize: 10, color: "#92400e", fontWeight: 700 }}>Damaged</label>
-                                <input
-                                  type="number" min={0} max={remainingToReceive(li)}
-                                  placeholder="0"
-                                  value={rejectionEdits[li.id]?.damaged ?? ""}
-                                  onChange={(e) => handleRejectionChange(li.id, "damaged", e.target.value, remainingToReceive(li))}
-                                  style={{ width: "100%", border: "1px solid #fde68a", borderRadius: 4, padding: "2px 5px", fontSize: 12, boxSizing: "border-box" }}
-                                />
-                              </div>
-                              <div>
-                                <label style={{ display: "block", fontSize: 10, color: "#991b1b", fontWeight: 700 }}>Defective</label>
-                                <input
-                                  type="number" min={0} max={remainingToReceive(li)}
-                                  placeholder="0"
-                                  value={rejectionEdits[li.id]?.defective ?? ""}
-                                  onChange={(e) => handleRejectionChange(li.id, "defective", e.target.value, remainingToReceive(li))}
-                                  style={{ width: "100%", border: "1px solid #fecaca", borderRadius: 4, padding: "2px 5px", fontSize: 12, boxSizing: "border-box" }}
-                                />
-                              </div>
-                              <div>
-                                <label style={{ display: "block", fontSize: 10, color: "#5b21b6", fontWeight: 700 }}>Wrong Item</label>
-                                <input
-                                  type="number" min={0} max={remainingToReceive(li)}
-                                  placeholder="0"
-                                  value={rejectionEdits[li.id]?.wrongItem ?? ""}
-                                  onChange={(e) => handleRejectionChange(li.id, "wrongItem", e.target.value, remainingToReceive(li))}
-                                  style={{ width: "100%", border: "1px solid #ddd6fe", borderRadius: 4, padding: "2px 5px", fontSize: 12, boxSizing: "border-box" }}
-                                />
-                              </div>
-                              <div>
-                                <label style={{ display: "block", fontSize: 10, color: "#475569", fontWeight: 700 }}>Missing</label>
-                                <input
-                                  type="number" min={0} max={remainingToReceive(li)}
-                                  placeholder="0"
-                                  value={rejectionEdits[li.id]?.missing ?? ""}
-                                  onChange={(e) => handleRejectionChange(li.id, "missing", e.target.value, remainingToReceive(li))}
-                                  style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 4, padding: "2px 5px", fontSize: 12, boxSizing: "border-box" }}
-                                />
-                              </div>
-                            </div>
-                            <div>
-                              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 2 }}>
-                                <label style={{ fontSize: 9.5, color: "#6b7280", fontWeight: 600 }}>Rejection Note</label>
-                                <span style={{ fontSize: 9.5, color: "#9ca3af" }}>
-                                  {(rejectionEdits[li.id]?.note ?? "").length}/2000
-                                </span>
-                              </div>
-                              <input
-                                type="text"
-                                maxLength={2000}
-                                placeholder="Explain damage/defect (max 2000 chars)"
-                                value={rejectionEdits[li.id]?.note ?? ""}
-                                onChange={(e) => handleRejectionChange(li.id, "note", e.target.value, remainingToReceive(li))}
-                                style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 4, padding: "3px 6px", fontSize: 11, boxSizing: "border-box" }}
-                              />
-                            </div>
+                          <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                            <input
+                              type="number" min={0} max={remainingToReceive(li)}
+                              value={arrivalEdits[li.id] ?? String(remainingToReceive(li))}
+                              onChange={(e) => handleArrivalChange(li.id, e.target.value, remainingToReceive(li))}
+                              style={{ width: 65, border: "1px solid #d1d5db", borderRadius: 6, padding: "4px 6px", fontSize: 12.5, fontWeight: 600, textAlign: "right" }}
+                              title="Total arriving units sent by supplier for this line"
+                            />
+                            <span style={{ fontSize: 11, color: "#9ca3af" }}>/ {remainingToReceive(li)}</span>
                           </div>
+                        </div>
+
+                        {/* Location Selection */}
+                        {li.locationId ? (
+                          <span style={{ fontSize: 11, color: "#6b7280" }}>{li.locationName ?? "Assigned location"}</span>
+                        ) : (
+                          <>
+                            {li.locations.length > 1 && (
+                              <select
+                                value={receiveLocationEdits[li.id] ?? ""}
+                                onChange={(e) => setReceiveLocationEdits((prev) => ({ ...prev, [li.id]: e.target.value }))}
+                                style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "3px 6px", fontSize: 12 }}
+                              >
+                                <option value="">Choose location…</option>
+                                {li.locations.map((loc) => (
+                                  <option key={loc.id} value={loc.id}>{loc.name} ({loc.available} available)</option>
+                                ))}
+                              </select>
+                            )}
+                            {li.locations.length === 0 && (
+                              <span style={{ fontSize: 11, color: "#991b1b" }}>No location found</span>
+                            )}
+                          </>
+                        )}
+
+                        {/* Discrepancy Status & Accept Breakdown or Report Button */}
+                        {getRejectionTotal(rejectionEdits[li.id]) > 0 ? (
+                          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 6, padding: "3px 6px" }}>
+                              <span style={{ fontSize: 11, color: "#166534", fontWeight: 700 }}>Accept:</span>
+                              <span style={{ fontSize: 12, fontWeight: 800, color: "#15803d" }}>
+                                {receiveEdits[li.id] ?? "0"} units
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setActiveDiscrepancyLine(li)}
+                              style={{
+                                background: "#fffbeb",
+                                border: "1px solid #fde68a",
+                                borderRadius: 5,
+                                padding: "4px 6px",
+                                fontSize: 11,
+                                color: "#92400e",
+                                fontWeight: 700,
+                                cursor: "pointer",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "space-between",
+                              }}
+                            >
+                              <span>⚠️ {getRejectionTotal(rejectionEdits[li.id])} Issues</span>
+                              <span style={{ textDecoration: "underline", fontSize: 10.5 }}>Edit ✏️</span>
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setActiveDiscrepancyLine(li)}
+                            style={{
+                              background: "#f8fafc",
+                              border: "1px dashed #cbd5e1",
+                              borderRadius: 6,
+                              padding: "5px 8px",
+                              fontSize: 11,
+                              color: "#4f46e5",
+                              fontWeight: 600,
+                              cursor: "pointer",
+                              textAlign: "center",
+                              width: "100%",
+                            }}
+                          >
+                            + Report Damage / Defect
+                          </button>
                         )}
                       </div>
-
-                      {li.locationId ? (
-                        <span style={{ fontSize: 11, color: "#6b7280" }}>{li.locationName ?? "Assigned location"}</span>
-                      ) : (
-                        <>
-                          {li.locations.length > 1 && (
-                            <select
-                              value={receiveLocationEdits[li.id] ?? ""}
-                              onChange={(e) => setReceiveLocationEdits((prev) => ({ ...prev, [li.id]: e.target.value }))}
-                              style={{ width: 160, border: "1px solid #d1d5db", borderRadius: 6, padding: "3px 6px", fontSize: 12 }}
-                            >
-                              <option value="">Choose location…</option>
-                              {li.locations.map((loc) => (
-                                <option key={loc.id} value={loc.id}>{loc.name} ({loc.available} available)</option>
-                              ))}
-                            </select>
-                          )}
-                          {li.locations.length === 0 && (
-                            <span style={{ fontSize: 11, color: "#991b1b" }}>No location found</span>
-                          )}
-                        </>
-                      )}
-                    </div>
                     )}
                   </td>
                 )}
@@ -1475,6 +1416,27 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
           </button>
         )}
       </div>
+
+      {activeDiscrepancyLine && (
+        <LineDiscrepancyModal
+          isOpen={!!activeDiscrepancyLine}
+          onClose={() => setActiveDiscrepancyLine(null)}
+          itemTitle={activeDiscrepancyLine.productTitle || "Product"}
+          itemSubtitle={activeDiscrepancyLine.variantTitle}
+          sku={activeDiscrepancyLine.sku}
+          imageUrl={activeDiscrepancyLine.imageUrl}
+          arrivalQuantity={
+            arrivalEdits[activeDiscrepancyLine.id] !== undefined && arrivalEdits[activeDiscrepancyLine.id].trim() !== ""
+              ? Math.max(0, parseInt(arrivalEdits[activeDiscrepancyLine.id], 10) || 0)
+              : remainingToReceive(activeDiscrepancyLine)
+          }
+          initialDiscrepancies={rejectionEdits[activeDiscrepancyLine.id]}
+          onSave={(discrepancy, autoAccepted) => {
+            setRejectionEdits((prev) => ({ ...prev, [activeDiscrepancyLine.id]: discrepancy }));
+            setReceiveEdits((prev) => ({ ...prev, [activeDiscrepancyLine.id]: String(autoAccepted) }));
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -6,6 +6,7 @@ import type { ProductPurchaseOrderRow } from "../../lib/product-detail.server";
 import { useProductDetailStore } from "../../stores/product-detail-store";
 import { StatusPill } from "../StatusPill";
 import { PLATFORM_THEME } from "../../lib/platform-orders";
+import { LineDiscrepancyModal } from "../purchase-orders/LineDiscrepancyModal";
 import {
   totalAccounted,
   remainingToReceive,
@@ -72,7 +73,7 @@ export function ManagePurchaseOrderModal({
     Object.fromEntries(po.lineItems.map((li) => [li.id, String(remainingToReceive(li))])),
   );
   const [rejectionEdits, setRejectionEdits] = useState<Record<string, RejectionInput>>({});
-  const [openDiscrepancyFor, setOpenDiscrepancyFor] = useState<Record<string, boolean>>({});
+  const [activeDiscrepancyLine, setActiveDiscrepancyLine] = useState<ProductPurchaseOrderRow["lineItems"][0] | null>(null);
   const [copiedClaim, setCopiedClaim] = useState(false);
   const [locationEdits, setLocationEdits] = useState<Record<string, string>>(() =>
     Object.fromEntries(po.lineItems.map((li) => [li.id, li.locations.length === 1 ? li.locations[0].id : ""])),
@@ -494,8 +495,8 @@ export function ManagePurchaseOrderModal({
                         </div>
                       ) : (
                         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                          <div style={{ display: "flex", alignItems: "flex-start", gap: 10, flexWrap: "wrap" }}>
-                            {/* Total Arrival (Inbound / Sent by Supplier) */}
+                          <div style={{ display: "flex", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
+                            {/* Total Arrival */}
                             <label style={{ fontSize: 12, color: "#374151", fontWeight: 600 }}>
                               Total Arrival
                               <div style={{ display: "flex", alignItems: "center", gap: 4, marginTop: 4 }}>
@@ -510,17 +511,59 @@ export function ManagePurchaseOrderModal({
                               </div>
                             </label>
 
-                            {/* Accept (Sellable Stock) */}
-                            <label style={{ fontSize: 12, color: "#166534", fontWeight: 700, background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 6, padding: "4px 8px" }}>
-                              Accept (Good)
-                              <input
-                                type="number" min={0} max={remaining}
-                                value={quantities[li.id] ?? "0"}
-                                onChange={(e) => setQuantities((prev) => ({ ...prev, [li.id]: e.target.value }))}
-                                style={{ display: "block", width: 75, marginTop: 4, border: "1px solid #86efac", borderRadius: 5, padding: "5px 8px", fontSize: 13, fontWeight: 700, color: "#14532d", textAlign: "right", background: "#fff" }}
-                                title="Good sellable stock that will be added to Shopify inventory"
-                              />
-                            </label>
+                            {/* Discrepancy Status & Accept Breakdown or Report Button */}
+                            <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 170 }}>
+                              <span style={{ fontSize: 12, color: "#374151", fontWeight: 600 }}>Status & Issues</span>
+                              {getRejectionTotal(rejectionEdits[li.id]) > 0 ? (
+                                <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 6, padding: "4px 8px" }}>
+                                    <span style={{ fontSize: 11, color: "#166534", fontWeight: 700 }}>Accept:</span>
+                                    <span style={{ fontSize: 12.5, fontWeight: 800, color: "#15803d" }}>
+                                      {quantities[li.id] ?? "0"} units
+                                    </span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => setActiveDiscrepancyLine(li)}
+                                    style={{
+                                      background: "#fffbeb",
+                                      border: "1px solid #fde68a",
+                                      borderRadius: 5,
+                                      padding: "4px 8px",
+                                      fontSize: 11,
+                                      color: "#92400e",
+                                      fontWeight: 700,
+                                      cursor: "pointer",
+                                      display: "flex",
+                                      alignItems: "center",
+                                      justifyContent: "space-between",
+                                    }}
+                                  >
+                                    <span>⚠️ {getRejectionTotal(rejectionEdits[li.id])} Issues</span>
+                                    <span style={{ textDecoration: "underline", fontSize: 10.5 }}>Edit ✏️</span>
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveDiscrepancyLine(li)}
+                                  style={{
+                                    marginTop: 4,
+                                    background: "#f8fafc",
+                                    border: "1px dashed #cbd5e1",
+                                    borderRadius: 6,
+                                    padding: "6px 10px",
+                                    fontSize: 11.5,
+                                    color: "#4f46e5",
+                                    fontWeight: 600,
+                                    cursor: "pointer",
+                                    textAlign: "center",
+                                  }}
+                                >
+                                  + Report Damage / Defect
+                                </button>
+                              )}
+                            </div>
 
                             {li.locationId ? (
                               <span style={{ fontSize: 12, color: "#6b7280", marginTop: 24 }}>{li.locationName ?? "Assigned location"}</span>
@@ -545,104 +588,6 @@ export function ManagePurchaseOrderModal({
                                   <span style={{ fontSize: 11, color: "#991b1b", marginTop: 24 }}>No location found</span>
                                 )}
                               </>
-                            )}
-                          </div>
-
-                          {/* Auto-deduction visual summary if discrepancies exist */}
-                          {getRejectionTotal(rejectionEdits[li.id]) > 0 && (
-                            <div style={{ fontSize: 11, color: "#92400e", background: "#fef3c7", padding: "4px 8px", borderRadius: 4, fontWeight: 600 }}>
-                              ⚡ Auto-deducted: {arrivalEdits[li.id] ?? remaining} Arrival − {getRejectionTotal(rejectionEdits[li.id])} Issues = {quantities[li.id] ?? "0"} Accept
-                            </div>
-                          )}
-
-                          {/* Expandable Discrepancy & Damage Inputs */}
-                          <div>
-                            <button
-                              type="button"
-                              onClick={() => setOpenDiscrepancyFor((prev) => ({ ...prev, [li.id]: !prev[li.id] }))}
-                              style={{
-                                background: "transparent",
-                                border: "none",
-                                padding: 0,
-                                fontSize: 11.5,
-                                color: openDiscrepancyFor[li.id] || getRejectionTotal(rejectionEdits[li.id]) > 0 ? "#4f46e5" : "#6b7280",
-                                fontWeight: 600,
-                                cursor: "pointer",
-                                display: "flex",
-                                alignItems: "center",
-                                gap: 4,
-                              }}
-                            >
-                              <span>
-                                {openDiscrepancyFor[li.id]
-                                  ? "▾ Hide Discrepancy Details"
-                                  : getRejectionTotal(rejectionEdits[li.id]) > 0
-                                    ? `▸ Discrepancies (${getRejectionTotal(rejectionEdits[li.id])} units)`
-                                    : "▸ + Report Damage / Defects / Shortage"}
-                              </span>
-                            </button>
-
-                            {openDiscrepancyFor[li.id] && (
-                              <div style={{ marginTop: 6, padding: 10, background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 6, display: "flex", flexDirection: "column", gap: 8 }}>
-                                <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6 }}>
-                                  <div>
-                                    <label style={{ display: "block", fontSize: 10.5, color: "#92400e", fontWeight: 700 }}>Damaged</label>
-                                    <input
-                                      type="number" min={0} max={remaining}
-                                      placeholder="0"
-                                      value={rejectionEdits[li.id]?.damaged ?? ""}
-                                      onChange={(e) => handleRejectionChange(li.id, "damaged", e.target.value, remaining)}
-                                      style={{ width: "100%", border: "1px solid #fde68a", borderRadius: 4, padding: "3px 6px", fontSize: 12, boxSizing: "border-box" }}
-                                    />
-                                  </div>
-                                  <div>
-                                    <label style={{ display: "block", fontSize: 10.5, color: "#991b1b", fontWeight: 700 }}>Defective</label>
-                                    <input
-                                      type="number" min={0} max={remaining}
-                                      placeholder="0"
-                                      value={rejectionEdits[li.id]?.defective ?? ""}
-                                      onChange={(e) => handleRejectionChange(li.id, "defective", e.target.value, remaining)}
-                                      style={{ width: "100%", border: "1px solid #fecaca", borderRadius: 4, padding: "3px 6px", fontSize: 12, boxSizing: "border-box" }}
-                                    />
-                                  </div>
-                                  <div>
-                                    <label style={{ display: "block", fontSize: 10.5, color: "#5b21b6", fontWeight: 700 }}>Wrong Item</label>
-                                    <input
-                                      type="number" min={0} max={remaining}
-                                      placeholder="0"
-                                      value={rejectionEdits[li.id]?.wrongItem ?? ""}
-                                      onChange={(e) => handleRejectionChange(li.id, "wrongItem", e.target.value, remaining)}
-                                      style={{ width: "100%", border: "1px solid #ddd6fe", borderRadius: 4, padding: "3px 6px", fontSize: 12, boxSizing: "border-box" }}
-                                    />
-                                  </div>
-                                  <div>
-                                    <label style={{ display: "block", fontSize: 10.5, color: "#475569", fontWeight: 700 }}>Missing</label>
-                                    <input
-                                      type="number" min={0} max={remaining}
-                                      placeholder="0"
-                                      value={rejectionEdits[li.id]?.missing ?? ""}
-                                      onChange={(e) => handleRejectionChange(li.id, "missing", e.target.value, remaining)}
-                                      style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 4, padding: "3px 6px", fontSize: 12, boxSizing: "border-box" }}
-                                    />
-                                  </div>
-                                </div>
-                                <div>
-                                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 3 }}>
-                                    <label style={{ fontSize: 10.5, color: "#6b7280", fontWeight: 600 }}>Rejection Note (Vendor Claim Context)</label>
-                                    <span style={{ fontSize: 10, color: "#9ca3af" }}>
-                                      {(rejectionEdits[li.id]?.note ?? "").length}/2000
-                                    </span>
-                                  </div>
-                                  <textarea
-                                    rows={2}
-                                    maxLength={2000}
-                                    placeholder="Explain damage, carrier crush, defect details, or barcode mismatch (up to 2000 chars)..."
-                                    value={rejectionEdits[li.id]?.note ?? ""}
-                                    onChange={(e) => handleRejectionChange(li.id, "note", e.target.value, remaining)}
-                                    style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 4, padding: "4px 8px", fontSize: 11.5, boxSizing: "border-box", resize: "vertical" }}
-                                  />
-                                </div>
-                              </div>
                             )}
                           </div>
                         </div>
@@ -718,6 +663,26 @@ export function ManagePurchaseOrderModal({
           )}
         </div>
       </div>
+
+      {activeDiscrepancyLine && (
+        <LineDiscrepancyModal
+          isOpen={!!activeDiscrepancyLine}
+          onClose={() => setActiveDiscrepancyLine(null)}
+          itemTitle={productTitle || "Product"}
+          itemSubtitle={activeDiscrepancyLine.variantTitle}
+          sku={activeDiscrepancyLine.sku}
+          arrivalQuantity={
+            arrivalEdits[activeDiscrepancyLine.id] !== undefined && arrivalEdits[activeDiscrepancyLine.id].trim() !== ""
+              ? Math.max(0, parseInt(arrivalEdits[activeDiscrepancyLine.id], 10) || 0)
+              : remainingToReceive(activeDiscrepancyLine)
+          }
+          initialDiscrepancies={rejectionEdits[activeDiscrepancyLine.id]}
+          onSave={(discrepancy, autoAccepted) => {
+            setRejectionEdits((prev) => ({ ...prev, [activeDiscrepancyLine.id]: discrepancy }));
+            setQuantities((prev) => ({ ...prev, [activeDiscrepancyLine.id]: String(autoAccepted) }));
+          }}
+        />
+      )}
     </div>,
     document.body,
   );
