@@ -13,11 +13,23 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   await invalidateShopCache(shop);
   invalidateBillingCache(shop);
 
+  // Mark webhooks revoked on promotional lead if it exists (preserving promo history & subscriber state)
+  try {
+    await prisma.promotionalLead.updateMany({
+      where: { shop },
+      data: { webhooksRevokedAt: new Date() },
+    });
+  } catch {
+    // Non-fatal
+  }
+
   await prisma.$transaction([
     prisma.inventoryBuffer.deleteMany({ where: { shop } }),
     prisma.syncState.deleteMany({ where: { shop } }),
     prisma.chatConversation.deleteMany({ where: { shopId: shop } }),
-    prisma.promotionalLead.deleteMany({ where: { shop } }),
+    // Note: PromotionalLead is intentionally NOT deleted on app uninstall so that
+    // promotional plans, remaining days, and marketing contact history survive re-installs.
+    // (Full erasure is handled separately via SHOP_REDACT compliance webhook when requested).
     prisma.alertHistory.deleteMany({ where: { shop } }),
     prisma.inventoryTracking.deleteMany({ where: { shop } }),
     prisma.storeSettings.deleteMany({ where: { shop } }),
@@ -27,3 +39,4 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
   return new Response(null, { status: 200 });
 };
+
