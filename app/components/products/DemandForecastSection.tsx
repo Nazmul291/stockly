@@ -369,8 +369,9 @@ export function DemandForecastSection({
           >
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <span style={{ fontSize: 13, fontWeight: 700, color: "#1e40af", display: "flex", alignItems: "center", gap: 4 }}>
-                  <span>🤖</span> AI Demand Intelligence
+                <span style={{ fontSize: 13, fontWeight: 700, color: "#1e40af", display: "flex", alignItems: "center", gap: 6 }}>
+                  <img src="/stockly-ai-logo.png" alt="Stockly AI" width="18" height="18" style={{ objectFit: "contain" }} />
+                  <span>AI Demand Intelligence</span>
                 </span>
                 <PatternPill pattern={ai.pattern} safetyBuffer={ai.safetyBufferDays} />
               </div>

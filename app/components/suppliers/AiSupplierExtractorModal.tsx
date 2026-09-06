@@ -149,7 +149,7 @@ export function AiSupplierExtractorModal({
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <span style={{ fontSize: 20 }}>🤖</span>
+            <img src="/stockly-ai-logo.png" alt="Stockly AI" width="24" height="24" style={{ objectFit: "contain" }} />
             <div>
               <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: "#111827" }}>
                 AI Supplier Detection
