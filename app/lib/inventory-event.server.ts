@@ -1,5 +1,5 @@
 import prisma from "../db.server";
-import { getCachedSession } from "./shop-cache.server";
+import { getCachedSession, invalidateShopCache } from "./shop-cache.server";
 import { unauthenticated } from "../shopify.server";
 import { sendRestockAlert, sendBackInStockNotifications } from "./notifications";
 import { realVariantTitle } from "./variant-display";
@@ -143,10 +143,12 @@ export async function processInventoryEvent(data: InventoryEventJobData): Promis
 
   if (!variantId || !productId) {
     console.warn(
-      `[InventoryEvent] Could not resolve variant/product for inventoryItem ${inventoryItemId} on ${shop}`,
+      `[InventoryEvent] ❌ Could not resolve variant/product for inventoryItem ${inventoryItemId} on ${shop}`,
     );
     return;
   }
+
+  console.log(`[InventoryEvent] Resolved item ${inventoryItemId} => product ${productId}, variant ${variantId} ("${variant?.title}"), qty=${variant?.inventoryQuantity}`);
 
   // ── 2. DB lookups ─────────────────────────────────────────────────────────
   const [dbTracking, settings, storeSession] = await Promise.all([
@@ -158,11 +160,11 @@ export async function processInventoryEvent(data: InventoryEventJobData): Promis
   ]);
 
   if (!storeSession?.plan) {
-    console.log(`[InventoryEvent] No active plan for ${shop} — skipping`);
+    console.log(`[InventoryEvent] ❌ No active plan for ${shop} — skipping`);
     return;
   }
   if (!settings) {
-    console.warn(`[InventoryEvent] No store settings found for ${shop} — skipping`);
+    console.warn(`[InventoryEvent] ❌ No store settings found for ${shop} — skipping`);
     return;
   }
 
@@ -176,6 +178,7 @@ export async function processInventoryEvent(data: InventoryEventJobData): Promis
     const globalThreshold = settings.lowStockThreshold ?? 5;
     const initialQty = variant?.inventoryQuantity ?? 0;
     const initialStatus = (initialQty <= 0) ? "out_of_stock" : (initialQty <= globalThreshold) ? "low_stock" : "in_stock";
+    console.log(`[InventoryEvent] Creating initial tracking row for variant ${variantId} (qty=${initialQty}, status=${initialStatus})`);
     existingTracking = await prisma.inventoryTracking.create({
       data: {
         shop,
@@ -195,7 +198,8 @@ export async function processInventoryEvent(data: InventoryEventJobData): Promis
       productId,
       variantId,
     }]).catch(() => {});
-    publishEvent(shop, ["products", "dashboard", "analytics"]).catch(() => {});
+    invalidateShopCache(shop).catch(() => {});
+    publishEvent(shop, ["products", "product-detail", "dashboard", "analytics"]).catch(() => {});
   }
 
   if (!existingTracking.monitoringEnabled) {
@@ -297,6 +301,7 @@ export async function processInventoryEvent(data: InventoryEventJobData): Promis
   if (qtyChanged) {
     const effectiveDailySales = existingTracking.manualDailySales ?? existingTracking.avgDailySales;
     const newStockOutDays = computeStockOutDays(newQty, effectiveDailySales);
+    console.log(`[InventoryEvent] Updating DB tracking: id=${existingTracking.id}, prevQty=${previousQty}, newQty=${newQty}, newStatus=${newStatus}`);
     await prisma.inventoryTracking.update({
       where: { id: existingTracking.id },
       data: {
@@ -307,6 +312,8 @@ export async function processInventoryEvent(data: InventoryEventJobData): Promis
         ...(effectiveDailySales ? { stockOutDays: newStockOutDays } : {}),
       },
     });
+    console.log(`[InventoryEvent] ✔ Successfully updated variant ${variantId} in DB and broadcasting SSE`);
+    invalidateShopCache(shop).catch(() => {});
     publishEvent(shop, ["products", "dashboard", "analytics", "product-detail"], {
       productId,
       variantId,

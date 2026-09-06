@@ -7,7 +7,7 @@ import { useSSEData } from "../hooks/use-sse-data";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
-import { getCachedSession } from "../lib/shop-cache.server";
+import { getCachedSession, invalidateShopCache } from "../lib/shop-cache.server";
 import { getMaxProducts, canUseFeature, formatMaxProducts, getPlanLimits } from "../lib/plan-limits";
 import { enforcePlanLimits } from "../lib/plan-enforcement";
 import { syncState } from "../lib/sync-state.server";
@@ -439,7 +439,7 @@ async function refreshVelocityInBackground(shop: string, admin: AdminClient) {
   try {
     const { updatedProducts } = await refreshShopVelocity(shop, admin);
     console.log(`[Sync] Velocity updated for ${updatedProducts} product(s) in ${shop}`);
-    await publishEvent(shop, ["products", "dashboard", "analytics"]);
+    await publishEvent(shop, ["products", "product-detail", "dashboard", "analytics"]);
   } catch (err) {
     console.warn(`[Sync] Velocity calc failed for ${shop}:`, err instanceof Error ? err.message : err);
   }
@@ -497,6 +497,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       await setInventoryItemMapMonitoring(shop, { productIds: ids }, enabled).catch((err) =>
         console.error("[Products] inventory_item_map monitoring sync failed:", err),
       );
+      await invalidateShopCache(shop);
+      await publishEvent(shop, ["products", "product-detail", "dashboard", "analytics"]);
     }
     return { success: true, message: `Monitoring ${enabled ? "enabled" : "disabled"} for ${updatedCount} product(s).` };
   }

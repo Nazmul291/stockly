@@ -44,11 +44,6 @@ export function useLiveEvents(enabled: boolean): void {
             const delta = payload.delta as InventoryDelta | undefined;
             if (delta?.productId && delta?.variantId) {
               applyInventoryDelta(delta);
-              // Already patched the row in place above — the "products"
-              // topic's full refetch would be redundant now. dashboard/
-              // analytics still need it since their aggregates (rankings,
-              // counts) can't be reconstructed from a single-row delta.
-              topics = topics.filter((t) => t !== "products");
             }
 
             if (topics.length > 0) bump(topics);

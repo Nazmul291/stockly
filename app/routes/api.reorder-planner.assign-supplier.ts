@@ -2,6 +2,8 @@ import type { ActionFunctionArgs } from "react-router";
 import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
 import { cleanPlatformUrl } from "../lib/platform-orders";
+import { invalidateShopCache } from "../lib/shop-cache.server";
+import { publishEvent } from "../lib/broadcast.server";
 
 export const action = async ({ request }: ActionFunctionArgs) => {
   const { session } = await authenticate.admin(request);
@@ -50,6 +52,9 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         },
       });
     }
+
+    await invalidateShopCache(shop);
+    await publishEvent(shop, ["products", "product-detail", "dashboard", "purchase-orders"]);
 
     return Response.json({ success: true });
   } catch (error) {

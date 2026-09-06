@@ -2,6 +2,7 @@ import type { ActionFunctionArgs } from "react-router";
 import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
 import { getCachedSession, invalidateShopCache } from "../lib/shop-cache.server";
+import { publishEvent } from "../lib/broadcast.server";
 import { canUseFeature } from "../lib/plan-limits";
 import { createSupplier } from "../lib/supplier.server";
 import { createPurchaseOrder, type CreatePurchaseOrderLine, type CreatePurchaseOrderShipTo } from "../lib/purchase-order.server";
@@ -286,7 +287,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         supplierOfRecordWarning = `Purchase order created, but product sourcing data wasn't updated: ${err instanceof Error ? err.message : String(err)}`;
       }
 
-      invalidateShopCache(shop);
+      await invalidateShopCache(shop);
+      publishEvent(shop, ["products", "product-detail", "dashboard", "purchase-orders"]).catch(() => {});
       return Response.json({ success: true, purchaseOrder: po, supplierOfRecordWarning });
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to create purchase order.";

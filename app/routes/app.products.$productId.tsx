@@ -10,6 +10,7 @@ import { canUseFeature } from "../lib/plan-limits";
 import { PRODUCT_INVENTORY_QUERY, INVENTORY_ITEM_UPDATE_MUTATION, METAFIELDS_SET_MUTATION, METAFIELDS_DELETE_MUTATION } from "../lib/graphql";
 import { syncInventoryItemMap, deleteInventoryItemMapForProducts } from "../lib/inventory-item-map.server";
 import { syncSingleProduct } from "../lib/velocity.server";
+import { publishEvent } from "../lib/broadcast.server";
 import type { ProductDetailData } from "../lib/product-detail.server";
 import { useProductDetailStore, type ProductDetailStore } from "../stores/product-detail-store";
 import { useLiveEventsStore } from "../stores/live-events-store";
@@ -81,6 +82,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     try {
       const syncResult = await syncSingleProduct(shop, admin, productId);
       await invalidateShopCache(shop);
+      await publishEvent(shop, ["products", "product-detail", "dashboard", "analytics"]);
       return Response.json({
         success: true,
         message: `Synced ${syncResult.productTitle} with Shopify (${syncResult.variantsSynced} variant${syncResult.variantsSynced === 1 ? "" : "s"})`,
@@ -330,7 +332,8 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       }
     }
 
-    invalidateShopCache(shop);
+    await invalidateShopCache(shop);
+    await publishEvent(shop, ["products", "product-detail", "dashboard", "analytics"]);
 
     if (errors.length > 0) return { error: errors.join(" | ") };
     return { success: true as const, message: "Product settings saved." };
