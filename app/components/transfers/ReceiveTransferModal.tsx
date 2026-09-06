@@ -1,5 +1,9 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
+import {
+  getRejectionTotal,
+  computeAutoAccepted,
+} from "../../lib/purchase-order-receive";
 
 export type TransferLineItem = {
   id: string;
@@ -56,6 +60,15 @@ export function ReceiveTransferModal({
   onClose: () => void;
   onSuccess: (transfer: any) => void;
 }) {
+  const [arrivals, setArrivals] = useState<Record<string, string>>(() => {
+    const initial: Record<string, string> = {};
+    for (const item of lineItems) {
+      const rem = remainingLine(item);
+      initial[item.id] = String(rem);
+    }
+    return initial;
+  });
+
   const [receipts, setReceipts] = useState<Record<string, string>>(() => {
     const initial: Record<string, string> = {};
     for (const item of lineItems) {
@@ -76,17 +89,45 @@ export function ReceiveTransferModal({
     0,
   );
   const totalRejectedToRecord = Object.values(rejections).reduce((sum, r) => {
-    return (
-      sum +
-      (parseInt(r.damaged ?? "0", 10) || 0) +
-      (parseInt(r.defective ?? "0", 10) || 0) +
-      (parseInt(r.wrongItem ?? "0", 10) || 0) +
-      (parseInt(r.missing ?? "0", 10) || 0)
-    );
+    return sum + getRejectionTotal(r);
   }, 0);
 
   const totalItemsProcessed = totalAcceptedToReceive + totalRejectedToRecord;
   const canSubmit = totalItemsProcessed > 0 && !submitting;
+
+  function handleArrivalChange(id: string, val: string, max: number) {
+    setArrivals((prev) => ({ ...prev, [id]: val }));
+    const arrival = val.trim() === "" ? 0 : Math.max(0, parseInt(val, 10) || 0);
+    const rej = rejections[id];
+    const autoAccept = computeAutoAccepted(arrival, rej);
+    setReceipts((prev) => ({ ...prev, [id]: String(autoAccept) }));
+  }
+
+  function handleRejectionChange(
+    id: string,
+    field: "damaged" | "defective" | "wrongItem" | "missing" | "note",
+    val: string,
+    max: number,
+  ) {
+    setRejections((prev) => {
+      const current = prev[id] || {};
+      const updated = { ...current, [field]: val };
+
+      if (field !== "note") {
+        const arrivalVal = arrivals[id];
+        const arrival = arrivalVal !== undefined && arrivalVal.trim() !== ""
+          ? Math.max(0, parseInt(arrivalVal, 10) || 0)
+          : max;
+        const autoAccept = computeAutoAccepted(arrival, updated);
+        setReceipts((rPrev) => ({
+          ...rPrev,
+          [id]: String(autoAccept),
+        }));
+      }
+
+      return { ...prev, [id]: updated };
+    });
+  }
 
   function handleQuantityChange(id: string, val: string, max: number) {
     const parsed = parseInt(val, 10);
@@ -95,20 +136,27 @@ export function ReceiveTransferModal({
   }
 
   function handleReceiveAll() {
-    const next: Record<string, string> = {};
+    const nextArrivals: Record<string, string> = {};
+    const nextReceipts: Record<string, string> = {};
     for (const item of lineItems) {
       const rem = remainingLine(item);
-      next[item.id] = String(rem);
+      nextArrivals[item.id] = String(rem);
+      const rej = rejections[item.id];
+      nextReceipts[item.id] = String(computeAutoAccepted(rem, rej));
     }
-    setReceipts(next);
+    setArrivals(nextArrivals);
+    setReceipts(nextReceipts);
   }
 
   function handleResetZero() {
-    const next: Record<string, string> = {};
+    const nextArrivals: Record<string, string> = {};
+    const nextReceipts: Record<string, string> = {};
     for (const item of lineItems) {
-      next[item.id] = "0";
+      nextArrivals[item.id] = "0";
+      nextReceipts[item.id] = "0";
     }
-    setReceipts(next);
+    setArrivals(nextArrivals);
+    setReceipts(nextReceipts);
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -317,7 +365,7 @@ export function ReceiveTransferModal({
                   <th style={{ padding: "10px 12px" }}>Product</th>
                   <th style={{ padding: "10px 12px", textAlign: "right" }}>Transferred</th>
                   <th style={{ padding: "10px 12px", textAlign: "right" }}>Accepted</th>
-                  <th style={{ padding: "10px 12px", textAlign: "right", width: 170 }}>Receive / Discrepancy</th>
+                  <th style={{ padding: "10px 12px", textAlign: "right", width: 190 }}>Receive / Discrepancy</th>
                 </tr>
               </thead>
               <tbody>
@@ -374,8 +422,31 @@ export function ReceiveTransferModal({
                           </span>
                         ) : (
                           <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-end" }}>
+                            {/* Total Arrival (At Destination) */}
                             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                              <span style={{ fontSize: 11, color: "#475569", fontWeight: 600 }}>Accept:</span>
+                              <span style={{ fontSize: 11, color: "#475569", fontWeight: 600 }}>Total Arrival:</span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={rem}
+                                value={arrivals[item.id] ?? String(rem)}
+                                onChange={(e) => handleArrivalChange(item.id, e.target.value, rem)}
+                                style={{
+                                  width: 65,
+                                  border: "1px solid #cbd5e1",
+                                  borderRadius: 6,
+                                  padding: "3px 6px",
+                                  fontSize: 12.5,
+                                  textAlign: "right",
+                                }}
+                                title="Total arriving units received at destination for this item"
+                              />
+                              <span style={{ fontSize: 11, color: "#94a3b8" }}>/ {rem}</span>
+                            </div>
+
+                            {/* Accept (Good Stock) */}
+                            <div style={{ display: "flex", alignItems: "center", gap: 6, background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 6, padding: "3px 6px" }}>
+                              <span style={{ fontSize: 11, color: "#166534", fontWeight: 700 }}>Accept (Good):</span>
                               <input
                                 type="number"
                                 min={0}
@@ -384,16 +455,25 @@ export function ReceiveTransferModal({
                                 onChange={(e) => handleQuantityChange(item.id, e.target.value, rem)}
                                 style={{
                                   width: 65,
-                                  border: "1px solid #cbd5e1",
-                                  borderRadius: 6,
-                                  padding: "4px 6px",
-                                  fontSize: 13,
-                                  fontWeight: 600,
+                                  border: "1px solid #86efac",
+                                  borderRadius: 5,
+                                  padding: "3px 6px",
+                                  fontSize: 12.5,
+                                  fontWeight: 700,
+                                  color: "#14532d",
                                   textAlign: "right",
+                                  background: "#fff",
                                 }}
+                                title="Good sellable stock that will be added to destination location inventory"
                               />
-                              <span style={{ fontSize: 11, color: "#94a3b8" }}>/ {rem}</span>
                             </div>
+
+                            {/* Auto-deduction visual summary if discrepancies exist */}
+                            {getRejectionTotal(rejections[item.id]) > 0 && (
+                              <div style={{ fontSize: 10.5, color: "#92400e", background: "#fef3c7", padding: "3px 6px", borderRadius: 4, fontWeight: 600, textAlign: "right" }}>
+                                ⚡ Auto-deducted: {arrivals[item.id] ?? rem} Arrival − {getRejectionTotal(rejections[item.id])} Issues = {currentInput} Accept
+                              </div>
+                            )}
 
                             <button
                               type="button"
@@ -403,12 +483,18 @@ export function ReceiveTransferModal({
                                 border: "none",
                                 padding: 0,
                                 fontSize: 11,
-                                color: openDiscrepancyFor[item.id] ? "#4f46e5" : "#64748b",
+                                color: openDiscrepancyFor[item.id] || getRejectionTotal(rejections[item.id]) > 0 ? "#4f46e5" : "#64748b",
                                 fontWeight: 600,
                                 cursor: "pointer",
                               }}
                             >
-                              {openDiscrepancyFor[item.id] ? "▾ Hide Discrepancy" : "▸ + Damage / Shortage"}
+                              <span>
+                                {openDiscrepancyFor[item.id]
+                                  ? "▾ Hide Discrepancy"
+                                  : getRejectionTotal(rejections[item.id]) > 0
+                                    ? `▸ Discrepancies (${getRejectionTotal(rejections[item.id])} units)`
+                                    : "▸ + Damage / Shortage"}
+                              </span>
                             </button>
 
                             {openDiscrepancyFor[item.id] && (
@@ -430,7 +516,7 @@ export function ReceiveTransferModal({
                                       type="number" min={0} max={rem}
                                       placeholder="0"
                                       value={rejections[item.id]?.damaged ?? ""}
-                                      onChange={(e) => setRejections((prev) => ({ ...prev, [item.id]: { ...prev[item.id], damaged: e.target.value } }))}
+                                      onChange={(e) => handleRejectionChange(item.id, "damaged", e.target.value, rem)}
                                       style={{ width: "100%", border: "1px solid #fde68a", borderRadius: 4, padding: "3px 5px", fontSize: 11, boxSizing: "border-box" }}
                                     />
                                   </div>
@@ -440,7 +526,7 @@ export function ReceiveTransferModal({
                                       type="number" min={0} max={rem}
                                       placeholder="0"
                                       value={rejections[item.id]?.defective ?? ""}
-                                      onChange={(e) => setRejections((prev) => ({ ...prev, [item.id]: { ...prev[item.id], defective: e.target.value } }))}
+                                      onChange={(e) => handleRejectionChange(item.id, "defective", e.target.value, rem)}
                                       style={{ width: "100%", border: "1px solid #fecaca", borderRadius: 4, padding: "3px 5px", fontSize: 11, boxSizing: "border-box" }}
                                     />
                                   </div>
@@ -450,7 +536,7 @@ export function ReceiveTransferModal({
                                       type="number" min={0} max={rem}
                                       placeholder="0"
                                       value={rejections[item.id]?.wrongItem ?? ""}
-                                      onChange={(e) => setRejections((prev) => ({ ...prev, [item.id]: { ...prev[item.id], wrongItem: e.target.value } }))}
+                                      onChange={(e) => handleRejectionChange(item.id, "wrongItem", e.target.value, rem)}
                                       style={{ width: "100%", border: "1px solid #ddd6fe", borderRadius: 4, padding: "3px 5px", fontSize: 11, boxSizing: "border-box" }}
                                     />
                                   </div>
@@ -460,7 +546,7 @@ export function ReceiveTransferModal({
                                       type="number" min={0} max={rem}
                                       placeholder="0"
                                       value={rejections[item.id]?.missing ?? ""}
-                                      onChange={(e) => setRejections((prev) => ({ ...prev, [item.id]: { ...prev[item.id], missing: e.target.value } }))}
+                                      onChange={(e) => handleRejectionChange(item.id, "missing", e.target.value, rem)}
                                       style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 4, padding: "3px 5px", fontSize: 11, boxSizing: "border-box" }}
                                     />
                                   </div>
@@ -477,7 +563,7 @@ export function ReceiveTransferModal({
                                     maxLength={2000}
                                     placeholder="Carrier damage note or shortage context (max 2000 chars)..."
                                     value={rejections[item.id]?.note ?? ""}
-                                    onChange={(e) => setRejections((prev) => ({ ...prev, [item.id]: { ...prev[item.id], note: e.target.value } }))}
+                                    onChange={(e) => handleRejectionChange(item.id, "note", e.target.value, rem)}
                                     style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 4, padding: "4px 6px", fontSize: 11, boxSizing: "border-box", resize: "vertical" }}
                                   />
                                 </div>

@@ -12,6 +12,8 @@ import {
   isLineFullyReceived,
   isReceiveLocationMissing,
   buildReceiptDrafts,
+  getRejectionTotal,
+  computeAutoAccepted,
   type RejectionInput,
 } from "../../lib/purchase-order-receive";
 
@@ -63,6 +65,9 @@ export function ManagePurchaseOrderModal({
   const [terms, setTerms] = useState(po.terms ?? "");
   const [tagsInput, setTagsInput] = useState(po.tags.join(", "));
 
+  const [arrivalEdits, setArrivalEdits] = useState<Record<string, string>>(() =>
+    Object.fromEntries(po.lineItems.map((li) => [li.id, String(remainingToReceive(li))])),
+  );
   const [quantities, setQuantities] = useState<Record<string, string>>(() =>
     Object.fromEntries(po.lineItems.map((li) => [li.id, String(remainingToReceive(li))])),
   );
@@ -72,6 +77,40 @@ export function ManagePurchaseOrderModal({
   const [locationEdits, setLocationEdits] = useState<Record<string, string>>(() =>
     Object.fromEntries(po.lineItems.map((li) => [li.id, li.locations.length === 1 ? li.locations[0].id : ""])),
   );
+
+  function handleArrivalChange(lineId: string, val: string, max: number) {
+    setArrivalEdits((prev) => ({ ...prev, [lineId]: val }));
+    const arrival = val.trim() === "" ? 0 : Math.max(0, parseInt(val, 10) || 0);
+    const rej = rejectionEdits[lineId];
+    const autoAccept = computeAutoAccepted(arrival, rej);
+    setQuantities((prev) => ({ ...prev, [lineId]: String(autoAccept) }));
+  }
+
+  function handleRejectionChange(
+    lineId: string,
+    field: "damaged" | "defective" | "wrongItem" | "missing" | "note",
+    val: string,
+    max: number,
+  ) {
+    setRejectionEdits((prev) => {
+      const current = prev[lineId] || {};
+      const updated = { ...current, [field]: val };
+
+      if (field !== "note") {
+        const arrivalVal = arrivalEdits[lineId];
+        const arrival = arrivalVal !== undefined && arrivalVal.trim() !== ""
+          ? Math.max(0, parseInt(arrivalVal, 10) || 0)
+          : max;
+        const autoAccept = computeAutoAccepted(arrival, updated);
+        setQuantities((rPrev) => ({
+          ...rPrev,
+          [lineId]: String(autoAccept),
+        }));
+      }
+
+      return { ...prev, [lineId]: updated };
+    });
+  }
 
   // Builds the same lineItems/supplier patch Save Changes and Order Now both
   // submit to the server, and applies it straight to the store so the row
@@ -455,18 +494,36 @@ export function ManagePurchaseOrderModal({
                         </div>
                       ) : (
                         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                          <div style={{ display: "flex", alignItems: "flex-start", gap: 10, flexWrap: "wrap" }}>
+                            {/* Total Arrival (Inbound / Sent by Supplier) */}
                             <label style={{ fontSize: 12, color: "#374151", fontWeight: 600 }}>
-                              Accept (Sellable Stock)
+                              Total Arrival
+                              <div style={{ display: "flex", alignItems: "center", gap: 4, marginTop: 4 }}>
+                                <input
+                                  type="number" min={0} max={remaining}
+                                  value={arrivalEdits[li.id] ?? String(remaining)}
+                                  onChange={(e) => handleArrivalChange(li.id, e.target.value, remaining)}
+                                  style={{ width: 75, border: "1px solid #d1d5db", borderRadius: 6, padding: "5px 8px", fontSize: 13, fontWeight: 600, textAlign: "right" }}
+                                  title="Total arriving units sent by supplier for this line"
+                                />
+                                <span style={{ fontSize: 11, color: "#9ca3af" }}>/ {remaining}</span>
+                              </div>
+                            </label>
+
+                            {/* Accept (Sellable Stock) */}
+                            <label style={{ fontSize: 12, color: "#166534", fontWeight: 700, background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 6, padding: "4px 8px" }}>
+                              Accept (Good)
                               <input
                                 type="number" min={0} max={remaining}
                                 value={quantities[li.id] ?? "0"}
                                 onChange={(e) => setQuantities((prev) => ({ ...prev, [li.id]: e.target.value }))}
-                                style={{ display: "block", width: 90, marginTop: 4, border: "1px solid #d1d5db", borderRadius: 6, padding: "5px 8px", fontSize: 13, fontWeight: 600 }}
+                                style={{ display: "block", width: 75, marginTop: 4, border: "1px solid #86efac", borderRadius: 5, padding: "5px 8px", fontSize: 13, fontWeight: 700, color: "#14532d", textAlign: "right", background: "#fff" }}
+                                title="Good sellable stock that will be added to Shopify inventory"
                               />
                             </label>
+
                             {li.locationId ? (
-                              <span style={{ fontSize: 12, color: "#6b7280", marginTop: 16 }}>{li.locationName ?? "Assigned location"}</span>
+                              <span style={{ fontSize: 12, color: "#6b7280", marginTop: 24 }}>{li.locationName ?? "Assigned location"}</span>
                             ) : (
                               <>
                                 {li.locations.length > 1 && (
@@ -485,11 +542,18 @@ export function ManagePurchaseOrderModal({
                                   </label>
                                 )}
                                 {li.locations.length === 0 && (
-                                  <span style={{ fontSize: 11, color: "#991b1b", marginTop: 16 }}>No location found</span>
+                                  <span style={{ fontSize: 11, color: "#991b1b", marginTop: 24 }}>No location found</span>
                                 )}
                               </>
                             )}
                           </div>
+
+                          {/* Auto-deduction visual summary if discrepancies exist */}
+                          {getRejectionTotal(rejectionEdits[li.id]) > 0 && (
+                            <div style={{ fontSize: 11, color: "#92400e", background: "#fef3c7", padding: "4px 8px", borderRadius: 4, fontWeight: 600 }}>
+                              ⚡ Auto-deducted: {arrivalEdits[li.id] ?? remaining} Arrival − {getRejectionTotal(rejectionEdits[li.id])} Issues = {quantities[li.id] ?? "0"} Accept
+                            </div>
+                          )}
 
                           {/* Expandable Discrepancy & Damage Inputs */}
                           <div>
@@ -501,7 +565,7 @@ export function ManagePurchaseOrderModal({
                                 border: "none",
                                 padding: 0,
                                 fontSize: 11.5,
-                                color: openDiscrepancyFor[li.id] ? "#4f46e5" : "#6b7280",
+                                color: openDiscrepancyFor[li.id] || getRejectionTotal(rejectionEdits[li.id]) > 0 ? "#4f46e5" : "#6b7280",
                                 fontWeight: 600,
                                 cursor: "pointer",
                                 display: "flex",
@@ -509,7 +573,13 @@ export function ManagePurchaseOrderModal({
                                 gap: 4,
                               }}
                             >
-                              <span>{openDiscrepancyFor[li.id] ? "▾ Hide Discrepancy Details" : "▸ + Report Damage / Defects / Shortage"}</span>
+                              <span>
+                                {openDiscrepancyFor[li.id]
+                                  ? "▾ Hide Discrepancy Details"
+                                  : getRejectionTotal(rejectionEdits[li.id]) > 0
+                                    ? `▸ Discrepancies (${getRejectionTotal(rejectionEdits[li.id])} units)`
+                                    : "▸ + Report Damage / Defects / Shortage"}
+                              </span>
                             </button>
 
                             {openDiscrepancyFor[li.id] && (
@@ -521,7 +591,7 @@ export function ManagePurchaseOrderModal({
                                       type="number" min={0} max={remaining}
                                       placeholder="0"
                                       value={rejectionEdits[li.id]?.damaged ?? ""}
-                                      onChange={(e) => setRejectionEdits((prev) => ({ ...prev, [li.id]: { ...prev[li.id], damaged: e.target.value } }))}
+                                      onChange={(e) => handleRejectionChange(li.id, "damaged", e.target.value, remaining)}
                                       style={{ width: "100%", border: "1px solid #fde68a", borderRadius: 4, padding: "3px 6px", fontSize: 12, boxSizing: "border-box" }}
                                     />
                                   </div>
@@ -531,7 +601,7 @@ export function ManagePurchaseOrderModal({
                                       type="number" min={0} max={remaining}
                                       placeholder="0"
                                       value={rejectionEdits[li.id]?.defective ?? ""}
-                                      onChange={(e) => setRejectionEdits((prev) => ({ ...prev, [li.id]: { ...prev[li.id], defective: e.target.value } }))}
+                                      onChange={(e) => handleRejectionChange(li.id, "defective", e.target.value, remaining)}
                                       style={{ width: "100%", border: "1px solid #fecaca", borderRadius: 4, padding: "3px 6px", fontSize: 12, boxSizing: "border-box" }}
                                     />
                                   </div>
@@ -541,7 +611,7 @@ export function ManagePurchaseOrderModal({
                                       type="number" min={0} max={remaining}
                                       placeholder="0"
                                       value={rejectionEdits[li.id]?.wrongItem ?? ""}
-                                      onChange={(e) => setRejectionEdits((prev) => ({ ...prev, [li.id]: { ...prev[li.id], wrongItem: e.target.value } }))}
+                                      onChange={(e) => handleRejectionChange(li.id, "wrongItem", e.target.value, remaining)}
                                       style={{ width: "100%", border: "1px solid #ddd6fe", borderRadius: 4, padding: "3px 6px", fontSize: 12, boxSizing: "border-box" }}
                                     />
                                   </div>
@@ -551,7 +621,7 @@ export function ManagePurchaseOrderModal({
                                       type="number" min={0} max={remaining}
                                       placeholder="0"
                                       value={rejectionEdits[li.id]?.missing ?? ""}
-                                      onChange={(e) => setRejectionEdits((prev) => ({ ...prev, [li.id]: { ...prev[li.id], missing: e.target.value } }))}
+                                      onChange={(e) => handleRejectionChange(li.id, "missing", e.target.value, remaining)}
                                       style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 4, padding: "3px 6px", fontSize: 12, boxSizing: "border-box" }}
                                     />
                                   </div>
@@ -568,7 +638,7 @@ export function ManagePurchaseOrderModal({
                                     maxLength={2000}
                                     placeholder="Explain damage, carrier crush, defect details, or barcode mismatch (up to 2000 chars)..."
                                     value={rejectionEdits[li.id]?.note ?? ""}
-                                    onChange={(e) => setRejectionEdits((prev) => ({ ...prev, [li.id]: { ...prev[li.id], note: e.target.value } }))}
+                                    onChange={(e) => handleRejectionChange(li.id, "note", e.target.value, remaining)}
                                     style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 4, padding: "4px 8px", fontSize: 11.5, boxSizing: "border-box", resize: "vertical" }}
                                   />
                                 </div>
