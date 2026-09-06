@@ -42,11 +42,12 @@ export async function getPricingRuleConfigs(admin: AdminApiContext, productIds: 
 
   const ids = productIds.map((id) => `gid://shopify/Product/${id.toString()}`);
   const res = await admin.graphql(PRODUCTS_PRICING_RULES_QUERY, { variables: { ids } });
-  const json: { data?: { nodes: Array<{ id?: string; metafield?: { value: string } | null } | null> } } = await res.json();
+  const json: { data?: { nodes: Array<{ id?: string; pricingRule?: { value: string } | null; pricingRuleLegacy?: { value: string } | null } | null> } } = await res.json();
   for (const node of json.data?.nodes ?? []) {
     if (!node?.id) continue;
     const productId = node.id.split("/").pop() as string;
-    map.set(productId, parsePricingRuleConfig(node.metafield?.value));
+    const rawRule = node.pricingRule?.value ?? node.pricingRuleLegacy?.value;
+    map.set(productId, parsePricingRuleConfig(rawRule));
   }
   return map;
 }

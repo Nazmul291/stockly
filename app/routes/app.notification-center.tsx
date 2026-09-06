@@ -57,7 +57,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const { session } = await authenticate.admin(request);
   const shop = session.shop;
   const storeSession = await getCachedSession(shop);
-  const plan = storeSession?.plan ?? "basic";
+  const plan = storeSession?.plan ?? null;
   const form = await request.formData();
   const intent = form.get("intent") as string | null;
 
@@ -191,7 +191,7 @@ function NotificationCenterContent() {
   const shownHtml = previewData?.previewHtml ?? (activeTemplate === "inventory_report" ? previewHtml : null);
   const shownSubject = previewData?.previewSubject ?? (activeTemplate === "inventory_report" ? previewSubject : "Loading preview…");
   const loading = useSettingsStore((s) => s.data === null);
-  const plan = useSettingsStore((s) => s.data?.plan) ?? "basic";
+  const plan = useSettingsStore((s) => s.data?.plan) ?? null;
   const settings = useSettingsStore((s) => s.data?.settings) ?? DEFAULT_SETTINGS;
 
   const integrationsLoading = useIntegrationsStore((s) => s.data === null);

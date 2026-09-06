@@ -15,7 +15,7 @@ function mapToHealth(map: Map<RollupStatus, number>): StockHealth {
 }
 
 export type AnalyticsData = {
-  plan: string;
+  plan: string | null;
   totalThisMonth: number;
   totalLastMonth: number;
   avgPerDay: number;
@@ -102,7 +102,7 @@ export async function loadAnalyticsData(shop: string): Promise<AnalyticsData> {
   // a failure here shouldn't blank out the alert/stock-health data that
   // already loaded successfully.
   const [storeSession, settings] = await Promise.all([getCachedSession(shop), getCachedSettings(shop)]);
-  const plan = storeSession?.plan ?? "basic";
+  const plan = storeSession?.plan ?? null;
   let deadStock: AnalyticsData["deadStock"] = null;
   let coreLimitedEdition: AnalyticsData["coreLimitedEdition"] = null;
   if (plan === "enterprise") {

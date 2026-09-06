@@ -5,7 +5,7 @@ import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
 import { getCachedSession, getCachedShopAddress, getCachedShopEmail, getCachedShopName, invalidateShopCache } from "../lib/shop-cache.server";
 import { canUseFeature } from "../lib/plan-limits";
-import { sendPurchaseOrderEmail } from "../lib/notifications";
+import { sendPurchaseOrderEmail, sendDiscrepancyClaimEmail } from "../lib/notifications";
 import { receivePurchaseOrderItems, getVariantLocationsForPicker, getVariantPricing, type VariantLocationLevel, sanitizeQuantity, sanitizeUnitCost } from "../lib/purchase-order.server";
 import { PurchaseOrderDetail, type PurchaseOrderDetailData } from "../components/purchase-orders/PurchaseOrderDetail";
 import { canReceive as canReceiveStatus, canSendToSupplier } from "../lib/purchase-order-status";
@@ -66,6 +66,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
     trackingUrl: po.trackingUrl,
     carrier: po.carrier,
     totalCost: po.totalCost,
+    discountAmount: po.discountAmount,
     referenceNumber: po.referenceNumber,
     supplierNote: po.supplierNote,
     terms: po.terms,
@@ -181,7 +182,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       );
     }
     const refreshed = await prisma.purchaseOrderLineItem.findMany({ where: { purchaseOrderId: id } });
-    const totalCost = refreshed.reduce((sum, li) => sum + li.quantityOrdered * (li.unitCost ?? 0), 0);
+    const subtotal = refreshed.reduce((sum, li) => sum + li.quantityOrdered * (li.unitCost ?? 0), 0);
     // Same "merchant-facing, mirrors Shopify's own create screen" fields as
     // createPurchaseOrder — editable while still a draft, same as the line
     // items and supplier above. Gated on form.has(...), not just reading with
@@ -191,11 +192,27 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     // the same as "submitted blank" would silently wipe out a reference
     // number/note/terms/tags set from the Purchase Orders page the moment
     // the merchant edited the same draft from the product page instead.
-    const detailsPatch: { referenceNumber?: string | null; supplierNote?: string | null; terms?: string | null; tags?: string[] } = {};
+    const detailsPatch: {
+      referenceNumber?: string | null;
+      supplierNote?: string | null;
+      terms?: string | null;
+      tags?: string[];
+      discountAmount?: number | null;
+    } = {};
     if (form.has("referenceNumber")) detailsPatch.referenceNumber = ((form.get("referenceNumber") as string) ?? "").trim() || null;
     if (form.has("supplierNote")) detailsPatch.supplierNote = ((form.get("supplierNote") as string) ?? "").trim() || null;
     if (form.has("terms")) detailsPatch.terms = ((form.get("terms") as string) ?? "").trim() || null;
     if (form.has("tags")) detailsPatch.tags = (JSON.parse((form.get("tags") as string) ?? "[]") as string[]).map((t) => t.trim()).filter(Boolean);
+
+    let effectiveDiscount = po?.discountAmount ?? 0;
+    if (form.has("discountAmount")) {
+      const rawDiscount = ((form.get("discountAmount") as string) ?? "").trim();
+      const parsed = rawDiscount && !isNaN(parseFloat(rawDiscount)) ? Math.max(0, parseFloat(rawDiscount)) : null;
+      detailsPatch.discountAmount = parsed;
+      effectiveDiscount = parsed ?? 0;
+    }
+
+    const totalCost = Math.max(0, subtotal - effectiveDiscount);
     await prisma.purchaseOrder.updateMany({
       where: { id, shop },
       data: { totalCost, ...detailsPatch, ...(supplierId ? { supplierId } : {}) },
@@ -233,17 +250,12 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       }
       await prisma.purchaseOrder.updateMany({ where: { id, shop }, data: { status: "ordered", orderedAt: new Date() } });
       invalidateShopCache(shop);
-      sendPurchaseOrderEmail(shop, id)
-        .then(async (result) => {
-          if (result.success) {
-            await prisma.purchaseOrder.updateMany({ where: { id, shop }, data: { sentToSupplierAt: new Date() } });
-            invalidateShopCache(shop);
-          } else {
-            console.error(`[PO] Email failed for PO ${id}:`, result.error);
-          }
-        })
-        .catch((err) => console.error(`[PO] Email failed for PO ${id}:`, err));
-      return { success: true as const, intent };
+      const emailResult = await sendPurchaseOrderEmail(shop, id);
+      if (!emailResult.success) {
+        console.warn(`[PO] Supplier email not sent for PO ${id}:`, emailResult.error);
+      }
+      invalidateShopCache(shop);
+      return { success: true as const, intent, emailSent: emailResult.success, emailError: emailResult.error };
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to place the order.";
       return { success: false as const, error: message };
@@ -325,20 +337,13 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     if (!canSendToSupplier(po.status)) {
       return { success: false as const, error: "This purchase order can no longer be sent." };
     }
-    // Fire-and-forget — same detached-async pattern as app.products.tsx's
-    // "sync" intent. The email send re-fetches the PO itself, so it doesn't
-    // depend on this request's context still being alive when it resolves.
-    sendPurchaseOrderEmail(shop, id)
-      .then(async (result) => {
-        if (result.success) {
-          await prisma.purchaseOrder.updateMany({ where: { id, shop }, data: { sentToSupplierAt: new Date() } });
-          invalidateShopCache(shop);
-        } else {
-          console.error(`[PO] Email failed for PO ${id}:`, result.error);
-        }
-      })
-      .catch((err) => console.error(`[PO] Email failed for PO ${id}:`, err));
-    return { success: true as const, intent, message: "Sending email…" };
+    const emailResult = await sendPurchaseOrderEmail(shop, id);
+    invalidateShopCache(shop);
+    if (emailResult.success) {
+      return { success: true as const, intent, message: "Email sent successfully to supplier." };
+    } else {
+      return { success: false as const, error: emailResult.error || "Failed to send email to supplier." };
+    }
   }
 
   if (intent === "receive_items") {
@@ -352,6 +357,33 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       return { success: true as const, intent };
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to receive items.";
+      return { success: false as const, error: message };
+    }
+  }
+
+  if (intent === "send_discrepancy_claim") {
+    try {
+      const claimPayload = JSON.parse((form.get("claimData") as string) ?? "{}");
+      const res = await sendDiscrepancyClaimEmail(shop, {
+        purchaseOrderId: id,
+        lineItemId: claimPayload.lineItemId,
+        productTitle: claimPayload.productTitle || "Product",
+        variantTitle: claimPayload.variantTitle,
+        sku: claimPayload.sku,
+        arrivalQuantity: claimPayload.arrivalQuantity || 0,
+        quantityDamaged: claimPayload.quantityDamaged,
+        quantityDefective: claimPayload.quantityDefective,
+        quantityWrongItem: claimPayload.quantityWrongItem,
+        quantityMissing: claimPayload.quantityMissing,
+        rejectionNote: claimPayload.rejectionNote,
+      });
+      if (res.success) {
+        return { success: true as const, intent, message: "Discrepancy claim email sent to supplier successfully." };
+      } else {
+        return { success: false as const, error: res.error || "Failed to send discrepancy email to supplier." };
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to process discrepancy claim email.";
       return { success: false as const, error: message };
     }
   }

@@ -10,7 +10,7 @@ export function EmailIntegrationSection() {
   const notificationEmail = useIntegrationsStore((s) => s.data?.settings.notificationEmail) ?? "";
   const emailNotifications = useIntegrationsStore((s) => s.data?.settings.emailNotifications) ?? false;
   const storeEmail = useIntegrationsStore((s) => s.data?.storeEmail) ?? null;
-  const plan = useIntegrationsStore((s) => s.data?.plan) ?? "basic";
+  const plan = useIntegrationsStore((s) => s.data?.plan) ?? null;
   const canMultipleRecipients = canUseFeature(plan, "multipleRecipients");
   const retry = useIntegrationsStore((s) => s.retry);
 

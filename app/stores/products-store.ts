@@ -155,14 +155,6 @@ export const useProductsStore = create<ProductsStore>()((set, get, api) => ({
         ...data,
         products: data.products.map((p) => (p.productId === delta.productId ? applyInventoryDeltaToProduct(p, delta) : p)),
       },
-      // A full refetch can already be in flight when this delta lands (e.g.
-      // triggered moments earlier by an unrelated topic bump). Bumping
-      // lastFetchedAt here means use-cached-sse-data.ts's staleness check
-      // can tell that fetch is now older than what the store already has,
-      // so it discards that fetch's eventual response instead of letting it
-      // overwrite this delta with data that was current only as of before
-      // the delta arrived.
-      lastFetchedAt: Date.now(),
     });
   },
 }));

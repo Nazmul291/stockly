@@ -2,6 +2,7 @@ import type { ActionFunctionArgs } from "react-router";
 import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
 import { getCachedSession, invalidateShopCache } from "../lib/shop-cache.server";
+import { publishEvent } from "../lib/broadcast.server";
 import { canUseFeature } from "../lib/plan-limits";
 import { createSupplier } from "../lib/supplier.server";
 import { createPurchaseOrder, type CreatePurchaseOrderLine, type CreatePurchaseOrderShipTo } from "../lib/purchase-order.server";
@@ -201,14 +202,14 @@ export const action = async ({ request }: ActionFunctionArgs) => {
               const metafieldsToSet: Array<{ ownerId: string; namespace: string; key: string; value: string; type: string }> = [
                 {
                   ownerId: productGid,
-                  namespace: "stock_alert",
+                  namespace: "stockly",
                   key: "last_order_type",
                   value: orderType,
                   type: "single_line_text_field",
                 },
                 {
                   ownerId: productGid,
-                  namespace: "stock_alert",
+                  namespace: "stockly",
                   key: "last_currency",
                   value: po.currency || "USD",
                   type: "single_line_text_field",
@@ -219,22 +220,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
                 metafieldsToSet.push(
                   {
                     ownerId: productGid,
-                    namespace: "stock_alert",
+                    namespace: "stockly",
                     key: "platform_url",
-                    value: po.platformUrl,
-                    type: "single_line_text_field",
-                  },
-                  {
-                    ownerId: productGid,
-                    namespace: "stock_alert",
-                    key: "supplier_url",
-                    value: po.platformUrl,
-                    type: "single_line_text_field",
-                  },
-                  {
-                    ownerId: productGid,
-                    namespace: "custom",
-                    key: "supplier_url",
                     value: po.platformUrl,
                     type: "single_line_text_field",
                   },
@@ -242,7 +229,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
                 if (po.platformName) {
                   metafieldsToSet.push({
                     ownerId: productGid,
-                    namespace: "stock_alert",
+                    namespace: "stockly",
                     key: "platform_name",
                     value: po.platformName,
                     type: "single_line_text_field",
@@ -252,14 +239,14 @@ export const action = async ({ request }: ActionFunctionArgs) => {
                 metafieldsToSet.push(
                   {
                     ownerId: productGid,
-                    namespace: "stock_alert",
+                    namespace: "stockly",
                     key: "supplier_id",
                     value: supplierId,
                     type: "single_line_text_field",
                   },
                   {
                     ownerId: productGid,
-                    namespace: "stock_alert",
+                    namespace: "stockly",
                     key: "supplier_name",
                     value: po.supplierName || "",
                     type: "single_line_text_field",
@@ -286,7 +273,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         supplierOfRecordWarning = `Purchase order created, but product sourcing data wasn't updated: ${err instanceof Error ? err.message : String(err)}`;
       }
 
-      invalidateShopCache(shop);
+      await invalidateShopCache(shop);
+      publishEvent(shop, ["products", "product-detail", "dashboard", "purchase-orders"]).catch(() => {});
       return Response.json({ success: true, purchaseOrder: po, supplierOfRecordWarning });
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to create purchase order.";

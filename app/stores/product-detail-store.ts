@@ -27,9 +27,6 @@ export const useProductDetailStore = create<ProductDetailStore>()((set, get, api
     if (!data) return;
     set({
       data: { ...data, purchaseOrders: [po, ...data.purchaseOrders] },
-      // Marks the store fresh as of right now — same reasoning as
-      // products-store.ts's applyOptimisticPatch/applyInventoryDelta.
-      lastFetchedAt: Date.now(),
     });
   },
   updatePurchaseOrder: (id, patch) => {
@@ -38,7 +35,6 @@ export const useProductDetailStore = create<ProductDetailStore>()((set, get, api
     if (!data) return;
     set({
       data: { ...data, purchaseOrders: data.purchaseOrders.map((po) => (po.id === id ? { ...po, ...patch } : po)) },
-      lastFetchedAt: Date.now(),
     });
   },
 }));

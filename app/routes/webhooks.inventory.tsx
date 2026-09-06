@@ -11,6 +11,8 @@ import {
 import { syncState } from "../lib/sync-state.server";
 import { shouldSkipInventoryEvent } from "../lib/inventory-item-map.server";
 import { getCachedSession } from "../lib/shop-cache.server";
+import { getPromotionalStatus } from "../services/promotions.server";
+import { processInventoryEvent } from "../lib/inventory-event.server";
 
 // Verify, one indexed read, enqueue. That's the whole route.
 //
@@ -33,32 +35,47 @@ type InventoryLevelsUpdatePayload = {
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
+  const timestamp = new Date().toISOString();
+  console.log(`\n[Webhook:Inventory] ==========================================`);
+  console.log(`[Webhook:Inventory] Incoming webhook request at ${timestamp}`);
+
   const { topic, shop, payload } = await authenticate.webhook(request);
 
   if (topic !== "INVENTORY_LEVELS_UPDATE") {
+    console.log(`[Webhook:Inventory] Ignored topic: ${topic}`);
     return new Response(null, { status: 200 });
   }
 
   // ── Guard 1: Drop & unsubscribe unknown or unpaid shops ─────────────────
   // Returning HTTP 410 Gone instructs Shopify to permanently delete the webhook
   // subscription for this store on Shopify's side, stopping future delivery attempts.
-  const session = await getCachedSession(shop);
+  const [session, promo] = await Promise.all([
+    getCachedSession(shop),
+    getPromotionalStatus(shop).catch(() => ({ isPromotionalActive: false })),
+  ]);
   if (!session) {
-    console.warn(`[Webhook:Inventory] Dropping event & responding 410 Gone for non-existent shop ${shop}`);
+    console.warn(`[Webhook:Inventory] ❌ Dropping event & responding 410 Gone for non-existent shop ${shop}`);
     return new Response(null, { status: 410 });
   }
 
-  const isPaid = Boolean(session.plan && ["basic", "pro", "enterprise"].includes(session.plan));
+  const isPaid = Boolean(
+    (session.plan && ["basic", "pro", "enterprise"].includes(session.plan)) ||
+    promo?.isPromotionalActive
+  );
   if (!isPaid) {
-    console.log(`[Webhook:Inventory] Dropping event & responding 410 Gone for unpaid shop ${shop} (plan: ${session.plan || "free"})`);
+    console.log(`[Webhook:Inventory] ❌ Dropping event & responding 410 Gone for unpaid shop ${shop} (plan: ${session.plan || "free"}, promo: ${promo?.isPromotionalActive})`);
     return new Response(null, { status: 410 });
   }
 
   const data = payload as InventoryLevelsUpdatePayload;
   const inventoryItemId = data?.inventory_item_id?.toString();
-  if (!inventoryItemId) return new Response(null, { status: 200 });
+  if (!inventoryItemId) {
+    console.warn(`[Webhook:Inventory] Missing inventory_item_id in payload:`, payload);
+    return new Response(null, { status: 200 });
+  }
 
   const locationId = data.location_id != null ? String(data.location_id) : null;
+  console.log(`[Webhook:Inventory] Processing item=${inventoryItemId}, location=${locationId}, available=${data.available} for shop=${shop}`);
 
   // Track webhook health non-blocking
   syncState.webhookReceived(shop).catch(() => {});
@@ -69,14 +86,11 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     where: { inventoryItemId: BigInt(inventoryItemId) },
   });
   if (shouldSkipInventoryEvent(mapped, shop)) {
+    console.log(`[Webhook:Inventory] shouldSkipInventoryEvent returned true for item ${inventoryItemId} (monitoring disabled or unmonitored plan)`);
     return new Response(null, { status: 200 });
   }
 
   // ── Durable enqueue ────────────────────────────────────────────────────────
-  // singletonKey/singletonSeconds replaces the module-scope Map this route used
-  // to dedup with: pg-boss collapses repeat deliveries for the same
-  // (shop, item, location) inside the window in Postgres, so it stays correct
-  // however many web instances are running.
   try {
     const boss = await getBoss();
     await boss.send(
@@ -90,11 +104,15 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         retryBackoff: true,
       },
     );
+    console.log(`[Webhook:Inventory] Enqueued pg-boss job for item ${inventoryItemId}`);
   } catch (err) {
-    // Never 500 back to Shopify — a non-200 makes Shopify retry the delivery,
-    // and repeated failures get the webhook subscription removed entirely.
-    console.error("[Webhook] Failed to enqueue inventory event:", err);
+    console.error("[Webhook:Inventory] Failed to enqueue inventory event:", err);
   }
+
+  // Direct in-process execution fallback ensures instant DB update & SSE broadcast
+  processInventoryEvent({ shop, inventoryItemId, locationId }).catch((err) => {
+    console.error("[Webhook:Inventory] Direct processing error:", err);
+  });
 
   return new Response(null, { status: 200 });
 };

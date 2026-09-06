@@ -18,7 +18,7 @@ export function AiSupplierExtractorModal({
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<MetafieldExtractionResult | null>(null);
-  const [remainingCredits, setRemainingCredits] = useState<number | null>(null);
+  const [tokensPercentUsed, setTokensPercentUsed] = useState<number | null>(null);
   const [supplierForm, setSupplierForm] = useState<ExtractedSupplierData>({
     name: "",
     email: "",
@@ -41,10 +41,10 @@ export function AiSupplierExtractorModal({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ productId }),
         });
-        const data = (await res.json()) as MetafieldExtractionResult;
+        const data = await res.json();
         if (cancelled) return;
-        if (typeof data.remainingCredits === "number") {
-          setRemainingCredits(data.remainingCredits);
+        if (data.usage?.percentUsed != null) {
+          setTokensPercentUsed(data.usage.percentUsed);
         }
         if (!res.ok || data.error) {
           setError(data.explanation || data.error || "Failed to extract supplier from metafields.");
@@ -149,7 +149,7 @@ export function AiSupplierExtractorModal({
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <span style={{ fontSize: 20 }}>🤖</span>
+            <img src="/stockly-ai-logo.png" alt="Stockly AI" width="24" height="24" style={{ objectFit: "contain" }} />
             <div>
               <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: "#111827" }}>
                 AI Supplier Detection
@@ -160,9 +160,18 @@ export function AiSupplierExtractorModal({
             </div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            {remainingCredits !== null && (
-              <span style={{ fontSize: 11, color: "#4f46e5", fontWeight: 600, background: "#e0e7ff", padding: "2px 8px", borderRadius: 12 }}>
-                ⚡ {remainingCredits} credits left
+            {tokensPercentUsed !== null && tokensPercentUsed >= 90 && (
+              <span
+                style={{
+                  fontSize: 11,
+                  color: tokensPercentUsed >= 100 ? "#dc2626" : "#b45309",
+                  fontWeight: 600,
+                  background: tokensPercentUsed >= 100 ? "#fee2e2" : "#fef3c7",
+                  padding: "2px 8px",
+                  borderRadius: 12,
+                }}
+              >
+                {tokensPercentUsed >= 100 ? "⚠️ Daily limit reached" : `⚠️ ${tokensPercentUsed}% used`}
               </span>
             )}
             <button

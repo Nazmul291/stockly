@@ -7,7 +7,7 @@ export function OutboundWebhookSection({ value, onChange }: {
   onChange: (value: string) => void;
 }) {
   const loading = useIntegrationsStore((s) => s.data === null);
-  const canUse = canUseFeature(useIntegrationsStore((s) => s.data?.plan) ?? "basic", "outboundWebhook");
+  const canUse = canUseFeature(useIntegrationsStore((s) => s.data?.plan) ?? null, "outboundWebhook");
   return (
     <div style={{ marginTop: 24 }}>
       <s-section heading="Outbound Webhook">

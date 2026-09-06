@@ -7,7 +7,7 @@ import { useSSEData } from "../hooks/use-sse-data";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
-import { getCachedSession } from "../lib/shop-cache.server";
+import { getCachedSession, invalidateShopCache } from "../lib/shop-cache.server";
 import { getMaxProducts, canUseFeature, formatMaxProducts, getPlanLimits } from "../lib/plan-limits";
 import { enforcePlanLimits } from "../lib/plan-enforcement";
 import { syncState } from "../lib/sync-state.server";
@@ -63,6 +63,7 @@ type SyncProductEdge = {
     id: string; title: string; status: string; tags: string[]; vendor: string | null;
     featuredMedia: { preview: { image: { url: string; altText: string | null } | null } | null } | null;
     customThreshold: { value: string } | null;
+    customThresholdLegacy: { value: string } | null;
     variants: { edges: SyncProductVariantEdge[] };
   };
 };
@@ -87,7 +88,8 @@ const SYNC_PRODUCTS_GRAPHQL = `
         node {
           id title status tags vendor
           featuredMedia { preview { image { url altText } } }
-          customThreshold: metafield(namespace: "stock_alert", key: "custom_threshold") { value }
+          customThreshold: metafield(namespace: "stockly", key: "custom_threshold") { value }
+          customThresholdLegacy: metafield(namespace: "stock_alert", key: "custom_threshold") { value }
           variants(first: $variantsFirst) {
             edges {
               node {
@@ -279,8 +281,9 @@ async function runProductSync({ admin, shop, plan, maxProducts, threshold, monit
         const vendor = p.vendor?.trim() || null;
 
         // Per-product custom thresholds are a Pro feature; ignore the metafield for basic stores.
+        const thresholdVal = p.customThreshold?.value ?? p.customThresholdLegacy?.value;
         const productThreshold =
-          canUseFeature(plan, "perProductThresholds") && p.customThreshold?.value ? parseInt(p.customThreshold.value) : threshold;
+          canUseFeature(plan, "perProductThresholds") && thresholdVal ? parseInt(thresholdVal) : threshold;
 
         for (const ve of p.variants.edges) {
           const v = ve.node;
@@ -439,7 +442,7 @@ async function refreshVelocityInBackground(shop: string, admin: AdminClient) {
   try {
     const { updatedProducts } = await refreshShopVelocity(shop, admin);
     console.log(`[Sync] Velocity updated for ${updatedProducts} product(s) in ${shop}`);
-    await publishEvent(shop, ["products", "dashboard", "analytics"]);
+    await publishEvent(shop, ["products", "product-detail", "dashboard", "analytics"]);
   } catch (err) {
     console.warn(`[Sync] Velocity calc failed for ${shop}:`, err instanceof Error ? err.message : err);
   }
@@ -497,6 +500,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       await setInventoryItemMapMonitoring(shop, { productIds: ids }, enabled).catch((err) =>
         console.error("[Products] inventory_item_map monitoring sync failed:", err),
       );
+      await invalidateShopCache(shop);
+      await publishEvent(shop, ["products", "product-detail", "dashboard", "analytics"]);
     }
     return { success: true, message: `Monitoring ${enabled ? "enabled" : "disabled"} for ${updatedCount} product(s).` };
   }
@@ -506,7 +511,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     if (current?.running) return { status: "already_running" };
 
     const storeSession = await getCachedSession(shop);
-    const plan = storeSession?.plan ?? "basic";
+    const plan = storeSession?.plan ?? "none";
     const maxProducts = getMaxProducts(plan);
     const settings = await prisma.storeSettings.findUnique({ where: { shop } });
     const threshold = settings?.lowStockThreshold ?? 5;
@@ -564,7 +569,7 @@ export default function ProductsPage() {
 function ProductsPageContent() {
   const loading = useProductsStore((s) => s.data === null);
   const shop = useProductsStore((s) => s.data?.shop) ?? "";
-  const plan = useProductsStore((s) => s.data?.plan) ?? "basic";
+  const plan = useProductsStore((s) => s.data?.plan) ?? null;
   // null (not 0) is "not capped" — a loaded Enterprise store has
   // data.maxProducts === null (unlimited), which must stay distinguishable
   // from a real cap of 0. Only the "still loading" case falls back, via the
@@ -695,7 +700,7 @@ function ProductsPageContent() {
           cap alone previously broke for Enterprise (maxProducts is null —
           unlimited — for both "still loading" and "genuinely uncapped",
           which is why this checks the plan directly instead). */}
-      {(!loading && (plan === "basic" || plan === "none")) && (
+      {(!loading && plan === "basic") && (
         <div style={{ background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: 6, padding: "10px 14px", marginBottom: 12, fontSize: 14 }}>
           {getPlanLimits(plan).name} plan: monitoring up to {formatMaxProducts(maxProducts)} products. {trackedCount} of {formatMaxProducts(maxProducts)} tracked.{" "}
           <s-link href="/app/billing">Upgrade to Pro →</s-link>

@@ -1,6 +1,7 @@
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import { extensionCorsPreflight, extensionJSON } from "../lib/extension-cors.server";
 import { getCachedSession, invalidateShopCache } from "../lib/shop-cache.server";
+import { publishEvent } from "../lib/broadcast.server";
 import { canUseFeature } from "../lib/plan-limits";
 import { createPurchaseOrder, type CreatePurchaseOrderLine } from "../lib/purchase-order.server";
 import prisma from "../db.server";
@@ -15,7 +16,7 @@ export const loader = ({ request }: LoaderFunctionArgs) => {
 export const action = ({ request }: ActionFunctionArgs) =>
   extensionJSON(request, async ({ admin, shop }) => {
     const storeSession = await getCachedSession(shop);
-    const plan = storeSession?.plan ?? "basic";
+    const plan = storeSession?.plan ?? null;
     if (!canUseFeature(plan, "purchaseOrders")) {
       return { success: false as const, error: "Suppliers and purchase orders are an Enterprise plan feature." };
     }
@@ -36,7 +37,8 @@ export const action = ({ request }: ActionFunctionArgs) =>
         where: { shop, productId: BigInt(productId) },
         data: { supplierId },
       });
-      invalidateShopCache(shop);
+      await invalidateShopCache(shop);
+      publishEvent(shop, ["products", "product-detail", "dashboard", "purchase-orders"]).catch(() => {});
       // Built server-side because the extension sandbox has no access to
       // the app's own API key — the "View Purchase Order" button on the
       // success screen just uses this directly, same admin deep-link

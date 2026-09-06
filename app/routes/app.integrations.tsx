@@ -87,7 +87,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       return { intent: "test_notification", testResult: { error: "Save your integrations first before sending a test." } };
     }
     const testResult = await sendTestNotification(
-      { shop, plan: storeSession?.plan ?? "basic", email: storeSession?.email ?? null },
+      { shop, plan: storeSession?.plan ?? null, email: storeSession?.email ?? null },
       {
         emailNotifications: settings.emailNotifications,
         notificationEmail: settings.notificationEmail,
@@ -202,7 +202,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
   if (intent === "save_email") {
     const storeSession = await getCachedSession(shop);
-    const plan = storeSession?.plan ?? "basic";
+    const plan = storeSession?.plan ?? null;
     const rawEmail = ((form.get("notificationEmail") as string) ?? "").trim();
 
     if (rawEmail) {
@@ -342,7 +342,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   // are each managed by their own scoped connect/disconnect intents above, not
   // this form.
   const storeSession = await getCachedSession(shop);
-  const plan = storeSession?.plan ?? "basic";
+  const plan = storeSession?.plan ?? null;
 
   const data = {
     ...(canUseFeature(plan, "outboundWebhook") ? { outboundWebhookUrl: ((form.get("outboundWebhookUrl") as string) ?? "").trim() || null } : {}),
@@ -421,7 +421,7 @@ const DEFAULT_SETTINGS: IntegrationsData["settings"] = {
 function IntegrationsContent() {
   const data = useIntegrationsStore((s) => s.data);
   const loading = data === null;
-  const plan = data?.plan ?? "basic";
+  const plan = data?.plan ?? null;
   const settings = data?.settings ?? DEFAULT_SETTINGS;
   const canSlack = canUseFeature(plan, "slackNotifications");
   const canKlaviyo = canUseFeature(plan, "klaviyoIntegration");

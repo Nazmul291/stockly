@@ -5,7 +5,8 @@ import { canAddProduct } from "../lib/plan-enforcement";
 import { canUseFeature } from "../lib/plan-limits";
 import { publishEvent } from "../lib/broadcast.server";
 import { syncInventoryItemMap, deleteInventoryItemMapForProducts } from "../lib/inventory-item-map.server";
-import { getCachedSession } from "../lib/shop-cache.server";
+import { getCachedSession, invalidateShopCache } from "../lib/shop-cache.server";
+import { getPromotionalStatus } from "../services/promotions.server";
 
 type WebhookAdminClient = Awaited<ReturnType<typeof authenticate.webhook>>["admin"];
 
@@ -15,9 +16,6 @@ type ProductVariantPayload = {
   sku?: string | null;
   inventory_management?: string | null;
   inventory_quantity?: number | null;
-  // Shopify's REST product payload carries this per variant — it's what
-  // inventory_item_map is keyed by, so the inventory webhook can resolve an
-  // event without calling the Admin API.
   inventory_item_id?: number | string | null;
 };
 
@@ -25,141 +23,236 @@ type ProductWebhookPayload = {
   id?: number | string;
   title?: string;
   status?: string;
-  // REST shape: a single comma-separated string ("a, b"), not an array —
-  // unlike the GraphQL sync path, where tags is string[].
   tags?: string;
   vendor?: string;
   image?: { src?: string | null; alt?: string | null } | null;
   variants?: ProductVariantPayload[];
 };
 
-type ProductVariantsInventoryResponse = {
-  data?: {
-    product: {
-      customThreshold: { value: string } | null;
-      variants: { edges: Array<{ node: { legacyResourceId: string; inventoryQuantity: number | null } }> } | null;
-    } | null;
-  };
-};
-
-// The REST payload's inventory_quantity is only a single location's count,
-// unreliable for multi-location stores — inventoryQuantity on a GraphQL
-// variant is the reliable cross-location total (same field
-// webhooks.inventory.tsx uses). Fetched once per product so a freshly
-// (re)created product is seeded with its true quantity/status instead of
-// guessing — see the PRODUCTS_CREATE handler below for why that matters.
-const PRODUCT_VARIANTS_INVENTORY_QUERY = `
-  query getProductVariantsInventory($id: ID!) {
+const PRODUCT_DETAILS_QUERY = `#graphql
+  query getProductDetails($id: ID!) {
     product(id: $id) {
-      customThreshold: metafield(namespace: "stock_alert", key: "custom_threshold") { value }
+      id
+      title
+      status
+      tags
+      vendor
+      featuredMedia {
+        preview {
+          image {
+            url
+            altText
+          }
+        }
+      }
+      customThreshold: metafield(namespace: "stockly", key: "custom_threshold") {
+        value
+      }
+      customThresholdLegacy: metafield(namespace: "stock_alert", key: "custom_threshold") {
+        value
+      }
       variants(first: 100) {
         edges {
-          node { legacyResourceId inventoryQuantity }
+          node {
+            id
+            legacyResourceId
+            title
+            sku
+            inventoryQuantity
+            inventoryItem {
+              id
+              tracked
+            }
+          }
         }
       }
     }
   }
 `;
 
-async function fetchTrueInventory(
-  admin: WebhookAdminClient,
+interface TrueVariant {
+  id: string;
+  legacyResourceId: string;
+  title: string;
+  sku: string | null;
+  inventoryQuantity: number;
+  inventoryItemId: string | null;
+  tracked: boolean;
+}
+
+interface TrueProductDetails {
+  id: string;
+  legacyResourceId: string;
+  title: string;
+  status: string;
+  tags: string[];
+  vendor: string | null;
+  imageUrl: string | null;
+  imageAlt: string | null;
+  customThreshold: number | null;
+  variants: TrueVariant[];
+}
+
+async function fetchTrueProductDetails(
+  admin: WebhookAdminClient | undefined,
+  shop: string,
   productId: string,
-): Promise<{ qtyByVariantId: Map<string, number>; customThreshold: number | null } | null> {
-  if (!admin) return null;
-  try {
-    const res = await admin.graphql(PRODUCT_VARIANTS_INVENTORY_QUERY, {
-      variables: { id: `gid://shopify/Product/${productId}` },
-    });
-    const json: ProductVariantsInventoryResponse = await res.json();
-    const p = json.data?.product;
-    if (!p) return null;
-    const qtyByVariantId = new Map<string, number>();
-    for (const edge of p.variants?.edges ?? []) {
-      qtyByVariantId.set(edge.node.legacyResourceId, edge.node.inventoryQuantity ?? 0);
+): Promise<TrueProductDetails | null> {
+  let client = admin;
+  if (!client) {
+    try {
+      const { unauthenticated } = await import("../shopify.server");
+      const auth = await unauthenticated.admin(shop);
+      client = auth.admin;
+    } catch {
+      // ignore
     }
-    const customThreshold = p.customThreshold?.value ? parseInt(p.customThreshold.value) : null;
-    return { qtyByVariantId, customThreshold };
-  } catch {
+  }
+  if (!client) return null;
+
+  try {
+    const formattedId = productId.startsWith("gid://") ? productId : `gid://shopify/Product/${productId}`;
+    const res = await client.graphql(PRODUCT_DETAILS_QUERY, {
+      variables: { id: formattedId },
+    });
+    const json = await res.json();
+    const p = json?.data?.product;
+    if (!p) return null;
+
+    const variants: TrueVariant[] = (p.variants?.edges ?? []).map((edge: any) => {
+      const node = edge.node;
+      const invItemId = node.inventoryItem?.id
+        ? node.inventoryItem.id.split("/").pop()
+        : null;
+      return {
+        id: node.id,
+        legacyResourceId: node.legacyResourceId ?? node.id.split("/").pop(),
+        title: node.title,
+        sku: node.sku || null,
+        inventoryQuantity: node.inventoryQuantity ?? 0,
+        inventoryItemId: invItemId,
+        tracked: node.inventoryItem?.tracked === true,
+      };
+    });
+
+    const img = p.featuredMedia?.preview?.image;
+    const thresholdVal = p.customThreshold?.value ?? p.customThresholdLegacy?.value;
+    const customThreshold = thresholdVal ? parseInt(thresholdVal) : null;
+    const legacyProductId = p.id ? p.id.split("/").pop() : productId;
+
+    return {
+      id: p.id,
+      legacyResourceId: legacyProductId,
+      title: p.title,
+      status: p.status,
+      tags: p.tags ?? [],
+      vendor: p.vendor?.trim() || null,
+      imageUrl: img?.url ?? null,
+      imageAlt: img?.altText ?? null,
+      customThreshold,
+      variants,
+    };
+  } catch (err) {
+    console.error(`[Webhook:Products] fetchTrueProductDetails failed for product ${productId}:`, err);
     return null;
   }
 }
 
 export const action = async ({ request }: ActionFunctionArgs) => {
+  const timestamp = new Date().toISOString();
+  console.log(`\n[Webhook:Products] ==========================================`);
+  console.log(`[Webhook:Products] Incoming webhook request at ${timestamp}`);
+
   const { topic, shop, payload, admin } = await authenticate.webhook(request);
+  const data = payload as ProductWebhookPayload;
+  const productId = data?.id?.toString();
+  const title = data?.title ?? "Unknown";
+  const shopifyStatus = data?.status?.toUpperCase();
+
+  console.log(`[Webhook:Products] Authenticated: topic=${topic}, shop=${shop}`);
+  console.log(`[Webhook:Products] Product payload: id=${productId}, title="${title}", status="${shopifyStatus}", totalVariants=${data?.variants?.length ?? 0}`);
 
   // ── Guard 1: Drop & unsubscribe unknown or unpaid shops ─────────────────
   // Returning HTTP 410 Gone instructs Shopify to permanently delete the webhook
   // subscription for this store on Shopify's side, stopping future delivery attempts.
-  const session = await getCachedSession(shop);
+  const [session, promo] = await Promise.all([
+    getCachedSession(shop),
+    getPromotionalStatus(shop).catch(() => ({ isPromotionalActive: false })),
+  ]);
   if (!session) {
-    console.warn(`[Webhook:Products] Dropping event & responding 410 Gone for non-existent shop ${shop}`);
+    console.warn(`[Webhook:Products] ❌ Dropping event & responding 410 Gone for non-existent shop ${shop}`);
     return new Response(null, { status: 410 });
   }
 
-  const isPaid = Boolean(session.plan && ["basic", "pro", "enterprise"].includes(session.plan));
+  const isPaid = Boolean(
+    (session.plan && ["basic", "pro", "enterprise"].includes(session.plan)) ||
+    promo?.isPromotionalActive
+  );
   if (!isPaid) {
-    console.log(`[Webhook:Products] Dropping event & responding 410 Gone for unpaid shop ${shop} (plan: ${session.plan || "free"})`);
+    console.log(`[Webhook:Products] ❌ Dropping event & responding 410 Gone for unpaid shop ${shop} (plan: ${session.plan || "free"}, promo: ${promo?.isPromotionalActive})`);
     return new Response(null, { status: 410 });
   }
 
-  const data = payload as ProductWebhookPayload;
+  console.log(`[Webhook:Products] ✔ Shop verified: plan=${session.plan || "none"}, promoActive=${promo?.isPromotionalActive}`);
 
   try {
 
   if (topic === "PRODUCTS_CREATE") {
-    const productId = data?.id?.toString();
     if (!productId) return new Response(null, { status: 200 });
 
-    // Skip variants with inventory tracking disabled in Shopify individually
-    // rather than skipping the whole product.
-    const variants: ProductVariantPayload[] = data?.variants ?? [];
-    const trackedVariants = variants.filter((v) => v.inventory_management === "shopify");
-    if (trackedVariants.length === 0) return new Response(null, { status: 200 });
+    const [settings, storeSession, trueProduct] = await Promise.all([
+      prisma.storeSettings.findUnique({ where: { shop } }),
+      getCachedSession(shop),
+      fetchTrueProductDetails(admin, shop, productId),
+    ]);
+
+    const titleToUse = trueProduct?.title ?? title;
+    const imageUrl = trueProduct?.imageUrl ?? data?.image?.src ?? null;
+    const imageAlt = trueProduct?.imageAlt ?? data?.image?.alt ?? null;
+    const variants = trueProduct?.variants ?? [];
+    const trackedVariants = variants.filter((v) => v.tracked);
+
+    console.log(`[Webhook:Products:PRODUCTS_CREATE] Product ${productId} ("${titleToUse}"): ${trackedVariants.length}/${variants.length} variant(s) tracked in Shopify`);
+    if (trackedVariants.length === 0) {
+      console.log(`[Webhook:Products:PRODUCTS_CREATE] 0 tracked variants — skipping create for ${productId}`);
+      return new Response(null, { status: 200 });
+    }
 
     // Respect the plan's product cap — don't add if the merchant is already at the limit.
     const { canAdd } = await canAddProduct(shop);
     if (!canAdd) {
-      console.log(`[Webhook] Product ${productId} not added — plan limit reached for ${shop}`);
+      console.log(`[Webhook:Products] Product ${productId} not added — plan limit reached for ${shop}`);
       return new Response(null, { status: 200 });
     }
 
-    const title: string = data?.title ?? "Unknown";
-    const imageUrl: string | null = data?.image?.src ?? null;
-    const imageAlt: string | null = data?.image?.alt ?? null;
-
-    // Seed the true status from the reliable cross-location quantity rather
-    // than the REST payload's (single-location, unreliable) inventory_quantity
-    // or a hardcoded "in_stock" — a product created while already out of
-    // stock would otherwise sit mislabeled "in_stock" until its next real
-    // inventory change, silently swallowing that eventual restock alert
-    // (previousStatus already "in_stock" == no transition == no alert).
-    const [settings, storeSession, trueInventory] = await Promise.all([
-      prisma.storeSettings.findUnique({ where: { shop } }),
-      getCachedSession(shop),
-      fetchTrueInventory(admin, productId),
-    ]);
     const globalThreshold = settings?.lowStockThreshold ?? 5;
     const effectiveThreshold =
-      canUseFeature(storeSession?.plan, "perProductThresholds") && trueInventory?.customThreshold != null
-        ? trueInventory.customThreshold
+      canUseFeature(storeSession?.plan, "perProductThresholds") && trueProduct?.customThreshold != null
+        ? trueProduct.customThreshold
         : globalThreshold;
     const statusFor = (qty: number): "in_stock" | "low_stock" | "out_of_stock" =>
       qty <= 0 ? "out_of_stock" : qty <= effectiveThreshold ? "low_stock" : "in_stock";
 
     for (const v of trackedVariants) {
-      const variantId = v.id?.toString();
+      const variantId = v.legacyResourceId;
       if (!variantId) continue;
-      const qty = trueInventory?.qtyByVariantId.get(variantId) ?? (v.inventory_quantity ?? 0);
+      const qty = v.inventoryQuantity;
       const status = statusFor(qty);
 
       await prisma.inventoryTracking.upsert({
         where: { shop_variantId: { shop, variantId: BigInt(variantId) } },
-        update: { productTitle: title, variantTitle: v.title ?? null, sku: v.sku || null, imageUrl, imageAlt },
+        update: {
+          productTitle: titleToUse,
+          variantTitle: v.title ?? null,
+          sku: v.sku || null,
+          imageUrl,
+          imageAlt,
+        },
         create: {
           shop,
           productId: BigInt(productId),
           variantId: BigInt(variantId),
-          productTitle: title,
+          productTitle: titleToUse,
           variantTitle: v.title ?? null,
           sku: v.sku || null,
           currentQuantity: qty,
@@ -177,165 +270,203 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       shop,
       storeSession?.plan,
       trackedVariants
-        .filter((v) => v.id && v.inventory_item_id)
+        .filter((v) => v.legacyResourceId && v.inventoryItemId)
         .map((v) => ({
-          inventoryItemId: v.inventory_item_id!,
+          inventoryItemId: v.inventoryItemId!,
           productId,
-          variantId: v.id!,
+          variantId: v.legacyResourceId,
         })),
     ).catch((err) => console.error("[Webhook] inventory_item_map sync failed:", err));
 
-    console.log(`[Webhook] Auto-added new product ${productId} (${title}) — ${trackedVariants.length} variant(s) for ${shop}`);
-    publishEvent(shop, ["products", "dashboard", "analytics"]).catch(() => {});
+    console.log(`[Webhook:Products:PRODUCTS_CREATE] ✔ Auto-added new product ${productId} (${titleToUse}) — ${trackedVariants.length} variant(s) for ${shop}`);
+    invalidateShopCache(shop).catch(() => {});
+    publishEvent(shop, ["products", "product-detail", "dashboard", "analytics"]).catch(() => {});
   }
 
   if (topic === "PRODUCTS_DELETE") {
-    const productId = data?.id?.toString();
+    console.log(`[Webhook:Products:PRODUCTS_DELETE] Deleting product ${productId} on shop ${shop}`);
     if (productId) {
-      await prisma.inventoryTracking.deleteMany({
+      const deleteResult = await prisma.inventoryTracking.deleteMany({
         where: { shop, productId: BigInt(productId) },
       });
+      console.log(`[Webhook:Products:PRODUCTS_DELETE] Deleted ${deleteResult.count} row(s) from inventoryTracking`);
       await deleteInventoryItemMapForProducts(shop, [productId]).catch(() => {});
-      publishEvent(shop, ["products", "dashboard", "analytics"]).catch(() => {});
+      invalidateShopCache(shop).catch(() => {});
+      publishEvent(shop, ["products", "product-detail", "dashboard", "analytics"]).catch(() => {});
     }
   }
 
   if (topic === "PRODUCTS_UPDATE") {
-    const productId = data?.id?.toString();
     if (!productId) return new Response(null, { status: 200 });
 
-    const title: string = data?.title ?? "Unknown";
-    const variants: ProductVariantPayload[] = data?.variants ?? [];
-    // This is a REST-shaped webhook payload (confirmed by the snake_case
-    // fields elsewhere in this handler, e.g. inventory_management), and
-    // Shopify's REST Admin API returns status as lowercase "active" /
-    // "archived" / "draft" — NOT the GraphQL API's uppercase enum. Comparing
-    // against "ACTIVE" unnormalized meant this branch fired on every single
-    // PRODUCTS_UPDATE for a genuinely active product, deleting its tracking
-    // rows on essentially any edit in Shopify admin.
-    const shopifyStatus: string | undefined = data?.status?.toUpperCase();
-    const imageUrl: string | null = data?.image?.src ?? null;
-    const imageAlt: string | null = data?.image?.alt ?? null;
+    const [settings, storeSession, trueProduct] = await Promise.all([
+      prisma.storeSettings.findUnique({ where: { shop } }),
+      getCachedSession(shop),
+      fetchTrueProductDetails(admin, shop, productId),
+    ]);
 
-    if (shopifyStatus && shopifyStatus !== "ACTIVE") {
-      // Product is no longer active (archived or draft) — stop tracking it entirely.
-      await prisma.inventoryTracking.deleteMany({
+    const titleToUse = trueProduct?.title ?? title;
+    const shopifyProductStatus = (trueProduct?.status ?? shopifyStatus)?.toUpperCase();
+    const imageUrl = trueProduct?.imageUrl ?? data?.image?.src ?? null;
+    const imageAlt = trueProduct?.imageAlt ?? data?.image?.alt ?? null;
+
+    console.log(`[Webhook:Products:PRODUCTS_UPDATE] Processing productId=${productId} ("${titleToUse}"), status="${shopifyProductStatus}"`);
+
+    if (shopifyProductStatus && shopifyProductStatus !== "ACTIVE") {
+      console.log(`[Webhook:Products:PRODUCTS_UPDATE] Product ${productId} is ${shopifyProductStatus} (not ACTIVE) — deleting from inventoryTracking`);
+      const res = await prisma.inventoryTracking.deleteMany({
         where: { shop, productId: BigInt(productId) },
       });
+      console.log(`[Webhook:Products:PRODUCTS_UPDATE] Removed ${res.count} tracking row(s) for non-active product ${productId}`);
       await deleteInventoryItemMapForProducts(shop, [productId]).catch(() => {});
-      publishEvent(shop, ["products", "dashboard", "analytics"]).catch(() => {});
+      invalidateShopCache(shop).catch(() => {});
+      publishEvent(shop, ["products", "product-detail", "dashboard", "analytics"]).catch(() => {});
       return new Response(null, { status: 200 });
     }
 
-    if (shopifyStatus === "ACTIVE") {
-      const existing = await prisma.inventoryTracking.findFirst({
+    if (shopifyProductStatus === "ACTIVE") {
+      // 1. Get variants from authoritative GraphQL product query
+      const variants = trueProduct?.variants ?? [];
+      const trackedVariants = variants.filter((v) => v.tracked);
+      const untrackedVariants = variants.filter((v) => !v.tracked);
+
+      console.log(`[Webhook:Products:PRODUCTS_UPDATE] Tracked variants (${trackedVariants.length}):`, trackedVariants.map(v => ({ id: v.legacyResourceId, title: v.title, qty: v.inventoryQuantity })));
+      console.log(`[Webhook:Products:PRODUCTS_UPDATE] Untracked variants (${untrackedVariants.length}):`, untrackedVariants.map(v => ({ id: v.legacyResourceId, title: v.title })));
+
+      // 2. If any variants are untracked in Shopify, ensure they are removed from inventoryTracking
+      if (untrackedVariants.length > 0) {
+        const untrackedVariantIds = untrackedVariants
+          .map((v) => v.legacyResourceId)
+          .filter(Boolean)
+          .map((id) => BigInt(id));
+        if (untrackedVariantIds.length > 0) {
+          const delRes = await prisma.inventoryTracking.deleteMany({
+            where: { shop, variantId: { in: untrackedVariantIds } },
+          });
+          console.log(`[Webhook:Products:PRODUCTS_UPDATE] Removed ${delRes.count} untracked variant(s) from DB:`, untrackedVariantIds.map(String));
+        }
+      }
+
+      // 3. If ALL variants are untracked, clean up the product completely
+      if (trackedVariants.length === 0) {
+        console.log(`[Webhook:Products:PRODUCTS_UPDATE] All variants untracked in Shopify — deleting entire product ${productId} from DB`);
+        await prisma.inventoryTracking.deleteMany({
+          where: { shop, productId: BigInt(productId) },
+        });
+        await deleteInventoryItemMapForProducts(shop, [productId]).catch(() => {});
+        invalidateShopCache(shop).catch(() => {});
+        publishEvent(shop, ["products", "product-detail", "dashboard", "analytics"]).catch(() => {});
+        return new Response(null, { status: 200 });
+      }
+
+      // 4. Identify which tracked variants are newly tracked vs already tracked
+      const existingVariants = await prisma.inventoryTracking.findMany({
         where: { shop, productId: BigInt(productId) },
-        select: { id: true },
+        select: { variantId: true },
       });
+      const existingVariantIdSet = new Set(existingVariants.map((r) => r.variantId.toString()));
+      const newlyTrackedVariants = trackedVariants.filter((v) => !existingVariantIdSet.has(v.legacyResourceId));
 
-      if (!existing) {
-        // Product just became active — start tracking it again (mirrors PRODUCTS_CREATE).
-        const trackedVariants = variants.filter((v) => v.inventory_management === "shopify");
-        if (trackedVariants.length === 0) return new Response(null, { status: 200 });
+      console.log(`[Webhook:Products:PRODUCTS_UPDATE] Existing variants in DB: ${existingVariants.length}, Newly tracked: ${newlyTrackedVariants.length}`);
 
-        const { canAdd } = await canAddProduct(shop);
-        if (!canAdd) {
-          console.log(`[Webhook] Product ${productId} not re-added — plan limit reached for ${shop}`);
-          return new Response(null, { status: 200 });
+      if (newlyTrackedVariants.length > 0) {
+        // If the product was not tracked at all before, check plan limit
+        if (existingVariants.length === 0) {
+          const { canAdd } = await canAddProduct(shop);
+          console.log(`[Webhook:Products:PRODUCTS_UPDATE] Plan check canAddProduct: ${canAdd}`);
+          if (!canAdd) {
+            console.log(`[Webhook:Products] Product ${productId} not added — plan limit reached for ${shop}`);
+            return new Response(null, { status: 200 });
+          }
         }
 
-        // Seed the true status from the reliable cross-location quantity —
-        // see the PRODUCTS_CREATE handler above for why hardcoding "in_stock"
-        // silently swallows a real restock alert.
-        const [settings, storeSession, trueInventory] = await Promise.all([
-          prisma.storeSettings.findUnique({ where: { shop } }),
-          getCachedSession(shop),
-          fetchTrueInventory(admin, productId),
-        ]);
         const globalThreshold = settings?.lowStockThreshold ?? 5;
         const effectiveThreshold =
-          canUseFeature(storeSession?.plan, "perProductThresholds") && trueInventory?.customThreshold != null
-            ? trueInventory.customThreshold
+          canUseFeature(storeSession?.plan, "perProductThresholds") && trueProduct?.customThreshold != null
+            ? trueProduct.customThreshold
             : globalThreshold;
         const statusFor = (qty: number): "in_stock" | "low_stock" | "out_of_stock" =>
           qty <= 0 ? "out_of_stock" : qty <= effectiveThreshold ? "low_stock" : "in_stock";
 
-        for (const v of trackedVariants) {
-          const variantId = v.id?.toString();
+        for (const v of newlyTrackedVariants) {
+          const variantId = v.legacyResourceId;
           if (!variantId) continue;
-          const qty = trueInventory?.qtyByVariantId.get(variantId) ?? (v.inventory_quantity ?? 0);
+          const qty = v.inventoryQuantity;
+          const computedStatus = statusFor(qty);
 
-          await prisma.inventoryTracking.create({
-            data: {
+          console.log(`[Webhook:Products:PRODUCTS_UPDATE] Upserting tracking row: variantId=${variantId}, title="${v.title}", qty=${qty}, status=${computedStatus}`);
+
+          await prisma.inventoryTracking.upsert({
+            where: { shop_variantId: { shop, variantId: BigInt(variantId) } },
+            update: {
+              productTitle: titleToUse,
+              variantTitle: v.title ?? null,
+              sku: v.sku || null,
+              imageUrl,
+              imageAlt,
+              monitoringEnabled: true,
+            },
+            create: {
               shop,
               productId: BigInt(productId),
               variantId: BigInt(variantId),
-              productTitle: title,
+              productTitle: titleToUse,
               variantTitle: v.title ?? null,
               sku: v.sku || null,
               currentQuantity: qty,
               previousQuantity: qty,
-              inventoryStatus: statusFor(qty),
+              inventoryStatus: computedStatus,
               imageUrl,
               imageAlt,
+              monitoringEnabled: true,
             },
           });
         }
-        await syncInventoryItemMap(
-          shop,
-          storeSession?.plan,
-          trackedVariants
-            .filter((v) => v.id && v.inventory_item_id)
-            .map((v) => ({ inventoryItemId: v.inventory_item_id!, productId, variantId: v.id! })),
-        ).catch((err) => console.error("[Webhook] inventory_item_map sync failed:", err));
-        console.log(`[Webhook] Re-added product ${productId} (${title}) — ${trackedVariants.length} variant(s) for ${shop} after status change to ACTIVE`);
-        publishEvent(shop, ["products", "dashboard", "analytics"]).catch(() => {});
-        return new Response(null, { status: 200 });
       }
-    }
 
-    // Always sync title and image (whole-product fields) regardless of status change.
-    //
-    // tags/vendor are refreshed here too. They previously weren't, so local
-    // copies went stale until the shop's next full sync — harmless while
-    // they only fed a reporting split, but forecast rules can be scoped to
-    // a tag or vendor, and a stale copy there means ordering against the
-    // wrong rule. REST sends tags as a comma-separated string with spaces
-    // ("a, b"); normalized to match the sync path's join(",") form.
-    const rawTags: string | undefined = data?.tags;
-    const normalizedTags = typeof rawTags === "string"
-      ? (rawTags.split(",").map((t) => t.trim()).filter(Boolean).join(",") || null)
-      : undefined;
-    const rawVendor: string | undefined = data?.vendor;
-    await prisma.inventoryTracking.updateMany({
-      where: { shop, productId: BigInt(productId) },
-      data: {
-        ...(title ? { productTitle: title } : {}),
-        imageUrl,
-        imageAlt,
-        // Only written when the payload actually carried the field, so a
-        // partial payload can't blank out good data.
-        ...(normalizedTags !== undefined ? { tags: normalizedTags } : {}),
-        ...(typeof rawVendor === "string" ? { vendor: rawVendor.trim() || null } : {}),
-      },
-    });
+      // 5. Always sync whole-product fields (title, image, tags, vendor)
+      const tagsString = trueProduct
+        ? (trueProduct.tags.length > 0 ? trueProduct.tags.join(",") : null)
+        : (typeof data?.tags === "string" ? data.tags : undefined);
+      const vendorString = trueProduct
+        ? trueProduct.vendor
+        : (typeof data?.vendor === "string" ? data.vendor.trim() : undefined);
 
-    // SKU and variant title are per-variant — sync each variant present in the payload.
-    for (const v of variants) {
-      const variantId = v.id?.toString();
-      if (!variantId) continue;
       await prisma.inventoryTracking.updateMany({
-        where: { shop, variantId: BigInt(variantId) },
-        data: { sku: v.sku || null, variantTitle: v.title ?? null },
+        where: { shop, productId: BigInt(productId) },
+        data: {
+          ...(titleToUse ? { productTitle: titleToUse } : {}),
+          imageUrl,
+          imageAlt,
+          ...(tagsString !== undefined ? { tags: tagsString } : {}),
+          ...(vendorString !== undefined ? { vendor: vendorString } : {}),
+        },
       });
+
+      // 6. Sync SKU and variant title for tracked variants
+      for (const v of trackedVariants) {
+        const variantId = v.legacyResourceId;
+        if (!variantId) continue;
+        await prisma.inventoryTracking.updateMany({
+          where: { shop, variantId: BigInt(variantId) },
+          data: { sku: v.sku || null, variantTitle: v.title ?? null },
+        });
+      }
+
+      // 7. Sync inventory item map for all tracked variants
+      await syncInventoryItemMap(
+        shop,
+        storeSession?.plan,
+        trackedVariants
+          .filter((v) => v.legacyResourceId && v.inventoryItemId)
+          .map((v) => ({ inventoryItemId: v.inventoryItemId!, productId, variantId: v.legacyResourceId })),
+      ).catch((err) => console.error("[Webhook] inventory_item_map sync failed:", err));
+
+      // Always publish real-time update event so frontend updates instantly
+      console.log(`[Webhook:Products] ✔ Successfully synced product ${productId} (${titleToUse}) for ${shop}`);
+      invalidateShopCache(shop).catch(() => {});
+      publishEvent(shop, ["products", "product-detail", "dashboard", "analytics"]).catch(() => {});
     }
-    // Deliberately no publishEvent here — this branch only ever touches
-    // cosmetic fields (title/image/sku), never quantity/status, so there's
-    // no row to add/remove and nothing the existing inventory delta doesn't
-    // already cover. A live push here would force a full products-list
-    // refetch (Shopify GraphQL + DB) on every minor product edit for a
-    // benefit no merchant is likely to need instantly — title/image changes
-    // show up next time the page is loaded/navigated to instead.
   }
 
   } catch (err) {

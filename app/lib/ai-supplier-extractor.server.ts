@@ -1,5 +1,6 @@
 import type { AdminApiContext } from "@shopify/shopify-app-react-router/server";
 import { generateJSONResponse, geminiEnabled } from "./gemini.server";
+import { cleanPlatformUrl, type PlatformOption } from "./platform-orders";
 
 export type ExtractedSupplierData = {
   name: string;
@@ -22,6 +23,8 @@ export type MetafieldExtractionResult = {
   supplier: ExtractedSupplierData | null;
   explanation: string;
   remainingCredits?: number;
+  creditsUsed?: number;
+  creditsPercentUsed?: number;
   error?: string;
 };
 
@@ -79,22 +82,20 @@ Your task is to analyze Shopify product metadata and metafields to accurately id
 Rules:
 1. Examine all provided metafields (namespace, key, value, description) as well as the product's title, default vendor, and description.
 2. Look for explicit or implicit supplier & sourcing data:
-   - Supplier Company Name (e.g. from keys like 'supplier_name', 'vendor_details', 'manufacturer', 'source_factory', or JSON values)
-   - Sourcing Platform Product URL (e.g. AliExpress, Alibaba, 1688, Amazon, Taobao, Temu, or direct supplier URLs from 'supplier_url', 'source_url', 'product_url', 'vendor_link', etc.)
-   - Sourcing Platform Name (e.g. 'AliExpress', 'Alibaba', '1688', 'Amazon', 'Taobao', etc.)
-   - Contact Person Name
-   - Email address for orders/inquiries
-   - Phone number
-   - Supplier lead time (expressed in days or weeks; convert weeks to days: 2 weeks = 14)
-   - Payment terms (e.g. 'Net 30', 'Prepaid', 'Due on receipt')
-   - Website or catalogue URL
-   - Relevant supplier notes or reference codes
-3. If no specific supplier metafield exists but the product has a distinct 'vendor' (which is not just the store's own brand name), you may infer that vendor as the supplier name with moderate confidence (0.6).
-4. Return strict JSON matching this exact structure:
+   - Sourcing Platform Product URL or link (e.g. from keys like 'product', 'product_url', 'source_url', 'supplier_url', 'vendor_link', 'url', 'link', 'item_url', 'aliexpress', etc., or any value containing an HTTP/HTTPS URL).
+   - If a URL is found (e.g., AliExpress, Alibaba, 1688, Amazon, Taobao, Temu, eBay, Shein, Walmart, or any vendor website), extract it into "platformUrl" (or "website"), and set "platformName" to the detected platform (e.g. 'AliExpress', 'Alibaba', '1688', 'Amazon', 'Taobao', 'Temu', 'Other').
+   - Supplier Company Name (e.g. from keys like 'supplier_name', 'vendor_details', 'manufacturer', 'source_factory', or JSON values). If no explicit supplier name is provided but a product URL or platform URL is found, name the supplier after the platform (e.g. "AliExpress Supplier", "Alibaba Supplier", or the product's vendor name) rather than leaving it empty.
+   - Contact Person Name, Email, Phone number, Supplier lead time (days), Payment terms, Notes.
+3. Even if only a product sourcing URL is present in the metafields, set "hasSupplier": true with high confidence (0.9 - 1.0).
+4. CRITICAL DEDUPLICATION RULE:
+   - Do NOT return duplicate metafields or multiple entries with the exact same value or URL in "matchedMetafields".
+   - Pick ONLY ONE distinct, canonical metafield per unique link/value (maximum 3 total distinct metafields).
+   - Never output repetitive or redundant entries in "matchedMetafields".
+5. Return strict JSON matching this exact structure:
 {
   "hasSupplier": boolean,
   "confidence": number, // 0.0 to 1.0
-  "matchedMetafields": [ { "namespace": string, "key": string, "value": string } ],
+  "matchedMetafields": [ { "namespace": string, "key": string, "value": string } ], // Include only distinct, non-duplicate matching metafields (up to 3)
   "supplier": {
     "name": string,
     "email": string | null,
@@ -111,22 +112,152 @@ Rules:
 }
 `;
 
+function dedupeMatchedMetafields(
+  items: Array<{ namespace: string; key: string; value: string }>,
+): Array<{ namespace: string; key: string; value: string }> {
+  const seenValues = new Set<string>();
+  const seenKeys = new Set<string>();
+  const result: Array<{ namespace: string; key: string; value: string }> = [];
+
+  for (const m of items) {
+    if (!m || !m.value) continue;
+    const normVal = m.value.trim().toLowerCase();
+    const keyId = `${m.namespace}:${m.key}`.toLowerCase();
+
+    // If we've already matched this exact value/URL or this exact namespace:key, skip duplicate
+    if (seenValues.has(normVal) || seenKeys.has(keyId)) continue;
+
+    seenValues.add(normVal);
+    seenKeys.add(keyId);
+    result.push({
+      namespace: m.namespace,
+      key: m.key,
+      value: m.value,
+    });
+  }
+
+  return result.slice(0, 3);
+}
+
+function findDirectSupplierData(
+  product: { title: string; vendor: string | null; descriptionHtml?: string | null },
+  rawMetafields: Array<{ namespace: string; key: string; type: string; value: string; description: string | null }>,
+): {
+  matchedMetafields: Array<{ namespace: string; key: string; value: string }>;
+  supplier: ExtractedSupplierData | null;
+} | null {
+  const urlRegex = /(https?:\/\/[^\s"'<>]+)/gi;
+  const matchedMetafields: Array<{ namespace: string; key: string; value: string }> = [];
+  let foundUrl: string | null = null;
+  let foundPlatform: PlatformOption | null = null;
+  let foundSupplierName: string | null = null;
+
+  const addMatchedMetafield = (item: { namespace: string; key: string; value: string }) => {
+    const normVal = item.value.trim().toLowerCase();
+    const keyId = `${item.namespace}:${item.key}`.toLowerCase();
+    const exists = matchedMetafields.some(
+      (m) =>
+        m.value.trim().toLowerCase() === normVal ||
+        `${m.namespace}:${m.key}`.toLowerCase() === keyId,
+    );
+    if (!exists) {
+      matchedMetafields.push(item);
+    }
+  };
+
+  for (const m of rawMetafields) {
+    const keyLower = m.key.toLowerCase();
+    const val = (m.value || "").trim();
+
+    // Check if key is indicative of a supplier name
+    if (
+      keyLower.includes("supplier_name") ||
+      keyLower.includes("vendor_name") ||
+      keyLower.includes("manufacturer") ||
+      keyLower === "supplier" ||
+      keyLower === "vendor"
+    ) {
+      if (!val.startsWith("http") && val.length > 0) {
+        foundSupplierName = val;
+        addMatchedMetafield({ namespace: m.namespace, key: m.key, value: m.value });
+      }
+    }
+
+    // Check for URLs in value
+    const matches = val.match(urlRegex);
+    if (matches && matches.length > 0) {
+      const candidateUrl = matches[0];
+      const { cleanUrl, detectedPlatform } = cleanPlatformUrl(candidateUrl);
+      if (cleanUrl) {
+        foundUrl = cleanUrl;
+        foundPlatform = detectedPlatform;
+        addMatchedMetafield({ namespace: m.namespace, key: m.key, value: m.value });
+      }
+    } else if (
+      (keyLower.includes("product") ||
+        keyLower.includes("url") ||
+        keyLower.includes("link") ||
+        keyLower.includes("source") ||
+        keyLower.includes("supplier") ||
+        keyLower.includes("item")) &&
+      (val.startsWith("http://") ||
+        val.startsWith("https://") ||
+        val.includes("aliexpress") ||
+        val.includes("alibaba") ||
+        val.includes("1688") ||
+        val.includes("taobao") ||
+        val.includes("temu") ||
+        val.includes("amazon") ||
+        val.includes("ebay") ||
+        val.includes("shein") ||
+        val.includes("walmart"))
+    ) {
+      const { cleanUrl, detectedPlatform } = cleanPlatformUrl(val);
+      if (cleanUrl) {
+        foundUrl = cleanUrl;
+        foundPlatform = detectedPlatform;
+        addMatchedMetafield({ namespace: m.namespace, key: m.key, value: m.value });
+      }
+    }
+  }
+
+  // Also check product descriptionHtml if no URL found in metafields
+  if (!foundUrl && product.descriptionHtml) {
+    const descMatches = product.descriptionHtml.match(urlRegex);
+    if (descMatches) {
+      for (const rawUrl of descMatches) {
+        const { cleanUrl, detectedPlatform } = cleanPlatformUrl(rawUrl);
+        if (detectedPlatform && detectedPlatform !== "Other") {
+          foundUrl = cleanUrl;
+          foundPlatform = detectedPlatform;
+          break;
+        }
+      }
+    }
+  }
+
+  if (foundUrl || foundSupplierName) {
+    const name =
+      foundSupplierName ||
+      (foundPlatform && foundPlatform !== "Other" ? `${foundPlatform} Supplier` : product.vendor || "Supplier");
+    return {
+      matchedMetafields: dedupeMatchedMetafields(matchedMetafields),
+      supplier: {
+        name,
+        platformUrl: foundUrl,
+        platformName: foundPlatform ?? null,
+        website: !foundPlatform && foundUrl ? foundUrl : null,
+      },
+    };
+  }
+
+  return null;
+}
+
 export async function extractSupplierFromProductMetafields(
   admin: AdminApiContext,
   productId: string,
 ): Promise<MetafieldExtractionResult> {
-  if (!geminiEnabled()) {
-    return {
-      success: false,
-      hasSupplier: false,
-      confidence: 0,
-      matchedMetafields: [],
-      supplier: null,
-      explanation: "Stockly AI service is not configured. Please set GEMINI_API_KEY.",
-      error: "STOCKLY_AI_NOT_CONFIGURED",
-    };
-  }
-
   const numericProductId = productId.split("/").pop() ?? productId;
   const productGid = `gid://shopify/Product/${numericProductId}`;
 
@@ -181,15 +312,74 @@ export async function extractSupplierFromProductMetafields(
     description: e.node.description,
   }));
 
+  const directResult = findDirectSupplierData(product, rawMetafields);
+
+  if (!geminiEnabled()) {
+    if (directResult?.supplier) {
+      return {
+        success: true,
+        hasSupplier: true,
+        confidence: 0.9,
+        matchedMetafields: dedupeMatchedMetafields(directResult.matchedMetafields),
+        supplier: directResult.supplier,
+        explanation: "Detected product link and supplier from product metafields.",
+      };
+    }
+    return {
+      success: false,
+      hasSupplier: false,
+      confidence: 0,
+      matchedMetafields: [],
+      supplier: null,
+      explanation: "Stockly AI service is not configured. Please set GEMINI_API_KEY.",
+      error: "STOCKLY_AI_NOT_CONFIGURED",
+    };
+  }
+
+  // Deduplicate rawMetafields to avoid sending identical URLs or redundant keys to Gemini
+  const namespacePriority: Record<string, number> = {
+    stockly: 1,
+    custom: 2,
+    global: 3,
+    stock_alert: 4,
+  };
+
+  const seenValues = new Map<string, (typeof rawMetafields)[0]>();
+  for (const mf of rawMetafields) {
+    const trimmedVal = (mf.value || "").trim();
+    if (!trimmedVal) continue;
+
+    const existing = seenValues.get(trimmedVal);
+    if (existing) {
+      const existingPrio = namespacePriority[existing.namespace.toLowerCase()] ?? 99;
+      const currentPrio = namespacePriority[mf.namespace.toLowerCase()] ?? 99;
+      if (currentPrio < existingPrio) {
+        seenValues.set(trimmedVal, mf);
+      }
+    } else {
+      seenValues.set(trimmedVal, mf);
+    }
+  }
+
+  const seenKeys = new Set<string>();
+  const promptMetafields: typeof rawMetafields = [];
+  for (const mf of seenValues.values()) {
+    const keyId = `${mf.namespace}:${mf.key}`.toLowerCase();
+    if (!seenKeys.has(keyId)) {
+      seenKeys.add(keyId);
+      promptMetafields.push(mf);
+    }
+  }
+
   const prompt = `
-Analyze the following product metadata and metafields to detect supplier/manufacturer information:
+Analyze the following product metadata and metafields to detect supplier/manufacturer and sourcing link information:
 
 Product Title: "${product.title}"
 Product Vendor: "${product.vendor || ""}"
 Shopify Product ID: "${numericProductId}"
 
-Metafields Found (${rawMetafields.length}):
-${JSON.stringify(rawMetafields, null, 2)}
+Metafields Found (${promptMetafields.length}):
+${JSON.stringify(promptMetafields, null, 2)}
 `;
 
   try {
@@ -202,6 +392,16 @@ ${JSON.stringify(rawMetafields, null, 2)}
     }>(prompt, EXTRACTION_SYSTEM_INSTRUCTION);
 
     if (!aiResult) {
+      if (directResult?.supplier) {
+        return {
+          success: true,
+          hasSupplier: true,
+          confidence: 0.9,
+          matchedMetafields: dedupeMatchedMetafields(directResult.matchedMetafields),
+          supplier: directResult.supplier,
+          explanation: "Detected product sourcing link from product metafields.",
+        };
+      }
       return {
         success: false,
         hasSupplier: false,
@@ -218,15 +418,59 @@ ${JSON.stringify(rawMetafields, null, 2)}
       aiResult.supplier.leadTimeDays = Math.max(1, Math.min(180, Math.round(aiResult.supplier.leadTimeDays)));
     }
 
+    // Merge direct heuristic findings with AI result
+    let finalSupplier = aiResult.supplier;
+    if (!finalSupplier && directResult?.supplier) {
+      finalSupplier = directResult.supplier;
+    } else if (finalSupplier && directResult?.supplier) {
+      if (!finalSupplier.platformUrl && directResult.supplier.platformUrl) {
+        finalSupplier.platformUrl = directResult.supplier.platformUrl;
+        finalSupplier.platformName = finalSupplier.platformName || directResult.supplier.platformName;
+      }
+      if (!finalSupplier.name && directResult.supplier.name) {
+        finalSupplier.name = directResult.supplier.name;
+      }
+    }
+
+    if (finalSupplier && !finalSupplier.name) {
+      finalSupplier.name =
+        finalSupplier.platformName && finalSupplier.platformName !== "Other"
+          ? `${finalSupplier.platformName} Supplier`
+          : product.vendor || "Supplier";
+    }
+
+    const hasValidSupplier = Boolean(
+      aiResult.hasSupplier ||
+        directResult?.supplier ||
+        (finalSupplier && (finalSupplier.name || finalSupplier.platformUrl || finalSupplier.website)),
+    );
+
+    const rawMatched =
+      aiResult.matchedMetafields && aiResult.matchedMetafields.length > 0
+        ? aiResult.matchedMetafields
+        : directResult?.matchedMetafields ?? [];
+
+    const matchedMetafields = dedupeMatchedMetafields(rawMatched);
+
     return {
       success: true,
-      hasSupplier: Boolean(aiResult.hasSupplier && aiResult.supplier?.name),
-      confidence: aiResult.confidence ?? 0,
-      matchedMetafields: aiResult.matchedMetafields ?? [],
-      supplier: aiResult.hasSupplier ? aiResult.supplier : null,
-      explanation: aiResult.explanation ?? "Extraction completed.",
+      hasSupplier: hasValidSupplier,
+      confidence: hasValidSupplier ? Math.max(0.7, aiResult.confidence ?? 0.8) : (aiResult.confidence ?? 0),
+      matchedMetafields,
+      supplier: hasValidSupplier ? finalSupplier : null,
+      explanation: aiResult.explanation || (hasValidSupplier ? "Detected supplier data from product metafields." : "No supplier found in product metafields."),
     };
   } catch (err) {
+    if (directResult?.supplier) {
+      return {
+        success: true,
+        hasSupplier: true,
+        confidence: 0.9,
+        matchedMetafields: dedupeMatchedMetafields(directResult.matchedMetafields),
+        supplier: directResult.supplier,
+        explanation: "Detected product sourcing link from product metafields.",
+      };
+    }
     return {
       success: false,
       hasSupplier: false,

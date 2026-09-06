@@ -57,13 +57,13 @@ export const loader = ({ request }: LoaderFunctionArgs) =>
       const gqlQuery = search ? `title:*${search}* OR sku:*${search}*` : "status:active";
       const CATALOG_QUERY = `
         query SearchShopifyCatalog($query: String!) {
-          products(first: 25, query: $query) {
+          products(first: 10, query: $query) {
             edges {
               node {
                 id
                 title
                 featuredMedia { preview { image { url altText } } }
-                variants(first: 50) {
+                variants(first: 15) {
                   edges {
                     node {
                       id
@@ -76,14 +76,6 @@ export const loader = ({ request }: LoaderFunctionArgs) =>
                       inventoryItem {
                         id
                         unitCost { amount }
-                        inventoryLevels(first: 25) {
-                          edges {
-                            node {
-                              location { id name }
-                              quantities(names: ["available"]) { quantity }
-                            }
-                          }
-                        }
                       }
                     }
                   }
@@ -109,14 +101,6 @@ export const loader = ({ request }: LoaderFunctionArgs) =>
             const v = vEdge.node;
             const variantId = v.id.split("/").pop() || "";
             const vImage = v.image?.url || pImage;
-
-            const locations = (v.inventoryItem?.inventoryLevels?.edges ?? []).map((lEdge: any) => ({
-              inventoryItemId: v.inventoryItem?.id || "",
-              locationId: lEdge.node.location.id,
-              locationName: lEdge.node.location.name,
-              available: lEdge.node.quantities?.[0]?.quantity ?? 0,
-            }));
-
             const unitCostNum = parseFloat(v.inventoryItem?.unitCost?.amount ?? "");
 
             catalogProducts.push({
@@ -136,8 +120,16 @@ export const loader = ({ request }: LoaderFunctionArgs) =>
               compareAtPrice: v.compareAtPrice || null,
               supplierId: null,
               suggestedQuantity: 10,
-              locations,
+              locations: [],
             });
+          }
+        }
+
+        if (catalogProducts.length > 0) {
+          const variantIds = catalogProducts.map((p) => BigInt(p.variantId));
+          const variantLocations = await getVariantLocationsForPicker(admin, variantIds).catch(() => new Map());
+          for (const prod of catalogProducts) {
+            prod.locations = variantLocations.get(prod.variantId) || [];
           }
         }
 

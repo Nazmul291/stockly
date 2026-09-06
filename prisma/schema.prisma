@@ -156,6 +156,10 @@ model StoreSettings {
   supplierConfirmDays           Int       @default(7) @map("supplier_confirm_days")
   aiCreditsBalance              Int       @default(50) @map("ai_credits_balance")
   aiCreditsUsed                 Int       @default(0) @map("ai_credits_used")
+  aiDailyTokensUsed             Int       @default(0) @map("ai_daily_tokens_used")
+  aiDailyTokensDate             String?   @map("ai_daily_tokens_date") @db.VarChar(10)
+  aiRolloverTokens              Int       @default(0) @map("ai_rollover_tokens")
+  customAiDailyTokenLimit       Int?      @map("custom_ai_daily_token_limit")
   createdAt                     DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt                     DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 

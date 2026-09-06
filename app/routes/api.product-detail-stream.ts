@@ -10,7 +10,7 @@ export const loader = ({ request }: LoaderFunctionArgs) => {
   return authenticatedSingleShotJSON(request, async ({ admin, shop }) => {
     if (!productId) throw new Error("Missing product id.");
     const storeSession = await getCachedSession(shop);
-    const plan = storeSession?.plan ?? "basic";
+    const plan = storeSession?.plan ?? null;
     const detail = await getProductDetail(shop, productId, plan, admin);
     if (!detail) throw new Error("Product not found.");
     return detail;

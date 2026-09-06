@@ -117,7 +117,7 @@ export function MarketingChatWidget() {
           aria-expanded={isOpen}
           aria-label="Open Stockly AI Assistant"
         >
-          <span className="sa-chatTriggerIcon">💬</span>
+          <img src="/stockly-ai-logo.png" alt="Stockly AI" width="22" height="22" style={{ objectFit: "contain" }} />
           <span className="sa-chatTriggerLabel">Ask Stockly AI</span>
           <span className="sa-chatTriggerBadge">Online</span>
         </button>
@@ -130,7 +130,7 @@ export function MarketingChatWidget() {
           <div className="sa-chatHeader">
             <div className="sa-chatHeaderBrand">
               <div className="sa-chatHeaderAvatar">
-                <img src="/logo.png" alt="Stockly" width="28" height="28" />
+                <img src="/stockly-ai-logo.png" alt="Stockly AI" width="28" height="28" style={{ objectFit: "contain" }} />
                 <span className="sa-chatStatusDot" />
               </div>
               <div className="sa-chatHeaderText">
@@ -169,7 +169,7 @@ export function MarketingChatWidget() {
                 >
                   {m.role === "model" && (
                     <div className="sa-chatMsgAvatar">
-                      <img src="/logo.png" alt="Stockly" width="20" height="20" />
+                      <img src="/stockly-ai-logo.png" alt="Stockly AI" width="20" height="20" style={{ objectFit: "contain" }} />
                     </div>
                   )}
                   <div className="sa-chatMsgBubble">
@@ -184,7 +184,7 @@ export function MarketingChatWidget() {
               {isLoading && (
                 <div className="sa-chatMsg sa-chatMsgBot">
                   <div className="sa-chatMsgAvatar">
-                    <img src="/logo.png" alt="Stockly" width="20" height="20" />
+                    <img src="/stockly-ai-logo.png" alt="Stockly AI" width="20" height="20" style={{ objectFit: "contain" }} />
                   </div>
                   <div className="sa-chatMsgBubble sa-chatTypingBubble">
                     <span className="sa-chatDot" />

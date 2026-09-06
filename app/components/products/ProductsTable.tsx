@@ -85,7 +85,7 @@ export function ProductsTable({
   const products = useProductsStore((s) => s.data?.products) ?? [];
   const filter = useProductsStore((s) => s.filter);
   const supplierLeadTimeDays = useProductsStore((s) => s.data?.supplierLeadTimeDays) ?? 7;
-  const plan = useProductsStore((s) => s.data?.plan) ?? "basic";
+  const plan = useProductsStore((s) => s.data?.plan) ?? null;
   const showSupplierColumn = canUseFeature(plan, "purchaseOrders");
 
   if (!loading && products.length === 0) {

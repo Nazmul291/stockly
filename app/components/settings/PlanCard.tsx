@@ -3,18 +3,21 @@ import { useSettingsStore } from "../../stores/settings-store";
 
 export function PlanCard() {
   const loading = useSettingsStore((s) => s.data === null);
-  const plan = useSettingsStore((s) => s.data?.plan) ?? "basic";
+  const plan = useSettingsStore((s) => s.data?.plan) ?? null;
+  const hasPlan = Boolean(plan && plan !== "none");
   const isEnterprise = plan === "enterprise";
   const isPro = plan === "pro" || isEnterprise;
   const planName = getPlanLimits(plan).name;
   const maxProducts = getMaxProducts(plan);
-  const productsLabel = Number.isFinite(maxProducts) ? `Up to ${formatMaxProducts(maxProducts)} products` : "Unlimited products";
+  const productsLabel = hasPlan
+    ? (Number.isFinite(maxProducts) ? `Up to ${formatMaxProducts(maxProducts)} products` : "Unlimited products")
+    : "No products tracked";
   const features: { label: string; active: boolean }[] = [
-    { label: "Email alerts",                   active: true },
-    { label: "Inventory monitoring",            active: true },
-    { label: "Auto-hide out-of-stock",          active: true },
-    { label: "Shopify Flow triggers",           active: true },
-    { label: productsLabel, active: true },
+    { label: "Email alerts",                   active: hasPlan },
+    { label: "Inventory monitoring",            active: hasPlan },
+    { label: "Auto-hide out-of-stock",          active: hasPlan },
+    { label: "Shopify Flow triggers",           active: hasPlan },
+    { label: productsLabel, active: hasPlan },
     { label: "Slack Connect",                   active: canUseFeature(plan, "slackNotifications") },
     { label: "Klaviyo integration",             active: canUseFeature(plan, "klaviyoIntegration") },
     { label: "Multiple email recipients",       active: canUseFeature(plan, "multipleRecipients") },

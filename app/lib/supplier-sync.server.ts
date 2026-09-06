@@ -78,14 +78,14 @@ export async function linkSupplierToProduct(
           metafields: [
             {
               ownerId: productGid,
-              namespace: "stock_alert",
+              namespace: "stockly",
               key: "supplier_id",
               value: supplier.id,
               type: "single_line_text_field",
             },
             {
               ownerId: productGid,
-              namespace: "stock_alert",
+              namespace: "stockly",
               key: "supplier_name",
               value: supplier.name,
               type: "single_line_text_field",

@@ -95,7 +95,7 @@ export function ProductDetailHeader({
               }}
               title="Detect supplier details from Shopify product metafields using Stockly AI"
             >
-              <span>🤖</span>
+              <img src="/stockly-ai-logo.png" alt="Stockly AI" width="14" height="14" style={{ objectFit: "contain" }} />
               <span>AI Detect Supplier</span>
             </button>
           )}

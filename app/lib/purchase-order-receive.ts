@@ -37,6 +37,22 @@ export type RejectionInput = {
   note?: string;
 };
 
+// Calculate the total discrepancy count from a rejection input draft
+export function getRejectionTotal(rej?: RejectionInput): number {
+  if (!rej) return 0;
+  const d = Math.max(0, parseInt(rej.damaged || "0", 10) || 0);
+  const def = Math.max(0, parseInt(rej.defective || "0", 10) || 0);
+  const w = Math.max(0, parseInt(rej.wrongItem || "0", 10) || 0);
+  const m = Math.max(0, parseInt(rej.missing || "0", 10) || 0);
+  return d + def + w + m;
+}
+
+// Compute the auto-reduced accepted quantity based on arrival and entered discrepancies
+export function computeAutoAccepted(arrivalQty: number | string, rej?: RejectionInput): number {
+  const arrival = typeof arrivalQty === "number" ? arrivalQty : (parseInt(arrivalQty || "0", 10) || 0);
+  return Math.max(0, arrival - getRejectionTotal(rej));
+}
+
 // Total units already accounted for (received + rejected/damaged/defective/missing)
 export function totalAccounted(li: {
   quantityReceived: number;

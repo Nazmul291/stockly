@@ -6,12 +6,15 @@ import type { ProductPurchaseOrderRow } from "../../lib/product-detail.server";
 import { useProductDetailStore } from "../../stores/product-detail-store";
 import { StatusPill } from "../StatusPill";
 import { PLATFORM_THEME } from "../../lib/platform-orders";
+import { LineDiscrepancyModal } from "../purchase-orders/LineDiscrepancyModal";
 import {
   totalAccounted,
   remainingToReceive,
   isLineFullyReceived,
   isReceiveLocationMissing,
   buildReceiptDrafts,
+  getRejectionTotal,
+  computeAutoAccepted,
   type RejectionInput,
 } from "../../lib/purchase-order-receive";
 
@@ -63,15 +66,145 @@ export function ManagePurchaseOrderModal({
   const [terms, setTerms] = useState(po.terms ?? "");
   const [tagsInput, setTagsInput] = useState(po.tags.join(", "));
 
+  const [generatingNote, setGeneratingNote] = useState(false);
+  const [suggestingTags, setSuggestingTags] = useState(false);
+  const [poAiMsg, setPoAiMsg] = useState<{ type: "success" | "error" | "info"; text: string } | null>(null);
+
+  const TERMS_PRESETS = [
+    "Net 15",
+    "Net 30",
+    "Net 60",
+    "Due on Receipt",
+    "50% Upfront, 50% Delivery",
+    "PIA",
+    "COD",
+  ];
+
+  async function handleAiGenerateSupplierNote() {
+    setGeneratingNote(true);
+    setPoAiMsg(null);
+    try {
+      const res = await fetch("/api/ai-po-assistant", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "generate_note",
+          supplierName: po.supplierName,
+          terms: terms.trim() || undefined,
+          referenceNumber: referenceNumber.trim() || undefined,
+          orderType: po.orderType as any,
+          platformName: po.platformName || undefined,
+          items: po.lineItems.map((li) => ({
+            title: productTitle,
+            variantTitle: li.variantTitle,
+            sku: li.sku,
+            quantity: parseInt(lineEdits[li.id]?.quantityOrdered, 10) || li.quantityOrdered,
+            unitCost: parseFloat(lineEdits[li.id]?.unitCost) || li.unitCost,
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        setPoAiMsg({ type: "error", text: data.message || data.error || "Failed to generate note." });
+        return;
+      }
+      if (data.note) {
+        setSupplierNote(data.note);
+        setPoAiMsg({ type: "success", text: "✨ Generated professional supplier note!" });
+      }
+    } catch {
+      setPoAiMsg({ type: "error", text: "Network error contacting AI assistant." });
+    } finally {
+      setGeneratingNote(false);
+    }
+  }
+
+  async function handleAiSuggestTags() {
+    setSuggestingTags(true);
+    setPoAiMsg(null);
+    try {
+      const res = await fetch("/api/ai-po-assistant", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "suggest_tags",
+          supplierName: po.supplierName,
+          terms: terms.trim() || undefined,
+          referenceNumber: referenceNumber.trim() || undefined,
+          orderType: po.orderType as any,
+          platformName: po.platformName || undefined,
+          items: po.lineItems.map((li) => ({
+            title: productTitle,
+            variantTitle: li.variantTitle,
+            sku: li.sku,
+            quantity: parseInt(lineEdits[li.id]?.quantityOrdered, 10) || li.quantityOrdered,
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        setPoAiMsg({ type: "error", text: data.message || data.error || "Failed to suggest tags." });
+        return;
+      }
+      if (data.tags && Array.isArray(data.tags)) {
+        const current = tagsInput ? tagsInput.split(",").map((t) => t.trim()).filter(Boolean) : [];
+        const merged = Array.from(new Set([...current, ...data.tags]));
+        setTagsInput(merged.join(", "));
+        setPoAiMsg({ type: "success", text: `✨ Added ${data.tags.length} smart tag(s)!` });
+      }
+    } catch {
+      setPoAiMsg({ type: "error", text: "Network error suggesting tags." });
+    } finally {
+      setSuggestingTags(false);
+    }
+  }
+
+  const [arrivalEdits, setArrivalEdits] = useState<Record<string, string>>(() =>
+    Object.fromEntries(po.lineItems.map((li) => [li.id, String(remainingToReceive(li))])),
+  );
   const [quantities, setQuantities] = useState<Record<string, string>>(() =>
     Object.fromEntries(po.lineItems.map((li) => [li.id, String(remainingToReceive(li))])),
   );
   const [rejectionEdits, setRejectionEdits] = useState<Record<string, RejectionInput>>({});
-  const [openDiscrepancyFor, setOpenDiscrepancyFor] = useState<Record<string, boolean>>({});
+  const [activeDiscrepancyLine, setActiveDiscrepancyLine] = useState<ProductPurchaseOrderRow["lineItems"][0] | null>(null);
   const [copiedClaim, setCopiedClaim] = useState(false);
   const [locationEdits, setLocationEdits] = useState<Record<string, string>>(() =>
     Object.fromEntries(po.lineItems.map((li) => [li.id, li.locations.length === 1 ? li.locations[0].id : ""])),
   );
+
+  function handleArrivalChange(lineId: string, val: string, max: number) {
+    setArrivalEdits((prev) => ({ ...prev, [lineId]: val }));
+    const arrival = val.trim() === "" ? 0 : Math.max(0, parseInt(val, 10) || 0);
+    const rej = rejectionEdits[lineId];
+    const autoAccept = computeAutoAccepted(arrival, rej);
+    setQuantities((prev) => ({ ...prev, [lineId]: String(autoAccept) }));
+  }
+
+  function handleRejectionChange(
+    lineId: string,
+    field: "damaged" | "defective" | "wrongItem" | "missing" | "note",
+    val: string,
+    max: number,
+  ) {
+    setRejectionEdits((prev) => {
+      const current = prev[lineId] || {};
+      const updated = { ...current, [field]: val };
+
+      if (field !== "note") {
+        const arrivalVal = arrivalEdits[lineId];
+        const arrival = arrivalVal !== undefined && arrivalVal.trim() !== ""
+          ? Math.max(0, parseInt(arrivalVal, 10) || 0)
+          : max;
+        const autoAccept = computeAutoAccepted(arrival, updated);
+        setQuantities((rPrev) => ({
+          ...rPrev,
+          [lineId]: String(autoAccept),
+        }));
+      }
+
+      return { ...prev, [lineId]: updated };
+    });
+  }
 
   // Builds the same lineItems/supplier patch Save Changes and Order Now both
   // submit to the server, and applies it straight to the store so the row
@@ -271,36 +404,154 @@ export function ManagePurchaseOrderModal({
                 </>
               )}
 
-              <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 14 }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: 16, marginBottom: 18, padding: "16px 18px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 10 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingBottom: 8, borderBottom: "1px solid #edf2f7" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <span style={{ fontSize: 14 }}>📋</span>
+                    <p style={{ fontSize: 12.5, fontWeight: 700, color: "#0f172a", margin: 0, textTransform: "uppercase", letterSpacing: "0.03em" }}>
+                      Order Terms & Vendor Notes
+                    </p>
+                  </div>
+                </div>
+
+                {poAiMsg && (
+                  <div
+                    style={{
+                      fontSize: 12.5,
+                      padding: "8px 12px",
+                      borderRadius: 6,
+                      background: poAiMsg.type === "success" ? "#ecfdf5" : poAiMsg.type === "error" ? "#fef2f2" : "#f0f9ff",
+                      color: poAiMsg.type === "success" ? "#065f46" : poAiMsg.type === "error" ? "#991b1b" : "#0369a1",
+                      border: `1px solid ${poAiMsg.type === "success" ? "#a7f3d0" : poAiMsg.type === "error" ? "#fecaca" : "#bae6fd"}`,
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 6,
+                    }}
+                  >
+                    {poAiMsg.text}
+                  </div>
+                )}
+
                 <div>
-                  <label style={{ display: "block", fontSize: 12, color: "#6b7280", marginBottom: 4 }}>Reference number</label>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 6 }}>
+                    <label style={{ fontSize: 12.5, fontWeight: 600, color: "#1e293b" }}>Reference Number</label>
+                    <span style={{ fontSize: 11.5, color: "#64748b" }}>Supplier quote #, invoice #, or ERP reference</span>
+                  </div>
                   <input
-                    type="text" maxLength={255} value={referenceNumber} onChange={(e) => setReferenceNumber(e.target.value)}
-                    style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box" }}
+                    type="text"
+                    maxLength={255}
+                    placeholder="e.g. QT-8921 / INV-2026-X / QB-PO-102"
+                    value={referenceNumber}
+                    onChange={(e) => setReferenceNumber(e.target.value)}
+                    style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "8px 12px", fontSize: 13, background: "#fff", boxSizing: "border-box" }}
                   />
                 </div>
+
                 <div>
-                  <label style={{ display: "block", fontSize: 12, color: "#6b7280", marginBottom: 4 }}>Note to supplier</label>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                    <label style={{ fontSize: 12.5, fontWeight: 600, color: "#1e293b" }}>Note to Supplier</label>
+                    <button
+                      type="button"
+                      onClick={handleAiGenerateSupplierNote}
+                      disabled={generatingNote}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 5,
+                        background: "linear-gradient(135deg, #eff6ff 0%, #ede9fe 100%)",
+                        border: "1px solid #c7d2fe",
+                        borderRadius: 14,
+                        padding: "3px 10px",
+                        fontSize: 11.5,
+                        fontWeight: 600,
+                        color: "#4338ca",
+                        cursor: generatingNote ? "not-allowed" : "pointer",
+                        boxShadow: "0 1px 2px rgba(0,0,0,0.05)",
+                      }}
+                    >
+                      <img src="/stockly-ai-logo.png" alt="AI" style={{ width: 13, height: 13, objectFit: "contain" }} />
+                      {generatingNote ? "Generating Note…" : "Auto-Generate with AI"}
+                    </button>
+                  </div>
                   <textarea
-                    rows={2} maxLength={5000} value={supplierNote} onChange={(e) => setSupplierNote(e.target.value)}
-                    style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box", resize: "vertical" }}
+                    rows={3}
+                    maxLength={5000}
+                    placeholder="Instructions for packaging, delivery expectations, QC inspection, etc."
+                    value={supplierNote}
+                    onChange={(e) => setSupplierNote(e.target.value)}
+                    style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "9px 12px", fontSize: 13, lineHeight: 1.45, background: "#fff", boxSizing: "border-box", resize: "vertical" }}
                   />
                 </div>
-                <div style={{ display: "flex", gap: 10 }}>
-                  <div style={{ flex: 1 }}>
-                    <label style={{ display: "block", fontSize: 12, color: "#6b7280", marginBottom: 4 }}>Terms</label>
-                    <input
-                      type="text" value={terms} onChange={(e) => setTerms(e.target.value)}
-                      style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box" }}
-                    />
+
+                <div>
+                  <label style={{ display: "block", fontSize: 12.5, fontWeight: 600, color: "#1e293b", marginBottom: 6 }}>Payment Terms</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Net 30, Due on Receipt, 50% Upfront"
+                    value={terms}
+                    onChange={(e) => setTerms(e.target.value)}
+                    style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "8px 12px", fontSize: 13, background: "#fff", boxSizing: "border-box" }}
+                  />
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+                    {TERMS_PRESETS.map((p) => (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => setTerms(p)}
+                        style={{
+                          background: terms === p ? "#e0e7ff" : "#fff",
+                          color: terms === p ? "#3730a3" : "#475569",
+                          border: `1px solid ${terms === p ? "#a5b4fc" : "#cbd5e1"}`,
+                          borderRadius: 6,
+                          padding: "3px 8px",
+                          fontSize: 11,
+                          cursor: "pointer",
+                          fontWeight: terms === p ? 600 : 500,
+                        }}
+                      >
+                        {p}
+                      </button>
+                    ))}
                   </div>
-                  <div style={{ flex: 1 }}>
-                    <label style={{ display: "block", fontSize: 12, color: "#6b7280", marginBottom: 4 }}>Tags</label>
-                    <input
-                      type="text" placeholder="Comma separated" value={tagsInput} onChange={(e) => setTagsInput(e.target.value)}
-                      style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "6px 10px", fontSize: 13, boxSizing: "border-box" }}
-                    />
+                  <div style={{ marginTop: 8, padding: "8px 12px", background: "#f1f5f9", border: "1px solid #e2e8f0", borderRadius: 6, fontSize: 11.5, color: "#475569", lineHeight: 1.4, display: "flex", alignItems: "flex-start", gap: 6 }}>
+                    <span style={{ fontSize: 12, flexShrink: 0, marginTop: 1 }}>ℹ️</span>
+                    <span>Please contact your supplier to confirm payment terms before selecting. Stockly assumes no liability for commercial payment agreements.</span>
                   </div>
+                </div>
+
+                <div>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                    <label style={{ fontSize: 12.5, fontWeight: 600, color: "#1e293b" }}>Tags</label>
+                    <button
+                      type="button"
+                      onClick={handleAiSuggestTags}
+                      disabled={suggestingTags}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 5,
+                        background: "linear-gradient(135deg, #fdf4ff 0%, #fae8ff 100%)",
+                        border: "1px solid #f0abfc",
+                        borderRadius: 14,
+                        padding: "3px 10px",
+                        fontSize: 11.5,
+                        fontWeight: 600,
+                        color: "#86198f",
+                        cursor: suggestingTags ? "not-allowed" : "pointer",
+                        boxShadow: "0 1px 2px rgba(0,0,0,0.05)",
+                      }}
+                    >
+                      <img src="/stockly-ai-logo.png" alt="AI" style={{ width: 13, height: 13, objectFit: "contain" }} />
+                      {suggestingTags ? "Suggesting Tags…" : "AI Suggest Tags"}
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="Comma separated e.g. Rush, Restock"
+                    value={tagsInput}
+                    onChange={(e) => setTagsInput(e.target.value)}
+                    style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "8px 12px", fontSize: 13, background: "#fff", boxSizing: "border-box" }}
+                  />
                 </div>
               </div>
 
@@ -455,18 +706,78 @@ export function ManagePurchaseOrderModal({
                         </div>
                       ) : (
                         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                          <div style={{ display: "flex", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
+                            {/* Total Arrival */}
                             <label style={{ fontSize: 12, color: "#374151", fontWeight: 600 }}>
-                              Accept (Sellable Stock)
-                              <input
-                                type="number" min={0} max={remaining}
-                                value={quantities[li.id] ?? "0"}
-                                onChange={(e) => setQuantities((prev) => ({ ...prev, [li.id]: e.target.value }))}
-                                style={{ display: "block", width: 90, marginTop: 4, border: "1px solid #d1d5db", borderRadius: 6, padding: "5px 8px", fontSize: 13, fontWeight: 600 }}
-                              />
+                              Total Arrival
+                              <div style={{ display: "flex", alignItems: "center", gap: 4, marginTop: 4 }}>
+                                <input
+                                  type="number" min={0} max={remaining}
+                                  value={arrivalEdits[li.id] ?? String(remaining)}
+                                  onChange={(e) => handleArrivalChange(li.id, e.target.value, remaining)}
+                                  style={{ width: 75, border: "1px solid #d1d5db", borderRadius: 6, padding: "5px 8px", fontSize: 13, fontWeight: 600, textAlign: "right" }}
+                                  title="Total arriving units sent by supplier for this line"
+                                />
+                                <span style={{ fontSize: 11, color: "#9ca3af" }}>/ {remaining}</span>
+                              </div>
                             </label>
+
+                            {/* Discrepancy Status & Accept Breakdown or Report Button */}
+                            <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 170 }}>
+                              <span style={{ fontSize: 12, color: "#374151", fontWeight: 600 }}>Status & Issues</span>
+                              {getRejectionTotal(rejectionEdits[li.id]) > 0 ? (
+                                <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 6, padding: "4px 8px" }}>
+                                    <span style={{ fontSize: 11, color: "#166534", fontWeight: 700 }}>Accept:</span>
+                                    <span style={{ fontSize: 12.5, fontWeight: 800, color: "#15803d" }}>
+                                      {quantities[li.id] ?? "0"} units
+                                    </span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => setActiveDiscrepancyLine(li)}
+                                    style={{
+                                      background: "#fffbeb",
+                                      border: "1px solid #fde68a",
+                                      borderRadius: 5,
+                                      padding: "4px 8px",
+                                      fontSize: 11,
+                                      color: "#92400e",
+                                      fontWeight: 700,
+                                      cursor: "pointer",
+                                      display: "flex",
+                                      alignItems: "center",
+                                      justifyContent: "space-between",
+                                    }}
+                                  >
+                                    <span>⚠️ {getRejectionTotal(rejectionEdits[li.id])} Issues</span>
+                                    <span style={{ textDecoration: "underline", fontSize: 10.5 }}>Edit ✏️</span>
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveDiscrepancyLine(li)}
+                                  style={{
+                                    marginTop: 4,
+                                    background: "#f8fafc",
+                                    border: "1px dashed #cbd5e1",
+                                    borderRadius: 6,
+                                    padding: "6px 10px",
+                                    fontSize: 11.5,
+                                    color: "#4f46e5",
+                                    fontWeight: 600,
+                                    cursor: "pointer",
+                                    textAlign: "center",
+                                  }}
+                                >
+                                  + Report Damage / Defect
+                                </button>
+                              )}
+                            </div>
+
                             {li.locationId ? (
-                              <span style={{ fontSize: 12, color: "#6b7280", marginTop: 16 }}>{li.locationName ?? "Assigned location"}</span>
+                              <span style={{ fontSize: 12, color: "#6b7280", marginTop: 24 }}>{li.locationName ?? "Assigned location"}</span>
                             ) : (
                               <>
                                 {li.locations.length > 1 && (
@@ -485,94 +796,9 @@ export function ManagePurchaseOrderModal({
                                   </label>
                                 )}
                                 {li.locations.length === 0 && (
-                                  <span style={{ fontSize: 11, color: "#991b1b", marginTop: 16 }}>No location found</span>
+                                  <span style={{ fontSize: 11, color: "#991b1b", marginTop: 24 }}>No location found</span>
                                 )}
                               </>
-                            )}
-                          </div>
-
-                          {/* Expandable Discrepancy & Damage Inputs */}
-                          <div>
-                            <button
-                              type="button"
-                              onClick={() => setOpenDiscrepancyFor((prev) => ({ ...prev, [li.id]: !prev[li.id] }))}
-                              style={{
-                                background: "transparent",
-                                border: "none",
-                                padding: 0,
-                                fontSize: 11.5,
-                                color: openDiscrepancyFor[li.id] ? "#4f46e5" : "#6b7280",
-                                fontWeight: 600,
-                                cursor: "pointer",
-                                display: "flex",
-                                alignItems: "center",
-                                gap: 4,
-                              }}
-                            >
-                              <span>{openDiscrepancyFor[li.id] ? "▾ Hide Discrepancy Details" : "▸ + Report Damage / Defects / Shortage"}</span>
-                            </button>
-
-                            {openDiscrepancyFor[li.id] && (
-                              <div style={{ marginTop: 6, padding: 10, background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 6, display: "flex", flexDirection: "column", gap: 8 }}>
-                                <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6 }}>
-                                  <div>
-                                    <label style={{ display: "block", fontSize: 10.5, color: "#92400e", fontWeight: 700 }}>Damaged</label>
-                                    <input
-                                      type="number" min={0} max={remaining}
-                                      placeholder="0"
-                                      value={rejectionEdits[li.id]?.damaged ?? ""}
-                                      onChange={(e) => setRejectionEdits((prev) => ({ ...prev, [li.id]: { ...prev[li.id], damaged: e.target.value } }))}
-                                      style={{ width: "100%", border: "1px solid #fde68a", borderRadius: 4, padding: "3px 6px", fontSize: 12, boxSizing: "border-box" }}
-                                    />
-                                  </div>
-                                  <div>
-                                    <label style={{ display: "block", fontSize: 10.5, color: "#991b1b", fontWeight: 700 }}>Defective</label>
-                                    <input
-                                      type="number" min={0} max={remaining}
-                                      placeholder="0"
-                                      value={rejectionEdits[li.id]?.defective ?? ""}
-                                      onChange={(e) => setRejectionEdits((prev) => ({ ...prev, [li.id]: { ...prev[li.id], defective: e.target.value } }))}
-                                      style={{ width: "100%", border: "1px solid #fecaca", borderRadius: 4, padding: "3px 6px", fontSize: 12, boxSizing: "border-box" }}
-                                    />
-                                  </div>
-                                  <div>
-                                    <label style={{ display: "block", fontSize: 10.5, color: "#5b21b6", fontWeight: 700 }}>Wrong Item</label>
-                                    <input
-                                      type="number" min={0} max={remaining}
-                                      placeholder="0"
-                                      value={rejectionEdits[li.id]?.wrongItem ?? ""}
-                                      onChange={(e) => setRejectionEdits((prev) => ({ ...prev, [li.id]: { ...prev[li.id], wrongItem: e.target.value } }))}
-                                      style={{ width: "100%", border: "1px solid #ddd6fe", borderRadius: 4, padding: "3px 6px", fontSize: 12, boxSizing: "border-box" }}
-                                    />
-                                  </div>
-                                  <div>
-                                    <label style={{ display: "block", fontSize: 10.5, color: "#475569", fontWeight: 700 }}>Missing</label>
-                                    <input
-                                      type="number" min={0} max={remaining}
-                                      placeholder="0"
-                                      value={rejectionEdits[li.id]?.missing ?? ""}
-                                      onChange={(e) => setRejectionEdits((prev) => ({ ...prev, [li.id]: { ...prev[li.id], missing: e.target.value } }))}
-                                      style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 4, padding: "3px 6px", fontSize: 12, boxSizing: "border-box" }}
-                                    />
-                                  </div>
-                                </div>
-                                <div>
-                                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 3 }}>
-                                    <label style={{ fontSize: 10.5, color: "#6b7280", fontWeight: 600 }}>Rejection Note (Vendor Claim Context)</label>
-                                    <span style={{ fontSize: 10, color: "#9ca3af" }}>
-                                      {(rejectionEdits[li.id]?.note ?? "").length}/2000
-                                    </span>
-                                  </div>
-                                  <textarea
-                                    rows={2}
-                                    maxLength={2000}
-                                    placeholder="Explain damage, carrier crush, defect details, or barcode mismatch (up to 2000 chars)..."
-                                    value={rejectionEdits[li.id]?.note ?? ""}
-                                    onChange={(e) => setRejectionEdits((prev) => ({ ...prev, [li.id]: { ...prev[li.id], note: e.target.value } }))}
-                                    style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 4, padding: "4px 8px", fontSize: 11.5, boxSizing: "border-box", resize: "vertical" }}
-                                  />
-                                </div>
-                              </div>
                             )}
                           </div>
                         </div>
@@ -648,6 +874,34 @@ export function ManagePurchaseOrderModal({
           )}
         </div>
       </div>
+
+      {activeDiscrepancyLine && (
+        <LineDiscrepancyModal
+          isOpen={!!activeDiscrepancyLine}
+          onClose={() => setActiveDiscrepancyLine(null)}
+          itemTitle={productTitle || "Product"}
+          itemSubtitle={activeDiscrepancyLine.variantTitle}
+          sku={activeDiscrepancyLine.sku}
+          lineItemId={activeDiscrepancyLine.id}
+          purchaseOrderId={po.id}
+          poNumber={String(po.poNumber)}
+          isPlatformOrder={po.orderType === "platform" || !!po.platformName}
+          platformName={po.platformName}
+          platformUrl={po.platformUrl}
+          platformOrderId={po.platformOrderId}
+          supplierName={po.supplierName}
+          arrivalQuantity={
+            arrivalEdits[activeDiscrepancyLine.id] !== undefined && arrivalEdits[activeDiscrepancyLine.id].trim() !== ""
+              ? Math.max(0, parseInt(arrivalEdits[activeDiscrepancyLine.id], 10) || 0)
+              : remainingToReceive(activeDiscrepancyLine)
+          }
+          initialDiscrepancies={rejectionEdits[activeDiscrepancyLine.id]}
+          onSave={(discrepancy, autoAccepted) => {
+            setRejectionEdits((prev) => ({ ...prev, [activeDiscrepancyLine.id]: discrepancy }));
+            setQuantities((prev) => ({ ...prev, [activeDiscrepancyLine.id]: String(autoAccepted) }));
+          }}
+        />
+      )}
     </div>,
     document.body,
   );

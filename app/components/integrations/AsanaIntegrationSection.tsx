@@ -10,7 +10,7 @@ import { canUseFeature } from "../../lib/plan-limits";
 // project/section mappings live inline once connected.
 export function AsanaIntegrationSection() {
   const loading = useIntegrationsStore((s) => s.data === null);
-  const canAsana = canUseFeature(useIntegrationsStore((s) => s.data?.plan) ?? "basic", "asanaTaskCreation");
+  const canAsana = canUseFeature(useIntegrationsStore((s) => s.data?.plan) ?? null, "asanaTaskCreation");
   const connected = useIntegrationsStore((s) => s.data?.settings.asanaConnected) ?? false;
   const userName = useIntegrationsStore((s) => s.data?.settings.asanaUserName) ?? "";
   const workspaceName = useIntegrationsStore((s) => s.data?.settings.asanaWorkspaceName) ?? "";

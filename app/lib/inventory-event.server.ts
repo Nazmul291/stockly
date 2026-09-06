@@ -1,5 +1,5 @@
 import prisma from "../db.server";
-import { getCachedSession } from "./shop-cache.server";
+import { getCachedSession, invalidateShopCache } from "./shop-cache.server";
 import { unauthenticated } from "../shopify.server";
 import { sendRestockAlert, sendBackInStockNotifications } from "./notifications";
 import { realVariantTitle } from "./variant-display";
@@ -16,6 +16,8 @@ import { PRODUCT_METAFIELDS_QUERY } from "./graphql";
 import { computeStockOutDays } from "./velocity.server";
 import { fireOutboundWebhook } from "./outbound-webhook.server";
 import { canUseFeature } from "./plan-limits";
+import { canAddProduct } from "./plan-enforcement";
+import { syncInventoryItemMap } from "./inventory-item-map.server";
 import { publishEvent } from "./broadcast.server";
 import { Prisma } from "@prisma/client";
 
@@ -61,8 +63,11 @@ type ProductMetafieldsQueryResponse = {
   data?: {
     product: {
       customThreshold: { id: string; value: string } | null;
+      customThresholdLegacy: { id: string; value: string } | null;
       autoHide: { id: string; value: string } | null;
+      autoHideLegacy: { id: string; value: string } | null;
       autoRepublish: { id: string; value: string } | null;
+      autoRepublishLegacy: { id: string; value: string } | null;
     } | null;
   };
 };
@@ -141,13 +146,15 @@ export async function processInventoryEvent(data: InventoryEventJobData): Promis
 
   if (!variantId || !productId) {
     console.warn(
-      `[InventoryEvent] Could not resolve variant/product for inventoryItem ${inventoryItemId} on ${shop}`,
+      `[InventoryEvent] ❌ Could not resolve variant/product for inventoryItem ${inventoryItemId} on ${shop}`,
     );
     return;
   }
 
+  console.log(`[InventoryEvent] Resolved item ${inventoryItemId} => product ${productId}, variant ${variantId} ("${variant?.title}"), qty=${variant?.inventoryQuantity}`);
+
   // ── 2. DB lookups ─────────────────────────────────────────────────────────
-  const [existingTracking, settings, storeSession] = await Promise.all([
+  const [dbTracking, settings, storeSession] = await Promise.all([
     prisma.inventoryTracking.findUnique({
       where: { shop_variantId: { shop, variantId: BigInt(variantId) } },
     }),
@@ -155,18 +162,49 @@ export async function processInventoryEvent(data: InventoryEventJobData): Promis
     getCachedSession(shop),
   ]);
 
-  if (!existingTracking) {
-    console.log(`[InventoryEvent] Variant ${variantId} not tracked in DB for ${shop} — skipping`);
-    return;
-  }
   if (!storeSession?.plan) {
-    console.log(`[InventoryEvent] No active plan for ${shop} — skipping`);
+    console.log(`[InventoryEvent] ❌ No active plan for ${shop} — skipping`);
     return;
   }
   if (!settings) {
-    console.warn(`[InventoryEvent] No store settings found for ${shop} — skipping`);
+    console.warn(`[InventoryEvent] ❌ No store settings found for ${shop} — skipping`);
     return;
   }
+
+  let existingTracking = dbTracking;
+  if (!existingTracking) {
+    const { canAdd } = await canAddProduct(shop);
+    if (!canAdd) {
+      console.log(`[InventoryEvent] Variant ${variantId} not tracked in DB and plan limit reached for ${shop} — skipping`);
+      return;
+    }
+    const globalThreshold = settings.lowStockThreshold ?? 5;
+    const initialQty = variant?.inventoryQuantity ?? 0;
+    const initialStatus = (initialQty <= 0) ? "out_of_stock" : (initialQty <= globalThreshold) ? "low_stock" : "in_stock";
+    console.log(`[InventoryEvent] Creating initial tracking row for variant ${variantId} (qty=${initialQty}, status=${initialStatus})`);
+    existingTracking = await prisma.inventoryTracking.create({
+      data: {
+        shop,
+        productId: BigInt(productId),
+        variantId: BigInt(variantId),
+        productTitle: variant?.title && variant.title !== "Default Title" ? `${product?.handle ?? "Product"} - ${variant.title}` : (product?.handle ?? "Product"),
+        variantTitle: variant?.title ?? null,
+        currentQuantity: initialQty,
+        previousQuantity: initialQty,
+        inventoryStatus: initialStatus,
+        imageUrl: productImageUrl,
+        monitoringEnabled: true,
+      },
+    });
+    await syncInventoryItemMap(shop, storeSession.plan, [{
+      inventoryItemId,
+      productId,
+      variantId,
+    }]).catch(() => {});
+    invalidateShopCache(shop).catch(() => {});
+    publishEvent(shop, ["products", "product-detail", "dashboard", "analytics"]).catch(() => {});
+  }
+
   if (!existingTracking.monitoringEnabled) {
     console.log(
       `[InventoryEvent] Monitoring disabled for variant ${variantId} (${existingTracking.productTitle}) on ${shop} — skipping`,
@@ -227,10 +265,13 @@ export async function processInventoryEvent(data: InventoryEventJobData): Promis
       const json: ProductMetafieldsQueryResponse = await res.json();
       const p = json.data?.product;
       if (p) {
+        const rawCustom = p.customThreshold?.value ?? p.customThresholdLegacy?.value;
+        const rawHide = p.autoHide?.value ?? p.autoHideLegacy?.value;
+        const rawRepublish = p.autoRepublish?.value ?? p.autoRepublishLegacy?.value;
         productMeta = {
-          customThreshold: p.customThreshold?.value ? parseInt(p.customThreshold.value) : null,
-          autoHide: p.autoHide?.value !== undefined ? p.autoHide.value === "true" : null,
-          autoRepublish: p.autoRepublish?.value !== undefined ? p.autoRepublish.value === "true" : null,
+          customThreshold: rawCustom ? parseInt(rawCustom) : null,
+          autoHide: rawHide !== undefined ? rawHide === "true" : null,
+          autoRepublish: rawRepublish !== undefined ? rawRepublish === "true" : null,
         };
       }
       metafieldCache.set(cacheMetaKey, { data: productMeta, expiresAt: Date.now() + 5 * 60 * 1000 });
@@ -266,6 +307,7 @@ export async function processInventoryEvent(data: InventoryEventJobData): Promis
   if (qtyChanged) {
     const effectiveDailySales = existingTracking.manualDailySales ?? existingTracking.avgDailySales;
     const newStockOutDays = computeStockOutDays(newQty, effectiveDailySales);
+    console.log(`[InventoryEvent] Updating DB tracking: id=${existingTracking.id}, prevQty=${previousQty}, newQty=${newQty}, newStatus=${newStatus}`);
     await prisma.inventoryTracking.update({
       where: { id: existingTracking.id },
       data: {
@@ -276,6 +318,8 @@ export async function processInventoryEvent(data: InventoryEventJobData): Promis
         ...(effectiveDailySales ? { stockOutDays: newStockOutDays } : {}),
       },
     });
+    console.log(`[InventoryEvent] ✔ Successfully updated variant ${variantId} in DB and broadcasting SSE`);
+    invalidateShopCache(shop).catch(() => {});
     publishEvent(shop, ["products", "dashboard", "analytics", "product-detail"], {
       productId,
       variantId,
@@ -336,7 +380,7 @@ export async function processInventoryEvent(data: InventoryEventJobData): Promis
   // ── 7. Build shared context objects ──────────────────────────────────────
   const storeCtx = {
     shop,
-    plan: storeSession?.plan ?? "basic",
+    plan: storeSession?.plan ?? "none",
     email: storeSession?.email ?? null,
   };
   const settingsCtx = {

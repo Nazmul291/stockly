@@ -1241,10 +1241,6 @@ export async function sendPurchaseOrderEmail(shop: string, purchaseOrderId: stri
   // deliberately issues a fresh window.
   const confirmDays = settings?.supplierConfirmDays ?? DEFAULT_CONFIRM_DAYS;
   const deadline = confirmationDeadline(new Date(), confirmDays);
-  await prisma.purchaseOrder.update({
-    where: { id: po.id },
-    data: { confirmationExpiresAt: deadline },
-  });
 
   const { subject, html } = getPurchaseOrderEmailTemplate(
     // The confirm link turns "reply and tell us" into one click, and is what
@@ -1276,6 +1272,10 @@ export async function sendPurchaseOrderEmail(shop: string, purchaseOrderId: stri
       text: htmlToPlainText(html),
     });
     console.log(`[Notifications] PO #${po.poNumber} sent to ${po.supplier.email} for ${shop}${bcc ? ` (bcc: ${bcc})` : ''}`);
+    await prisma.purchaseOrder.update({
+      where: { id: po.id },
+      data: { confirmationExpiresAt: deadline, sentToSupplierAt: new Date() },
+    });
     return { success: true };
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Failed to send email.';
@@ -1283,3 +1283,138 @@ export async function sendPurchaseOrderEmail(shop: string, purchaseOrderId: stri
     return { success: false, error: message };
   }
 }
+
+export type DiscrepancyClaimData = {
+  purchaseOrderId: string;
+  lineItemId?: string;
+  productTitle: string;
+  variantTitle?: string | null;
+  sku?: string | null;
+  arrivalQuantity: number;
+  quantityDamaged?: number;
+  quantityDefective?: number;
+  quantityWrongItem?: number;
+  quantityMissing?: number;
+  rejectionNote?: string | null;
+};
+
+export async function sendDiscrepancyClaimEmail(
+  shop: string,
+  data: DiscrepancyClaimData,
+): Promise<{ success: boolean; error?: string }> {
+  const [po, settings, shopIdentity] = await Promise.all([
+    prisma.purchaseOrder.findFirst({
+      where: { id: data.purchaseOrderId, shop },
+      include: { supplier: true },
+    }),
+    prisma.storeSettings.findUnique({ where: { shop } }),
+    getShopIdentity(shop),
+  ]);
+
+  if (!po) return { success: false, error: "Purchase order not found." };
+  if (!po.supplier) {
+    return {
+      success: false,
+      error: "Platform purchase orders cannot be sent via supplier email. Please submit a dispute directly on the platform.",
+    };
+  }
+  if (!po.supplier.email) {
+    return {
+      success: false,
+      error: "Supplier has no email on file. Add one to the supplier record.",
+    };
+  }
+
+  const storeName = settings?.brandSenderName || shopIdentity.name || shop.replace(".myshopify.com", "");
+  const replyTo = shopIdentity.email || settings?.notificationEmail || undefined;
+  const bcc = settings?.notificationEmail || undefined;
+
+  const totalIssues =
+    (data.quantityDamaged || 0) +
+    (data.quantityDefective || 0) +
+    (data.quantityWrongItem || 0) +
+    (data.quantityMissing || 0);
+
+  const subject = `[Discrepancy / Damage Claim] PO #${po.poNumber} — ${data.productTitle} (${totalIssues} unit${totalIssues !== 1 ? "s" : ""} affected)`;
+
+  const itemDetailsHtml = `
+    <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:16px; margin:20px 0;">
+      <h3 style="margin:0 0 10px 0; color:#0f172a; font-size:16px;">Product Information</h3>
+      <p style="margin:4px 0; font-size:14px; color:#334155;"><strong>Product:</strong> ${data.productTitle}</p>
+      ${data.variantTitle && data.variantTitle !== "Default Title" ? `<p style="margin:4px 0; font-size:14px; color:#334155;"><strong>Variant:</strong> ${data.variantTitle}</p>` : ""}
+      ${data.sku ? `<p style="margin:4px 0; font-size:14px; color:#334155;"><strong>SKU:</strong> ${data.sku}</p>` : ""}
+      <p style="margin:4px 0; font-size:14px; color:#334155;"><strong>Total Arrived:</strong> ${data.arrivalQuantity} units</p>
+    </div>
+
+    <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:16px; margin:20px 0;">
+      <h3 style="margin:0 0 10px 0; color:#92400e; font-size:16px;">Reported Discrepancies (${totalIssues} units)</h3>
+      <table style="width:100%; border-collapse:collapse; font-size:13.5px;">
+        ${(data.quantityDamaged || 0) > 0 ? `<tr><td style="padding:4px 0; color:#92400e; font-weight:600;">📦 Damaged / Crushed:</td><td style="padding:4px 0; text-align:right; font-weight:700; color:#92400e;">${data.quantityDamaged} units</td></tr>` : ""}
+        ${(data.quantityDefective || 0) > 0 ? `<tr><td style="padding:4px 0; color:#991b1b; font-weight:600;">⚠️ Defective / QC Failed:</td><td style="padding:4px 0; text-align:right; font-weight:700; color:#991b1b;">${data.quantityDefective} units</td></tr>` : ""}
+        ${(data.quantityWrongItem || 0) > 0 ? `<tr><td style="padding:4px 0; color:#5b21b6; font-weight:600;">🔀 Wrong Item / SKU Mismatch:</td><td style="padding:4px 0; text-align:right; font-weight:700; color:#5b21b6;">${data.quantityWrongItem} units</td></tr>` : ""}
+        ${(data.quantityMissing || 0) > 0 ? `<tr><td style="padding:4px 0; color:#475569; font-weight:600;">❓ Missing / Short-Shipped:</td><td style="padding:4px 0; text-align:right; font-weight:700; color:#475569;">${data.quantityMissing} units</td></tr>` : ""}
+      </table>
+    </div>
+
+    ${data.rejectionNote ? `
+      <div style="background:#f1f5f9; border-left:4px solid #4f46e5; border-radius:4px; padding:14px 16px; margin:20px 0;">
+        <h4 style="margin:0 0 6px 0; color:#1e293b; font-size:14px;">Inspection & Claim Notes:</h4>
+        <p style="margin:0; font-size:13.5px; color:#334155; line-height:1.6; white-space:pre-wrap;">${data.rejectionNote}</p>
+      </div>
+    ` : ""}
+
+    <p style="font-size:14px; color:#334155; line-height:1.6; margin-top:20px;">
+      Please review these shipment discrepancies and advise on the next steps (credit memo, refund, or replacement shipment for the affected units).
+    </p>
+  `;
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <meta charset="utf-8">
+        <style>
+          body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1e293b; background-color: #f8fafc; margin: 0; padding: 20px; }
+          .container { max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 8px; border: 1px solid #e2e8f0; padding: 24px; }
+          .header { border-bottom: 2px solid #e2e8f0; padding-bottom: 16px; margin-bottom: 20px; }
+          .footer { margin-top: 30px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: 12px; color: #64748b; text-align: center; }
+        </style>
+      </head>
+      <body>
+        <div class="container">
+          <div class="header">
+            <h2 style="margin:0; color:#0f172a; font-size:20px;">${storeName}</h2>
+            <p style="margin:4px 0 0 0; color:#64748b; font-size:13px;">Receiving Inspection Discrepancy Notice · PO #${po.poNumber}</p>
+          </div>
+          <p style="font-size:14.5px; color:#334155;">Hello ${po.supplier.name || "Supplier Team"},</p>
+          <p style="font-size:14px; color:#334155; line-height:1.6;">
+            During the warehouse receiving inspection for <strong>Purchase Order #${po.poNumber}</strong>, issues were identified with the following line item:
+          </p>
+          ${itemDetailsHtml}
+          <div class="footer">
+            <p style="margin:0;">Sent on behalf of ${storeName} by Stockly Inventory Management.</p>
+          </div>
+        </div>
+      </body>
+    </html>
+  `;
+
+  try {
+    await transporter.sendMail({
+      from: { name: `${storeName} via Stockly`, address: process.env.EMAIL_USER || 'noreply@nazmulcodes.org' },
+      to: po.supplier.email,
+      replyTo,
+      bcc,
+      subject,
+      html,
+      text: htmlToPlainText(html),
+    });
+    console.log(`[Notifications] Discrepancy claim for PO #${po.poNumber} sent to ${po.supplier.email} for ${shop}`);
+    return { success: true };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Failed to send claim email.';
+    console.error(`[Notifications] Discrepancy claim for PO #${po.poNumber} failed:`, err);
+    return { success: false, error: message };
+  }
+}
+

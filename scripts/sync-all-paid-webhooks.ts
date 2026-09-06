@@ -11,6 +11,7 @@ import "dotenv/config";
 import prisma from "../app/db.server";
 import { unauthenticated } from "../app/shopify.server";
 import { registerPaidWebhooks, revokePaidWebhooks } from "../app/lib/webhook-manager.server";
+import { getPromotionalStatus } from "../app/services/promotions.server";
 import type { PlanKey } from "../app/lib/billing-plans";
 
 async function main() {
@@ -28,9 +29,10 @@ async function main() {
 
   for (const session of sessions) {
     const { shop, plan } = session;
-    const isPaid = Boolean(plan && ["basic", "pro", "enterprise"].includes(plan));
+    const promo = await getPromotionalStatus(shop).catch(() => ({ isPromotionalActive: false }));
+    const isPaid = Boolean((plan && ["basic", "pro", "enterprise"].includes(plan)) || promo.isPromotionalActive);
 
-    console.log(`\n[WebhookSync] Processing ${shop} (Plan: ${plan || "none"})...`);
+    console.log(`\n[WebhookSync] Processing ${shop} (Plan: ${plan || "none"}, PromoActive: ${promo.isPromotionalActive})...`);
 
     try {
       const { admin } = await unauthenticated.admin(shop);

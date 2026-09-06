@@ -10,6 +10,7 @@ import { canUseFeature } from "../lib/plan-limits";
 import { PRODUCT_INVENTORY_QUERY, INVENTORY_ITEM_UPDATE_MUTATION, METAFIELDS_SET_MUTATION, METAFIELDS_DELETE_MUTATION } from "../lib/graphql";
 import { syncInventoryItemMap, deleteInventoryItemMapForProducts } from "../lib/inventory-item-map.server";
 import { syncSingleProduct } from "../lib/velocity.server";
+import { publishEvent } from "../lib/broadcast.server";
 import type { ProductDetailData } from "../lib/product-detail.server";
 import { useProductDetailStore, type ProductDetailStore } from "../stores/product-detail-store";
 import { useLiveEventsStore } from "../stores/live-events-store";
@@ -35,7 +36,7 @@ import type { ProductRow } from "../components/products/ProductEditModal";
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
   const storeSession = await getCachedSession(session.shop);
-  const plan = storeSession?.plan ?? "basic";
+  const plan = storeSession?.plan ?? null;
   const productId = params.productId as string;
 
   return { productId, plan };
@@ -71,7 +72,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
   const shop = session.shop;
   const storeSession = await getCachedSession(shop);
-  const plan = storeSession?.plan ?? "basic";
+  const plan = storeSession?.plan ?? null;
   const productId = params.productId as string;
 
   const form = await request.formData();
@@ -81,6 +82,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     try {
       const syncResult = await syncSingleProduct(shop, admin, productId);
       await invalidateShopCache(shop);
+      await publishEvent(shop, ["products", "product-detail", "dashboard", "analytics"]);
       return Response.json({
         success: true,
         message: `Synced ${syncResult.productTitle} with Shopify (${syncResult.variantsSynced} variant${syncResult.variantsSynced === 1 ? "" : "s"})`,
@@ -281,7 +283,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
         variables: {
           metafields: [{
             ownerId: `gid://shopify/Product/${productId}`,
-            namespace: "stock_alert",
+            namespace: "stockly",
             key: "pricing_rule",
             type: "json",
             value: JSON.stringify({ enabled: pricingRuleEnabled, type: pricingRuleType, value: pricingRuleValue }),
@@ -302,12 +304,12 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       const ownerId = `gid://shopify/Product/${productId}`;
 
       const metafieldsToSet: MetafieldInput[] = [
-        { ownerId, namespace: "stock_alert", key: "auto_hide", value: String(autoHide), type: "boolean" },
-        { ownerId, namespace: "stock_alert", key: "auto_republish", value: String(autoRepublish), type: "boolean" },
+        { ownerId, namespace: "stockly", key: "auto_hide", value: String(autoHide), type: "boolean" },
+        { ownerId, namespace: "stockly", key: "auto_republish", value: String(autoRepublish), type: "boolean" },
       ];
 
       if (!isNaN(parsedCustomThreshold) && parsedCustomThreshold >= 0) {
-        metafieldsToSet.push({ ownerId, namespace: "stock_alert", key: "custom_threshold", value: String(parsedCustomThreshold), type: "number_integer" });
+        metafieldsToSet.push({ ownerId, namespace: "stockly", key: "custom_threshold", value: String(parsedCustomThreshold), type: "number_integer" });
       }
 
       try {
@@ -322,7 +324,12 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       if (customThresholdRaw === "" && customThresholdMetafieldId) {
         try {
           await admin.graphql(METAFIELDS_DELETE_MUTATION, {
-            variables: { metafields: [{ ownerId, namespace: "stock_alert", key: "custom_threshold" }] },
+            variables: {
+              metafields: [
+                { ownerId, namespace: "stockly", key: "custom_threshold" },
+                { ownerId, namespace: "stock_alert", key: "custom_threshold" },
+              ],
+            },
           });
         } catch {
           // Non-critical
@@ -330,7 +337,8 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       }
     }
 
-    invalidateShopCache(shop);
+    await invalidateShopCache(shop);
+    await publishEvent(shop, ["products", "product-detail", "dashboard", "analytics"]);
 
     if (errors.length > 0) return { error: errors.join(" | ") };
     return { success: true as const, message: "Product settings saved." };
@@ -406,7 +414,7 @@ const PLACEHOLDER_PRODUCT: ProductRow = {
 // placeholder data. The Create Purchase Order button doesn't have this
 // problem — it opens CreatePurchaseOrderModal, which isn't mounted at all
 // until `data` (and therefore its `preselect` rows) is actually ready.
-function ProductDetailContent({ plan }: { plan: string }) {
+function ProductDetailContent({ plan }: { plan: string | null }) {
   const data = useProductDetailStore((s) => s.data);
   const loading = data === null;
   const canPerProductThreshold = canUseFeature(plan, "perProductThresholds");

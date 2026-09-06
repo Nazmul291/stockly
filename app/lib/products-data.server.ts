@@ -163,7 +163,7 @@ export async function loadProductsData({ admin, shop, search, after, filter: raw
   // entirely for plans that can never use it, instead of unconditionally
   // querying suppliers on every products-page load regardless of plan.
   const storeSession = await getCachedSession(shop);
-  const plan = storeSession?.plan ?? "basic";
+  const plan = storeSession?.plan ?? "none";
   const canManageSupplier = canUseFeature(plan, "purchaseOrders");
 
   const [settings, shopSyncState, supplierRows] = await Promise.all([

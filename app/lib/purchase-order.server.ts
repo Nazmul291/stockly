@@ -620,6 +620,8 @@ export async function searchTrackedProducts(shop: string, opts: { search?: strin
               OR: [
                 { productTitle: { contains: search, mode: "insensitive" } },
                 { sku: { contains: search, mode: "insensitive" } },
+                { variantTitle: { contains: search, mode: "insensitive" } },
+                { tags: { contains: search, mode: "insensitive" } },
               ],
             }
           : {}),

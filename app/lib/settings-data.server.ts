@@ -49,7 +49,7 @@ type SettingsValues = {
 
 export type SettingsData = {
   shop: string;
-  plan: string;
+  plan: string | null;
   // Cached from the Admin API (see shop-cache.server.ts) — null on a fetch
   // failure, never a fabricated placeholder. The "Sync now" action in
   // StoreInformationSection force-refreshes these ahead of their normal 24h
@@ -91,7 +91,7 @@ export async function loadSettingsData(shop: string, admin?: AdminApiContext): P
 
   return {
     shop,
-    plan: storeSession?.plan ?? "basic",
+    plan: storeSession?.plan ?? null,
     storeName,
     storeEmail,
     locations: locationsResult,
