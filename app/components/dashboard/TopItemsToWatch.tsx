@@ -44,6 +44,20 @@ export function TopItemsToWatch() {
   const products = useDashboardStore((s) => s.data?.atRiskProducts) ?? [];
   const rows = (loading ? PLACEHOLDER_ROWS : products).slice(0, VISIBLE_ROWS);
 
+  if (!loading && products.length === 0) {
+    return (
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minHeight: 180, gap: 8, textAlign: "center", padding: "16px 0" }}>
+        <div style={{ width: 44, height: 44, borderRadius: "50%", background: "#e2f5ea", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20 }}>
+          🎉
+        </div>
+        <div style={{ fontSize: 14, fontWeight: 700, color: "#15151f" }}>All inventory healthy</div>
+        <div style={{ fontSize: 12.5, color: "#8b8a9c", maxWidth: 240, lineHeight: 1.4 }}>
+          No products are currently low or out of stock.
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       {rows.map((p) => {

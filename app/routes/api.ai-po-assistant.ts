@@ -50,24 +50,63 @@ async function getAuthShopAndPlan(request: Request): Promise<{ shop: string; pla
   }
 }
 
+function cleanGeneratedSupplierNote(rawText: string | undefined | null, fallback: string): string {
+  if (!rawText || !rawText.trim()) return fallback;
+
+  let text = rawText.trim();
+
+  // Strip leading/trailing surrounding quotes
+  text = text.replace(/^["'“”«»]+|["'“”«»]+$/g, "").trim();
+
+  // Strip markdown headers like #, ##, ###
+  text = text.replace(/^#+\s*.*$/gm, "");
+
+  // Strip meta labels / prefixes like "Note:", "Supplier Note:", "Count & Requirements:", "Requirements:", "Sentences:"
+  text = text.replace(/^(?:Note(?:\s*to\s*Supplier)?|Supplier\s*Note|PO\s*Note|Here\s*is\s*the\s*note|Instructions?|Checklist|Overview|Count\s*&\s*Requirements?|Requirements?|Sentences?)\s*:?\s*/gim, "");
+
+  // Strip lines that are bullet points of meta-requirements or instructions
+  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+  const filteredLines = lines.filter((l) => {
+    if (/^[\*\-\•\d\.]+\s*(?:Count|Requirements?|Sentences?|Instructions?|Word\s*count|Note|Checklist|Quality|Step)\b/i.test(l)) {
+      return false;
+    }
+    return true;
+  });
+
+  text = filteredLines.join(" ");
+
+  // Remove leftover asterisks or markdown bold/italics
+  text = text.replace(/[\*_~`#]/g, "");
+
+  // Collapse extra spaces
+  text = text.replace(/\s+/g, " ").trim();
+
+  // If the result degraded or is too short (< 25 chars), safely use fallback
+  if (text.length < 25) {
+    return fallback;
+  }
+
+  return text;
+}
+
 function buildFallbackSupplierNote(data: PoAssistantRequest): string {
   const items = data.items ?? [];
   const totalUnits = items.reduce((sum, i) => sum + (i.quantity || 0), 0);
   const supplier = data.supplierName?.trim() || data.platformName || "Supplier";
-  const termsText = data.terms?.trim() ? ` Payment terms: ${data.terms.trim()}.` : "";
-  const refText = data.referenceNumber?.trim() ? ` Reference: ${data.referenceNumber.trim()}.` : "";
+  const termsText = data.terms?.trim() ? ` Payment terms are ${data.terms.trim()}.` : "";
+  const refText = data.referenceNumber?.trim() ? ` Please reference PO #${data.referenceNumber.trim()} on all shipping documents and commercial invoices.` : "";
 
   if (items.length === 0) {
-    return `Please fulfill this Purchase Order for ${supplier}.${termsText}${refText} Please confirm receipt and estimated shipping date.`;
+    return `Please confirm receipt and processing for this purchase order.${termsText}${refText} Kindly perform standard quality inspection, ensure secure packaging with scannable barcode labels, and confirm your estimated dispatch date.`;
   }
 
   const lineDescriptions = items
     .slice(0, 3)
     .map((i) => `${i.quantity}x ${i.title}${i.variantTitle && i.variantTitle !== "Default Title" ? ` (${i.variantTitle})` : ""}`)
     .join(", ");
-  const extraCount = items.length > 3 ? ` and ${items.length - 3} other item(s)` : "";
+  const extraCount = items.length > 3 ? ` and ${items.length - 3} additional line item(s)` : "";
 
-  return `Please confirm receipt and processing for ${totalUnits} unit(s) (${lineDescriptions}${extraCount}). Ensure standard packaging with scannable barcode labels and QC inspection prior to dispatch.${termsText}${refText}`;
+  return `Please confirm receipt and processing for ${totalUnits} unit(s) (${lineDescriptions}${extraCount}). Kindly perform standard quality control inspection and ensure secure packaging with scannable barcode labels prior to dispatch.${termsText}${refText} Please reply with your estimated fulfillment timeline and dispatch date.`;
 }
 
 function buildFallbackTags(data: PoAssistantRequest): string[] {
@@ -241,31 +280,46 @@ Respond ONLY with a JSON array of short string tags (1-2 words each, e.g. ["Rush
     }
 
     // Action: generate_note
-    const prompt = `You are a procurement specialist creating a clear, professional Note to Supplier for a Shopify store Purchase Order.
-Supplier: ${payload.supplierName || payload.platformName || "Supplier"}
-Payment Terms: ${payload.terms || "Standard terms"}
-Reference Number: ${payload.referenceNumber || "N/A"}
-Order Type: ${payload.orderType || "direct"}
-Total Items: ${(payload.items || []).reduce((sum, i) => sum + (i.quantity || 0), 0)} units
+    const totalUnits = (payload.items || []).reduce((sum, i) => sum + (i.quantity || 0), 0);
+    const supplier = payload.supplierName || payload.platformName || "Supplier";
+    const terms = payload.terms || "Standard payment terms";
+    const refNum = payload.referenceNumber || "N/A";
+    const orderType = payload.orderType || "direct";
+
+    const prompt = `Draft a direct, professional Purchase Order note for the supplier with the following specifications:
+Supplier: ${supplier}
+Order Type: ${orderType}
+Payment Terms: ${terms}
+PO Reference: ${refNum}
+Total Units: ${totalUnits} units across ${(payload.items || []).length} line items
 Line Items:
 ${itemsSummary || "Inventory reorder"}
 
-Instructions:
-- Write a 2-3 sentence professional, polite, and precise note for the supplier.
-- Include instructions to verify quantities and inspect product quality prior to dispatch.
-- Mention packaging/labeling expectations and request confirmation of estimated dispatch date.
-- Reference payment terms if specified.
-- Output ONLY the plain text note without headers, salutations, or markdown formatting.`;
+Requirements:
+- Write 2 to 4 clear, courteous, and professional sentences addressed directly to the supplier.
+- Mention receipt confirmation, estimated production/fulfillment timeline, and dispatch date.
+- Explicitly instruct quality inspection (QC) and proper packaging with scannable barcode labels.
+- Reference the payment terms and PO reference if provided.
+- Do NOT include any email salutations (e.g. 'Dear Supplier'), sign-offs (e.g. 'Sincerely'), bullet points, markdown formatting, or meta-commentary. Output ONLY the note body.`;
+
+    const systemInstruction = {
+      parts: [
+        {
+          text: "You are a professional B2B procurement specialist drafting formal Purchase Order notes to suppliers. You always write clear, polite, and actionable business notes in standard plain English. Never output reasoning, task checklists, headers, bullet lists, markdown asterisks, or meta commentary (e.g. never say 'Count & Requirements:', 'Sentences:', or 'Note:'). Output strictly and solely the final plain text note.",
+        },
+      ],
+    };
 
     try {
       const res = await fetch(`${API_BASE}/models/${MODEL}:generateContent?key=${encodeURIComponent(key)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          system_instruction: systemInstruction,
           contents: [{ role: "user", parts: [{ text: prompt }] }],
           generationConfig: {
-            temperature: 0.3,
-            maxOutputTokens: 400,
+            temperature: 0.25,
+            maxOutputTokens: 600,
           },
         }),
       });
@@ -286,13 +340,14 @@ Instructions:
         usageMetadata?: { totalTokenCount?: number };
       };
 
-      const noteText = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+      const rawNoteText = json.candidates?.[0]?.content?.parts?.[0]?.text;
+      const cleanedNote = cleanGeneratedSupplierNote(rawNoteText, buildFallbackSupplierNote(payload));
       const tokensConsumed = json.usageMetadata?.totalTokenCount || 450;
       const updatedUsage = await recordAiTokenUsage(shop, tokensConsumed, plan);
 
       return Response.json({
         success: true,
-        note: noteText || buildFallbackSupplierNote(payload),
+        note: cleanedNote,
         source: "gemini",
         usage: updatedUsage,
       });

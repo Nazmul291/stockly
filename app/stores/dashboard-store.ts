@@ -5,7 +5,7 @@ import { createSSECacheSlice, type SSECacheSlice } from "./sse-cache-slice";
 
 export type DashboardStore = SSECacheSlice<DashboardData> & {
   shop: string | null;
-  setLoaderData: (fields: { shop: string }) => void;
+  setLoaderData: (fields: { shop: string; initialData?: DashboardData | null }) => void;
 };
 
 export const useDashboardStore = create<DashboardStore>()((set, get, api) => ({
@@ -13,6 +13,9 @@ export const useDashboardStore = create<DashboardStore>()((set, get, api) => ({
   shop: null,
   setLoaderData: (fields) => {
     assertClientOnly("useDashboardStore", "setLoaderData");
-    set(fields);
+    set((state) => ({
+      shop: fields.shop,
+      data: state.data ?? fields.initialData ?? null,
+    }));
   },
 }));

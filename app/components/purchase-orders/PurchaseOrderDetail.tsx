@@ -436,7 +436,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
           platformName: po.platformName || undefined,
           currency: po.currency,
           items: po.lineItems.map((li) => ({
-            title: li.variantTitle ? `Product (${li.variantTitle})` : "Product",
+            title: li.productTitle || "Product",
             variantTitle: li.variantTitle,
             sku: li.sku,
             quantity: parseInt(lineEdits[li.id]?.quantityOrdered, 10) || li.quantityOrdered,
@@ -475,7 +475,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
           orderType: po.orderType as any,
           platformName: po.platformName || undefined,
           items: po.lineItems.map((li) => ({
-            title: li.variantTitle ? `Product (${li.variantTitle})` : "Product",
+            title: li.productTitle || "Product",
             variantTitle: li.variantTitle,
             sku: li.sku,
             quantity: parseInt(lineEdits[li.id]?.quantityOrdered, 10) || li.quantityOrdered,
