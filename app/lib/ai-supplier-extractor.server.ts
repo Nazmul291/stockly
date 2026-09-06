@@ -219,6 +219,45 @@ function findDirectSupplierData(
         addMatchedMetafield({ namespace: m.namespace, key: m.key, value: m.value });
       }
     }
+    // Check if value is JSON containing supplier/url info
+    if (val.startsWith("{") && val.endsWith("}")) {
+      try {
+        const parsed = JSON.parse(val);
+        if (typeof parsed === "object" && parsed !== null) {
+          for (const [k, v] of Object.entries(parsed)) {
+            const kLower = k.toLowerCase();
+            if (typeof v === "string" && v.trim().length > 0) {
+              const vTrim = v.trim();
+              if (
+                kLower.includes("url") ||
+                kLower.includes("link") ||
+                kLower.includes("source") ||
+                kLower.includes("supplier")
+              ) {
+                const { cleanUrl, detectedPlatform } = cleanPlatformUrl(vTrim);
+                if (cleanUrl) {
+                  foundUrl = cleanUrl;
+                  foundPlatform = detectedPlatform;
+                  addMatchedMetafield({ namespace: m.namespace, key: m.key, value: vTrim });
+                }
+              }
+              if (
+                (kLower.includes("supplier_name") ||
+                  kLower.includes("vendor_name") ||
+                  kLower.includes("company") ||
+                  kLower === "name") &&
+                !vTrim.startsWith("http")
+              ) {
+                foundSupplierName = vTrim;
+                addMatchedMetafield({ namespace: m.namespace, key: m.key, value: vTrim });
+              }
+            }
+          }
+        }
+      } catch {
+        // Not valid JSON, ignore
+      }
+    }
   }
 
   // Also check product descriptionHtml if no URL found in metafields
@@ -314,12 +353,31 @@ export async function extractSupplierFromProductMetafields(
 
   const directResult = findDirectSupplierData(product, rawMetafields);
 
+  // HEURISTICS-FIRST: If high-confidence link or supplier data is already directly available,
+  // return immediately with 0 AI token usage and instant response time!
+  if (
+    directResult?.supplier &&
+    (directResult.supplier.platformUrl ||
+      (directResult.supplier.name && directResult.supplier.name !== "Supplier"))
+  ) {
+    return {
+      success: true,
+      hasSupplier: true,
+      confidence: directResult.supplier.platformUrl ? 0.95 : 0.85,
+      matchedMetafields: dedupeMatchedMetafields(directResult.matchedMetafields),
+      supplier: directResult.supplier,
+      explanation: directResult.supplier.platformUrl
+        ? `Instant Detection: Identified ${directResult.supplier.platformName || "sourcing"} link directly from product metadata.`
+        : `Instant Detection: Identified supplier "${directResult.supplier.name}" directly from product metadata.`,
+    };
+  }
+
   if (!geminiEnabled()) {
     if (directResult?.supplier) {
       return {
         success: true,
         hasSupplier: true,
-        confidence: 0.9,
+        confidence: 0.8,
         matchedMetafields: dedupeMatchedMetafields(directResult.matchedMetafields),
         supplier: directResult.supplier,
         explanation: "Detected product link and supplier from product metafields.",

@@ -153,14 +153,14 @@ Rules:
         contents: [{ role: "user", parts: [{ text: prompt }] }],
         generationConfig: {
           temperature: 0.2,
-          maxOutputTokens: 1500,
+          maxOutputTokens: 300,
         },
       }),
     });
 
     if (!res.ok) {
       console.warn(`[AIClaimNote] Gemini call failed (${res.status}), using smart fallback.`);
-      const updatedUsage = await recordAiTokenUsage(shop, 100, plan);
+      const updatedUsage = await recordAiTokenUsage(shop, 80, plan);
       return Response.json({
         success: true,
         note: buildFallbackNote(data),
@@ -175,7 +175,7 @@ Rules:
     };
 
     const text = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-    const tokensConsumed = json.usageMetadata?.totalTokenCount || 750;
+    const tokensConsumed = json.usageMetadata?.totalTokenCount || 250;
 
     // Record consumed tokens in store settings
     const updatedUsage = await recordAiTokenUsage(shop, tokensConsumed, plan);

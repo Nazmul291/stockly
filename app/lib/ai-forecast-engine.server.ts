@@ -123,17 +123,29 @@ export async function analyzeProductDemandBatchWithGemini(
   const results = new Map<string, AIForecastPrediction>();
   if (items.length === 0) return results;
 
-  if (!geminiEnabled()) {
-    for (const item of items) {
+  // HEURISTICS-FIRST: Automatically resolve dormant (0 sales) products statistically
+  // without wasting Gemini API tokens.
+  const activeItems: ProductSalesData[] = [];
+  for (const item of items) {
+    const totalUnits = item.dailySalesLast30d.reduce((sum, n) => sum + n, 0);
+    if (totalUnits === 0) {
+      results.set(item.productId, computeStatisticalForecastFallback(item));
+    } else {
+      activeItems.push(item);
+    }
+  }
+
+  if (activeItems.length === 0 || !geminiEnabled()) {
+    for (const item of activeItems) {
       results.set(item.productId, computeStatisticalForecastFallback(item));
     }
     return results;
   }
 
-  // Chunk into batches of up to 50 items to optimize token size and response latency
+  // Chunk into batches of up to 50 active items to optimize token size and response latency
   const CHUNK_SIZE = 50;
-  for (let i = 0; i < items.length; i += CHUNK_SIZE) {
-    const chunk = items.slice(i, i + CHUNK_SIZE);
+  for (let i = 0; i < activeItems.length; i += CHUNK_SIZE) {
+    const chunk = activeItems.slice(i, i + CHUNK_SIZE);
     const compactPayload = chunk.map((c) => ({
       id: c.productId,
       sku: c.sku || "N/A",
