@@ -53,19 +53,59 @@ export function knowledgeHash(): string {
 
 type CacheRow = { cacheName: string; model: string; expiresAt: Date; knowledgeHash: string; tokenCount: number };
 
+/**
+ * Resilient fetch with bounded exponential backoff & jitter for handling
+ * temporary 503 (High Demand / Service Unavailable) and 429 (Rate Limit) spikes.
+ */
+async function fetchGeminiWithRetry(
+  url: string,
+  options: RequestInit,
+  maxRetries = 3,
+): Promise<Response | null> {
+  const retryableStatuses = new Set([429, 500, 502, 503, 504]);
+  let attempt = 0;
+
+  while (attempt < maxRetries) {
+    attempt++;
+    try {
+      const res = await fetch(url, options);
+      if (res.ok) return res;
+
+      if (retryableStatuses.has(res.status) && attempt < maxRetries) {
+        // Exponential backoff: ~1.5s, ~3s, ~4.5s with random jitter
+        const backoffMs = attempt * 1500 + Math.floor(Math.random() * 600);
+        console.warn(`[Gemini] Request returned ${res.status}. Retrying in ${backoffMs}ms (attempt ${attempt}/${maxRetries})...`);
+        await new Promise((r) => setTimeout(r, backoffMs));
+        continue;
+      }
+
+      return res;
+    } catch (networkErr) {
+      if (attempt < maxRetries) {
+        const backoffMs = attempt * 1500;
+        console.warn(`[Gemini] Network glitch (${networkErr}). Retrying in ${backoffMs}ms (attempt ${attempt}/${maxRetries})...`);
+        await new Promise((r) => setTimeout(r, backoffMs));
+        continue;
+      }
+      console.error("[Gemini] Fetch failed after max retries:", networkErr);
+      return null;
+    }
+  }
+
+  return null;
+}
+
 // ── Cache lifecycle ──────────────────────────────────────────────────────────
 
 async function createCache(): Promise<CacheRow | null> {
   const key = apiKey();
   if (!key) return null;
 
-  const res = await fetch(`${API_BASE}/cachedContents?key=${encodeURIComponent(key)}`, {
+  const res = await fetchGeminiWithRetry(`${API_BASE}/cachedContents?key=${encodeURIComponent(key)}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       model: `models/${MODEL}`,
-      // The knowledge lives in contents (cacheable); the behavioral rules go
-      // in systemInstruction so they're never mistaken for merchant input.
       contents: [{ role: "user", parts: [{ text: SUPPORT_KNOWLEDGE }] }],
       systemInstruction: { parts: [{ text: SUPPORT_SYSTEM_INSTRUCTION }] },
       ttl: `${CACHE_TTL_SECONDS}s`,
@@ -73,14 +113,11 @@ async function createCache(): Promise<CacheRow | null> {
     }),
   });
 
-  if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    // The overwhelmingly likely cause is the document being under the model's
-    // minimum cacheable token count, or the model not supporting explicit
-    // caching at all. Neither is fatal — say so clearly and degrade.
+  if (!res || !res.ok) {
+    const body = res ? await res.text().catch(() => "") : "network failure";
     console.warn(
-      `[Gemini] Context cache unavailable for model "${MODEL}" (${res.status}). ` +
-      `Falling back to inline knowledge on every request — replies still work, they just cost more tokens. ` +
+      `[Gemini] Context cache unavailable for model "${MODEL}" (${res?.status ?? "no response"}). ` +
+      `Falling back to inline knowledge on every request. ` +
       `Detail: ${body.slice(0, 400)}`,
     );
     return null;
@@ -101,20 +138,14 @@ async function createCache(): Promise<CacheRow | null> {
   return row;
 }
 
-// Returns a usable cache, creating one if needed. Null means "run without a
-// cache" — never an error, so a caching problem can't take chat down.
 export async function getOrCreateCache(): Promise<CacheRow | null> {
   if (!apiKey()) return null;
-  // Checked before the DB read, not just before createCache(): with caching
-  // off there is nothing to find and nothing to make, so a reply should not
-  // pay for a query on its way to the inline path.
   if (!CACHE_ENABLED) return null;
 
   const current = await prisma.geminiCache.findFirst({
     where: {
       model: MODEL,
       knowledgeHash: knowledgeHash(),
-      // Must outlive the request we're about to make.
       expiresAt: { gt: new Date(Date.now() + RENEW_MARGIN_MS) },
     },
     orderBy: { createdAt: "desc" },
@@ -124,55 +155,48 @@ export async function getOrCreateCache(): Promise<CacheRow | null> {
   return createCache();
 }
 
-// Called by the refresh cron. Creates a fresh cache when the knowledge changed
-// or the current one is close to expiring, and prunes anything long expired.
-export async function refreshCacheIfNeeded(): Promise<{ created: boolean; reason: string }> {
+export async function refreshCacheIfNeeded(): Promise<{ created: boolean; reason?: string }> {
+  return refreshCacheJob();
+}
+
+export async function refreshCacheJob(): Promise<{ created: boolean; reason?: string }> {
   if (!apiKey()) return { created: false, reason: "GEMINI_API_KEY not set" };
   if (!CACHE_ENABLED) return { created: false, reason: "caching disabled (set GEMINI_CACHE_ENABLED=true to enable)" };
 
   const existing = await prisma.geminiCache.findFirst({
-    where: { model: MODEL, knowledgeHash: knowledgeHash(), expiresAt: { gt: new Date(Date.now() + RENEW_MARGIN_MS) } },
-    orderBy: { createdAt: "desc" },
+    where: {
+      model: MODEL,
+      knowledgeHash: knowledgeHash(),
+      expiresAt: { gt: new Date(Date.now() + RENEW_MARGIN_MS) },
+    },
   });
+  if (existing) return { created: false, reason: "existing cache still fresh" };
 
-  // Keep recently-expired rows for a day: an in-flight request may still hold
-  // a previous id, and deleting it immediately would turn that into an error.
   await prisma.geminiCache.deleteMany({ where: { expiresAt: { lt: new Date(Date.now() - 24 * 60 * 60 * 1000) } } });
 
-  if (existing) return { created: false, reason: `current cache valid until ${existing.expiresAt.toISOString()}` };
-  const created = await createCache();
-  return created
-    ? { created: true, reason: `created ${created.cacheName} (${created.tokenCount} tokens)` }
-    : { created: false, reason: "cache creation unavailable — using inline knowledge" };
+  const fresh = await createCache();
+  return { created: !!fresh, reason: fresh ? undefined : "createCache returned null" };
 }
 
-// ── Reply generation ─────────────────────────────────────────────────────────
+// ── Content generation ───────────────────────────────────────────────────────
 
 export type ChatTurn = { role: "user" | "model"; text: string };
 
-// Conciseness comes from the system instruction ("2-3 sentences"), NOT from a
-// tight token cap. Gemini 3.x models spend part of the output budget on
-// internal reasoning before emitting any text, so a small ceiling doesn't
-// produce a short answer — it produces a truncated one, cut mid-sentence.
-// Verified: at 300 the reply stopped at "...the Reorder Planner is empty is
-// that"; at 1200 the same question returned a complete two-sentence answer.
 const MAX_OUTPUT_TOKENS = parseInt(process.env.GEMINI_MAX_OUTPUT_TOKENS ?? "1200", 10);
 
-export async function generateSupportReply(turns: ChatTurn[]): Promise<string | null> {
+export async function generateSupportReply(history: ChatTurn[]): Promise<string | null> {
   const key = apiKey();
-  if (!key) return null;
-  if (turns.length === 0) return null;
+  if (!key || history.length === 0) return null;
 
   const cache = await getOrCreateCache();
+  const contents = history.map((t) => ({ role: t.role, parts: [{ text: t.text }] }));
 
   const body: Record<string, unknown> = {
-    contents: turns.map((t) => ({ role: t.role, parts: [{ text: t.text }] })),
+    contents,
     generationConfig: { temperature: 0.3, maxOutputTokens: MAX_OUTPUT_TOKENS },
   };
 
   if (cache) {
-    // With a cache, the knowledge and system instruction come from it —
-    // resending either here would be rejected as conflicting.
     body.cachedContent = cache.cacheName;
   } else {
     body.systemInstruction = {
@@ -180,33 +204,31 @@ export async function generateSupportReply(turns: ChatTurn[]): Promise<string | 
     };
   }
 
-  const res = await fetch(`${API_BASE}/models/${MODEL}:generateContent?key=${encodeURIComponent(key)}`, {
+  const res = await fetchGeminiWithRetry(`${API_BASE}/models/${MODEL}:generateContent?key=${encodeURIComponent(key)}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
 
-  if (!res.ok) {
-    const detail = await res.text().catch(() => "");
-    // A stale/deleted cache id is the one failure worth auto-recovering from:
-    // drop the row and retry once without it, so a merchant isn't left hanging.
-    if (cache && (res.status === 400 || res.status === 403 || res.status === 404)) {
+  if (!res || !res.ok) {
+    const detail = res ? await res.text().catch(() => "") : "network failure";
+    if (cache && res && (res.status === 400 || res.status === 403 || res.status === 404)) {
       console.warn(`[Gemini] Cache ${cache.cacheName} rejected (${res.status}) — dropping it and retrying uncached.`);
       await prisma.geminiCache.deleteMany({ where: { cacheName: cache.cacheName } });
       delete body.cachedContent;
       body.systemInstruction = { parts: [{ text: `${SUPPORT_SYSTEM_INSTRUCTION}\n\n---\n\n${SUPPORT_KNOWLEDGE}` }] };
-      const retry = await fetch(`${API_BASE}/models/${MODEL}:generateContent?key=${encodeURIComponent(key)}`, {
+      const retry = await fetchGeminiWithRetry(`${API_BASE}/models/${MODEL}:generateContent?key=${encodeURIComponent(key)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      if (!retry.ok) {
-        console.error(`[Gemini] Retry failed (${retry.status}): ${(await retry.text().catch(() => "")).slice(0, 300)}`);
+      if (!retry || !retry.ok) {
+        console.error(`[Gemini] Retry failed (${retry?.status ?? "no response"}): ${(await retry?.text().catch(() => ""))?.slice(0, 300)}`);
         return null;
       }
       return extractText(await retry.json());
     }
-    console.error(`[Gemini] generateContent failed (${res.status}): ${detail.slice(0, 300)}`);
+    console.error(`[Gemini] generateContent failed (${res?.status ?? "no response"}): ${detail.slice(0, 300)}`);
     return null;
   }
 
@@ -245,14 +267,14 @@ export async function generateJSONResponse<T>(prompt: string, systemInstruction?
     body.systemInstruction = { parts: [{ text: systemInstruction }] };
   }
 
-  const res = await fetch(`${API_BASE}/models/${MODEL}:generateContent?key=${encodeURIComponent(key)}`, {
+  const res = await fetchGeminiWithRetry(`${API_BASE}/models/${MODEL}:generateContent?key=${encodeURIComponent(key)}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
 
-  if (!res.ok) {
-    console.error(`[Gemini] generateJSONResponse failed (${res.status}): ${await res.text().catch(() => "")}`);
+  if (!res || !res.ok) {
+    console.error(`[Gemini] generateJSONResponse failed (${res?.status ?? "no response"}): ${await res?.text().catch(() => "")}`);
     return null;
   }
 
@@ -265,4 +287,3 @@ export async function generateJSONResponse<T>(prompt: string, systemInstruction?
     return null;
   }
 }
-

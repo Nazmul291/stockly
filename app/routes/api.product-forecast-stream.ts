@@ -4,6 +4,11 @@ import { getCachedSession } from "../lib/shop-cache.server";
 import { canUseFeature } from "../lib/plan-limits";
 import prisma from "../db.server";
 import { getProductSalesHistory, buildForecastCurves } from "../lib/sales-history.server";
+import {
+  analyzeProductDemandBatchWithGemini,
+  classifyProductSeasonality,
+  type ProductSalesData,
+} from "../lib/ai-forecast-engine.server";
 
 const HISTORY_DAYS = 30;
 
@@ -23,23 +28,63 @@ export const loader = ({ request }: LoaderFunctionArgs) => {
       throw new Error("Demand forecasting is an Enterprise plan feature.");
     }
 
-    const rows = await prisma.inventoryTracking.findMany({
-      where: { shop, productId: BigInt(productId) },
-      select: { currentQuantity: true, avgDailySales: true, manualDailySales: true },
-    });
+    const [rows, settings] = await Promise.all([
+      prisma.inventoryTracking.findMany({
+        where: { shop, productId: BigInt(productId) },
+        select: {
+          productTitle: true,
+          sku: true,
+          currentQuantity: true,
+          avgDailySales: true,
+          manualDailySales: true,
+          tags: true,
+          vendor: true,
+        },
+      }),
+      prisma.storeSettings.findUnique({
+        where: { shop },
+        select: { supplierLeadTimeDays: true, lowStockThreshold: true },
+      }),
+    ]);
     if (rows.length === 0) throw new Error("Product not found.");
 
-    // Every variant row of a product carries an identical product-level
-    // avgDailySales (calcSalesVelocity computes it per product, then
-    // refreshShopVelocity copies that same value onto every variant row —
-    // see velocity.server.ts) — take one representative value rather than
-    // summing across rows, which would multiply it by the variant count.
     const currentQuantity = rows.reduce((sum, r) => sum + r.currentQuantity, 0);
     const avgDailySales = rows[0].manualDailySales ?? rows[0].avgDailySales ?? null;
+    const productTitle = rows[0].productTitle || "Product";
+    const sku = rows[0].sku || null;
+    const leadTimeDays = settings?.supplierLeadTimeDays ?? 7;
+    const effectiveThreshold = settings?.lowStockThreshold ?? 5;
 
     const salesHistory = await getProductSalesHistory(admin, productId, HISTORY_DAYS);
     const { history, forecast, stockOutDate } = buildForecastCurves(currentQuantity, avgDailySales, salesHistory);
 
-    return { history, forecast, stockOutDate, currentQuantity, avgDailySales };
+    // Compute AI Demand Prediction & Seasonality Classification
+    const dailySalesLast30d = salesHistory.map((s) => s.units);
+    const productSalesData: ProductSalesData = {
+      productId,
+      sku,
+      productTitle,
+      currentStock: currentQuantity,
+      leadTimeDays,
+      effectiveThreshold,
+      dailySalesLast30d,
+    };
+
+    const [aiMap, seasonality] = await Promise.all([
+      analyzeProductDemandBatchWithGemini([productSalesData]),
+      classifyProductSeasonality(productTitle, rows[0].tags, rows[0].vendor),
+    ]);
+
+    const aiPrediction = aiMap.get(productId) ?? null;
+
+    return {
+      history,
+      forecast,
+      stockOutDate,
+      currentQuantity,
+      avgDailySales,
+      aiPrediction,
+      seasonality,
+    };
   });
 };

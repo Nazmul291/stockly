@@ -18,15 +18,15 @@ export function LandingFeatures() {
     },
     {
       id: "feature-forecasting",
-      badge: "Intelligent Forecasting",
-      title: "Sales Velocity & Predictive Stockout Curve",
+      badge: "AI Demand Intelligence",
+      title: "Gemini AI Demand Forecasting & Burst Detection",
       description:
-        "Transform raw sales numbers into actionable future predictions. Stockly analyzes your 30-day velocity to calculate exactly how many days of stock remain, pinning the precise date you will run out.",
+        "Transform raw sales numbers into predictive intelligence. Stockly's AI analyzes 30-day sales curves to detect intermittent buying bursts, calculate forward-looking momentum multipliers, and project exact stockout dates.",
       bullets: [
-        "Dynamic '~3 days of stock left' indicators on at-risk products",
-        "Interactive sales trend curve vs forecasted demand trajectory",
-        "Dead-stock and slow-moving SKU analytics to optimize cash flow",
-        "Core vs Limited-Edition collection segmentation",
+        "AI intermittent burst detection with dynamic lead-time safety buffers",
+        "Interactive smooth Bézier demand curves vs forecasted depletion trajectories",
+        "Seasonal-protected dead-stock analytics (zero false off-season alarms)",
+        "Core vs Limited-Edition collection segmentation & custom forecast rules",
       ],
       image: "/marketing/04-demand-forecasting-sales-velocity-stockout-curve.png",
       alt: "AI demand forecasting and sales velocity stockout curve",
@@ -35,14 +35,14 @@ export function LandingFeatures() {
     {
       id: "feature-reorder",
       badge: "Supply Chain & POs",
-      title: "Smart Reorder Planner & 1-Click Purchase Orders",
+      title: "Smart Reorder Planner & 1-Click AI Purchase Orders",
       description:
-        "Eliminate guesswork from supplier ordering. Stockly combines sales velocity with vendor lead times to calculate exact restock quantities and creates professional purchase orders with a single click.",
+        "Eliminate guesswork from supplier ordering. Stockly combines sales velocity with vendor lead times to calculate exact restock quantities, while the AI invoice extractor imports platform orders into clean POs in seconds.",
       bullets: [
-        "Supplier directory with lead times and minimum order quantities",
-        "Auto-calculated reorder points factoring in factory delivery timelines",
+        "AI invoice & order receipt extractor (1688, Taobao, AliExpress, Amazon)",
+        "Auto-calculated reorder points factoring in factory lead times & buffers",
         "Multi-currency purchase orders (USD, EUR, GBP, CNY, and more)",
-        "Direct embedded deep links to Shopify admin and supplier portals",
+        "Multi-location stock transfers with carrier tracking numbers",
       ],
       image: "/marketing/05-shopify-reorder-planner-automated-purchase-order.png",
       alt: "Shopify reorder planner and automated purchase order PO",
@@ -73,7 +73,7 @@ export function LandingFeatures() {
           <span className="sa-badge sa-badgePrimary">Comprehensive Feature Suite</span>
           <h2 className="sa-sectionHeading">Everything You Need to Master Your Inventory</h2>
           <p className="sa-sectionSub">
-            Powerful real-time monitoring, intelligent restock prediction, and automated purchase orders engineered for high-growth Shopify stores.
+            Powerful real-time monitoring, AI demand forecasting, and automated purchase orders engineered for high-growth Shopify stores.
           </p>
         </div>
 
@@ -98,17 +98,12 @@ export function LandingFeatures() {
               </div>
 
               <div className="sa-showcaseMedia">
-                <div className="sa-showcaseFrame">
-                  <img
-                    src={feat.image}
-                    alt={feat.alt}
-                    width={1600}
-                    height={900}
-                    loading="lazy"
-                    decoding="async"
-                    className="sa-showcaseImage"
-                  />
-                </div>
+                <img
+                  src={feat.image}
+                  alt={feat.alt}
+                  className="sa-showcaseImg"
+                  loading="lazy"
+                />
               </div>
             </div>
           ))}

@@ -5,12 +5,33 @@ import { StockOutBadge } from "./StockOutBadge";
 import type { ProductDemandForecast } from "../../lib/product-detail.server";
 
 type ForecastPoint = { date: string; stockLevel: number };
+
+type AIPrediction = {
+  dynamicVelocity: number;
+  velocityMultiplier: number;
+  pattern: "steady" | "burst" | "surging" | "declining" | "dormant";
+  confidence: "high" | "medium" | "low";
+  safetyBufferDays: number;
+  predictedStockoutDays: number;
+  recommendedReorderQty: number;
+  insight: string;
+};
+
+type SeasonalityInfo = {
+  isSeasonal: boolean;
+  seasonName: string | null;
+  activeMonths: number[];
+  reason: string;
+};
+
 type ForecastStreamData = {
   history: ForecastPoint[];
   forecast: ForecastPoint[];
   stockOutDate: string | null;
   currentQuantity: number;
   avgDailySales: number | null;
+  aiPrediction?: AIPrediction | null;
+  seasonality?: SeasonalityInfo | null;
 };
 
 export function formatShortDate(dateStr: string): string {
@@ -97,7 +118,7 @@ function ForecastChart({
   const plotH = H - PAD_T - PAD_B;
 
   const maxY = Math.max(...all.map((p) => p.stockLevel), 1);
-  const totalCount = history.length + forecast.length - 1; // forecast[0] connects to history's last point
+  const totalCount = history.length + forecast.length - 1;
   const xScale = (i: number) => PAD_L + (i / Math.max(1, totalCount)) * plotW;
   const yScale = (v: number) => PAD_T + (1 - Math.max(0, v) / maxY) * plotH;
   const baselineY = yScale(0);
@@ -111,10 +132,9 @@ function ForecastChart({
     isForecast: true,
   }));
 
-  // Combined timeline points for interactive hover
   const combinedPoints = [
     ...historyPoints,
-    ...forecastPoints.slice(1), // omit duplicate join point
+    ...forecastPoints.slice(1),
   ];
 
   const historyPath = getSmoothSvgPath(historyPoints);
@@ -127,10 +147,8 @@ function ForecastChart({
   const stockOutIndex = stockOutDate ? forecast.findIndex((p) => p.date === stockOutDate) : -1;
   const stockOutPoint = stockOutIndex >= 0 ? forecastPoints[stockOutIndex] : null;
 
-  // Grid steps (4 horizontal slices)
   const yTicks = [0, Math.round(maxY * 0.33), Math.round(maxY * 0.66), Math.round(maxY)];
 
-  // Mouse hover tracking
   function handleMouseMove(e: React.MouseEvent<SVGSVGElement>) {
     if (!svgRef.current) return;
     const rect = svgRef.current.getBoundingClientRect();
@@ -150,98 +168,47 @@ function ForecastChart({
   const activePoint = hoverIndex !== null ? combinedPoints[hoverIndex] : null;
 
   return (
-    <div
-      style={{
-        background: "#ffffff",
-        border: "1px solid #e5e7eb",
-        borderRadius: 12,
-        padding: "16px 18px",
-        boxShadow: "0 1px 3px rgba(0,0,0,0.03)",
-        position: "relative",
-      }}
-    >
-      {/* Header Legend */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12, marginBottom: 14 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 500, color: "#374151" }}>
-            <span style={{ width: 12, height: 3, background: "#10b981", borderRadius: 2, display: "inline-block" }} />
-            Historical Stock (Est.)
-          </span>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 500, color: "#4f46e5" }}>
-            <span style={{ width: 12, height: 0, borderTop: "2.5px dashed #4f46e5", display: "inline-block" }} />
-            Projected Forecast
-          </span>
-          {stockOutDate && (
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11, fontWeight: 600, color: "#dc2626", background: "#fef2f2", padding: "2px 8px", borderRadius: 12, border: "1px solid #fecaca" }}>
-              ⚠️ Stockout: {formatShortDate(stockOutDate)}
-            </span>
-          )}
-        </div>
-        <span style={{ fontSize: 11, color: "#9ca3af" }}>30-Day Trend &amp; Projections</span>
-      </div>
-
-      {/* SVG Canvas */}
-      <div style={{ position: "relative" }}>
+    <div style={{ position: "relative", width: "100%", overflowX: "auto" }}>
+      <div style={{ minWidth: 640 }}>
         <svg
           ref={svgRef}
           viewBox={`0 0 ${W} ${H}`}
-          style={{ width: "100%", height: 220, display: "block", overflow: "visible", cursor: "crosshair" }}
+          style={{ width: "100%", height: "auto", display: "block", overflow: "visible" }}
           onMouseMove={handleMouseMove}
           onMouseLeave={() => setHoverIndex(null)}
         >
           <defs>
-            {/* History Emerald Gradient */}
             <linearGradient id="historyGradient" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#10b981" stopOpacity="0.28" />
-              <stop offset="85%" stopColor="#10b981" stopOpacity="0.03" />
-              <stop offset="100%" stopColor="#10b981" stopOpacity="0" />
+              <stop offset="0%" stopColor="#059669" stopOpacity="0.25" />
+              <stop offset="100%" stopColor="#059669" stopOpacity="0.0" />
             </linearGradient>
-
-            {/* Forecast Indigo Gradient */}
             <linearGradient id="forecastGradient" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#6366f1" stopOpacity="0.22" />
-              <stop offset="85%" stopColor="#6366f1" stopOpacity="0.03" />
-              <stop offset="100%" stopColor="#6366f1" stopOpacity="0" />
+              <stop offset="0%" stopColor="#4f46e5" stopOpacity="0.2" />
+              <stop offset="100%" stopColor="#4f46e5" stopOpacity="0.0" />
             </linearGradient>
-
-            {/* Subtle Drop Shadow */}
-            <filter id="lineGlow" x="-10%" y="-10%" width="120%" height="120%">
-              <feDropShadow dx="0" dy="2" stdDeviation="2" floodOpacity="0.1" />
+            <filter id="lineGlow" x="-20%" y="-20%" width="140%" height="140%">
+              <feDropShadow dx="0" dy="2" stdDeviation="2" floodOpacity="0.12" />
             </filter>
           </defs>
 
-          {/* Gridlines & Y-Axis Labels */}
-          {yTicks.map((tickVal) => {
-            const y = yScale(tickVal);
+          {/* Background Grid Lines */}
+          {yTicks.map((tick) => {
+            const y = yScale(tick);
             return (
-              <g key={tickVal}>
-                <line x1={PAD_L} y1={y} x2={W - PAD_R} y2={y} stroke="#f1f5f9" strokeWidth={1} strokeDasharray="3,3" />
-                <text x={PAD_L - 8} y={y + 3.5} fontSize={10} fill="#94a3b8" textAnchor="end" fontWeight={500}>
-                  {tickVal}
+              <g key={tick}>
+                <line x1={PAD_L} y1={y} x2={W - PAD_R} y2={y} stroke="#f1f5f9" strokeWidth={1} />
+                <text x={PAD_L - 8} y={y + 3.5} fontSize={9.5} fill="#94a3b8" textAnchor="end" fontWeight={500}>
+                  {tick}
                 </text>
               </g>
             );
           })}
 
-          {/* Area Fills */}
+          {/* Shaded Areas */}
           <path d={historyAreaPath} fill="url(#historyGradient)" />
           <path d={forecastAreaPath} fill="url(#forecastGradient)" />
 
-          {/* "Today / Forecast Starts" Reference Line */}
-          <line
-            x1={todayPoint.x}
-            y1={PAD_T}
-            x2={todayPoint.x}
-            y2={baselineY}
-            stroke="#94a3b8"
-            strokeWidth={1.5}
-            strokeDasharray="3,3"
-          />
-          <text x={todayPoint.x} y={PAD_T - 8} fontSize={9.5} fontWeight={600} fill="#64748b" textAnchor="middle">
-            Today
-          </text>
-
-          {/* Stockout Reference Marker */}
+          {/* Stock-Out Risk Marker */}
           {stockOutPoint && (
             <g>
               <line
@@ -327,6 +294,38 @@ function ForecastChart({
   );
 }
 
+function PatternPill({ pattern, safetyBuffer }: { pattern?: AIPrediction["pattern"]; safetyBuffer?: number }) {
+  if (!pattern || pattern === "steady") {
+    return (
+      <span style={{ fontSize: 11, fontWeight: 600, padding: "2px 8px", borderRadius: 12, background: "#ecfdf5", color: "#065f46", border: "1px solid #a7f3d0" }}>
+        🌱 Steady Demand
+      </span>
+    );
+  }
+  if (pattern === "burst") {
+    return (
+      <span style={{ fontSize: 11, fontWeight: 600, padding: "2px 8px", borderRadius: 12, background: "#fef3c7", color: "#92400e", border: "1px solid #fde68a" }}>
+        ⚡ Intermittent Burst {safetyBuffer ? `(+${safetyBuffer}d buffer)` : ""}
+      </span>
+    );
+  }
+  if (pattern === "surging") {
+    return (
+      <span style={{ fontSize: 11, fontWeight: 600, padding: "2px 8px", borderRadius: 12, background: "#e0e7ff", color: "#3730a3", border: "1px solid #c7d2fe" }}>
+        🚀 Sales Surging
+      </span>
+    );
+  }
+  if (pattern === "declining") {
+    return (
+      <span style={{ fontSize: 11, fontWeight: 600, padding: "2px 8px", borderRadius: 12, background: "#f3f4f6", color: "#4b5563", border: "1px solid #e5e7eb" }}>
+        📉 Sales Slowing
+      </span>
+    );
+  }
+  return null;
+}
+
 export function DemandForecastSection({
   productId,
   demandForecast,
@@ -334,9 +333,6 @@ export function DemandForecastSection({
   productId: string;
   demandForecast: ProductDemandForecast | null;
 }) {
-  // Lazy, fetched only once this section is actually rendered (Enterprise
-  // plans only — demandForecast is null otherwise) — the extra Shopify
-  // Orders round-trip never blocks the main product-detail page load.
   const { data, error } = useSSEData<ForecastStreamData>(
     demandForecast ? `/api/product-forecast-stream?productId=${productId}` : null,
   );
@@ -344,19 +340,53 @@ export function DemandForecastSection({
   if (!demandForecast) return null;
 
   const { avgDailySales, stockOutDays, recommendedQuantity, orderByDate } = demandForecast;
+  const ai = data?.aiPrediction;
+  const seasonality = data?.seasonality;
 
   return (
-    // id target for the dashboard's "View Forecast" link
-    // (RecommendedActionBanner.tsx) — scrolls straight here instead of
-    // just landing on the page.
     <div id="demand-forecast" style={{ scrollMarginTop: 16 }}>
       <s-section heading="Demand Forecast">
-        <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 16 }}>
-          {statCard("Sales Velocity", <SalesVelocityBadge unitsPerDay={avgDailySales} />, "⚡")}
-          {statCard("Days of Stock Left", <StockOutBadge days={stockOutDays} />, "⏳")}
-          {statCard("Reorder Target", `${recommendedQuantity} unit${recommendedQuantity === 1 ? "" : "s"}`, "🎯")}
+        <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
+          {statCard("Sales Velocity", <SalesVelocityBadge unitsPerDay={ai?.dynamicVelocity ?? avgDailySales} />, "⚡")}
+          {statCard("Days of Stock Left", <StockOutBadge days={ai?.predictedStockoutDays ?? stockOutDays} />, "⏳")}
+          {statCard("Reorder Target", `${ai?.recommendedReorderQty ?? recommendedQuantity} unit${(ai?.recommendedReorderQty ?? recommendedQuantity) === 1 ? "" : "s"}`, "🎯")}
           {statCard("Order By Date", orderByDate ? formatShortDate(orderByDate) : "—", "📅")}
         </div>
+
+        {/* AI Insight & Seasonality Banner */}
+        {ai && (
+          <div
+            style={{
+              background: "linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%)",
+              border: "1px solid #dbeafe",
+              borderRadius: 10,
+              padding: "12px 16px",
+              marginBottom: 16,
+              display: "flex",
+              flexDirection: "column",
+              gap: 6,
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span style={{ fontSize: 13, fontWeight: 700, color: "#1e40af", display: "flex", alignItems: "center", gap: 4 }}>
+                  <span>🤖</span> AI Demand Intelligence
+                </span>
+                <PatternPill pattern={ai.pattern} safetyBuffer={ai.safetyBufferDays} />
+              </div>
+
+              {seasonality?.isSeasonal && (
+                <span style={{ fontSize: 11, fontWeight: 600, padding: "2px 8px", borderRadius: 12, background: "#f0fdf4", color: "#166534", border: "1px solid #bbf7d0" }}>
+                  ❄️ {seasonality.seasonName ?? "Seasonal"} Protected
+                </span>
+              )}
+            </div>
+
+            <p style={{ margin: 0, fontSize: 12.5, color: "#334155", lineHeight: 1.5 }}>
+              💡 <strong>Insight:</strong> {ai.insight}
+            </p>
+          </div>
+        )}
 
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8 }}>
