@@ -450,7 +450,7 @@ export function CreatePurchaseOrderModal({
           currency,
           totalCost: netTotal,
           items: activeLines.map((l) => ({
-            title: l.variantTitle || "Product",
+            title: l.productTitle || l.variantTitle || "Product",
             variantTitle: l.variantTitle,
             sku: l.sku,
             quantity: parseInt(l.quantityOrdered, 10) || 0,
@@ -495,7 +495,7 @@ export function CreatePurchaseOrderModal({
           orderType,
           platformName: orderType === "platform" ? platformName : undefined,
           items: activeLines.map((l) => ({
-            title: l.variantTitle || "Product",
+            title: l.productTitle || l.variantTitle || "Product",
             variantTitle: l.variantTitle,
             sku: l.sku,
             quantity: parseInt(l.quantityOrdered, 10) || 0,
