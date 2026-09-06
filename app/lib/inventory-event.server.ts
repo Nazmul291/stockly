@@ -367,7 +367,7 @@ export async function processInventoryEvent(data: InventoryEventJobData): Promis
   // ── 7. Build shared context objects ──────────────────────────────────────
   const storeCtx = {
     shop,
-    plan: storeSession?.plan ?? "basic",
+    plan: storeSession?.plan ?? "none",
     email: storeSession?.email ?? null,
   };
   const settingsCtx = {

@@ -18,7 +18,7 @@ export const loader = ({ request }: LoaderFunctionArgs) => {
     if (!productId) throw new Error("Missing product id.");
 
     const storeSession = await getCachedSession(shop);
-    const plan = storeSession?.plan ?? "basic";
+    const plan = storeSession?.plan ?? null;
     if (!canUseFeature(plan, "demandForecast")) {
       throw new Error("Demand forecasting is an Enterprise plan feature.");
     }

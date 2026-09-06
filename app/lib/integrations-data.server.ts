@@ -27,7 +27,7 @@ export type AsanaMapping = {
 };
 
 export type IntegrationsData = {
-  plan: string;
+  plan: string | null;
   storeEmail: string | null;
   settings: IntegrationsValues;
   asanaMappings: AsanaMapping[];
@@ -42,7 +42,7 @@ export async function loadIntegrationsData(shop: string): Promise<IntegrationsDa
   ]);
 
   return {
-    plan: storeSession?.plan ?? "basic",
+    plan: storeSession?.plan ?? null,
     storeEmail,
     asanaMappings: asanaMappings.map((m) => ({
       eventType: m.eventType,

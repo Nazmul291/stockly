@@ -4,7 +4,7 @@ export const DAILY_TOKEN_LIMITS = {
   basic: 10_000,
   pro: 50_000,
   enterprise: 150_000,
-  none: 10_000,
+  none: 0,
 } as const;
 
 export type PlanKey = keyof typeof DAILY_TOKEN_LIMITS;
@@ -15,8 +15,8 @@ export function getTodayUtcDate(): string {
 
 export function getPlanDailyTokenLimit(plan?: string | null, customLimit?: number | null): number {
   if (customLimit != null && customLimit > 0) return customLimit;
-  const normalized = (plan?.toLowerCase() ?? "basic") as PlanKey;
-  return DAILY_TOKEN_LIMITS[normalized] ?? DAILY_TOKEN_LIMITS.basic;
+  const normalized = (plan?.toLowerCase() ?? "none") as PlanKey;
+  return DAILY_TOKEN_LIMITS[normalized] ?? DAILY_TOKEN_LIMITS.none;
 }
 
 export type ShopAiDailyUsage = {

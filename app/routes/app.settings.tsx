@@ -52,7 +52,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   }
 
   const storeSession = await getCachedSession(shop);
-  const plan = storeSession?.plan ?? "basic";
+  const plan = storeSession?.plan ?? null;
 
   const bool = (key: string) => form.get(key) === "true";
 
@@ -237,7 +237,7 @@ const DEFAULT_SETTINGS: SettingsData["settings"] = {
 // skeleton in place of its value the way a <span> can.
 function SettingsContent() {
   const loading = useSettingsStore((s) => s.data === null);
-  const plan = useSettingsStore((s) => s.data?.plan) ?? "basic";
+  const plan = useSettingsStore((s) => s.data?.plan) ?? null;
   const locations = useSettingsStore((s) => s.data?.locations) ?? [];
   const settings = useSettingsStore((s) => s.data?.settings) ?? DEFAULT_SETTINGS;
   const saveFetcher = useFetcher<typeof action>();

@@ -506,7 +506,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     if (current?.running) return { status: "already_running" };
 
     const storeSession = await getCachedSession(shop);
-    const plan = storeSession?.plan ?? "basic";
+    const plan = storeSession?.plan ?? "none";
     const maxProducts = getMaxProducts(plan);
     const settings = await prisma.storeSettings.findUnique({ where: { shop } });
     const threshold = settings?.lowStockThreshold ?? 5;
@@ -564,7 +564,7 @@ export default function ProductsPage() {
 function ProductsPageContent() {
   const loading = useProductsStore((s) => s.data === null);
   const shop = useProductsStore((s) => s.data?.shop) ?? "";
-  const plan = useProductsStore((s) => s.data?.plan) ?? "basic";
+  const plan = useProductsStore((s) => s.data?.plan) ?? null;
   // null (not 0) is "not capped" — a loaded Enterprise store has
   // data.maxProducts === null (unlimited), which must stay distinguishable
   // from a real cap of 0. Only the "still loading" case falls back, via the
@@ -695,7 +695,7 @@ function ProductsPageContent() {
           cap alone previously broke for Enterprise (maxProducts is null —
           unlimited — for both "still loading" and "genuinely uncapped",
           which is why this checks the plan directly instead). */}
-      {(!loading && (plan === "basic" || plan === "none")) && (
+      {(!loading && plan === "basic") && (
         <div style={{ background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: 6, padding: "10px 14px", marginBottom: 12, fontSize: 14 }}>
           {getPlanLimits(plan).name} plan: monitoring up to {formatMaxProducts(maxProducts)} products. {trackedCount} of {formatMaxProducts(maxProducts)} tracked.{" "}
           <s-link href="/app/billing">Upgrade to Pro →</s-link>

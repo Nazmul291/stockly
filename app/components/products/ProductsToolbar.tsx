@@ -19,7 +19,7 @@ export function ProductsToolbar({ onExportCsv, exporting, onCreatePurchaseOrder,
   const search = useProductsStore((s) => s.search);
   const filter = useProductsStore((s) => s.filter);
   const prev = useProductsStore((s) => s.prev);
-  const plan = useProductsStore((s) => s.data?.plan) ?? "basic";
+  const plan = useProductsStore((s) => s.data?.plan) ?? null;
   const canManagePurchaseOrders = canUseFeature(plan, "purchaseOrders");
   const canDeadStock = canUseFeature(plan, "deadStockAlerts");
   const filterTabs = FILTER_TABS.filter((tab) => tab.key !== "dead_stock" || canDeadStock);

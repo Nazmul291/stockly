@@ -35,7 +35,7 @@ import type { ProductRow } from "../components/products/ProductEditModal";
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
   const storeSession = await getCachedSession(session.shop);
-  const plan = storeSession?.plan ?? "basic";
+  const plan = storeSession?.plan ?? null;
   const productId = params.productId as string;
 
   return { productId, plan };
@@ -71,7 +71,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
   const shop = session.shop;
   const storeSession = await getCachedSession(shop);
-  const plan = storeSession?.plan ?? "basic";
+  const plan = storeSession?.plan ?? null;
   const productId = params.productId as string;
 
   const form = await request.formData();
@@ -406,7 +406,7 @@ const PLACEHOLDER_PRODUCT: ProductRow = {
 // placeholder data. The Create Purchase Order button doesn't have this
 // problem — it opens CreatePurchaseOrderModal, which isn't mounted at all
 // until `data` (and therefore its `preselect` rows) is actually ready.
-function ProductDetailContent({ plan }: { plan: string }) {
+function ProductDetailContent({ plan }: { plan: string | null }) {
   const data = useProductDetailStore((s) => s.data);
   const loading = data === null;
   const canPerProductThreshold = canUseFeature(plan, "perProductThresholds");

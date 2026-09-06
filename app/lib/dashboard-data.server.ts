@@ -135,7 +135,7 @@ export async function loadDashboardData(shop: string): Promise<DashboardData> {
   // settings is fetched alongside it (also cached) since deadStockThresholdDays
   // needs to be known before building the conditional dead-stock query below.
   const [storeSession, settings] = await Promise.all([getCachedSession(shop), getCachedSettings(shop)]);
-  const plan = storeSession?.plan ?? "basic";
+  const plan = storeSession?.plan ?? "none";
   const canManagePurchaseOrders = canUseFeature(plan, "purchaseOrders");
   const canTrackDeadStock = canUseFeature(plan, "deadStockAlerts");
 

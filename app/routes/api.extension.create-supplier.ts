@@ -14,7 +14,7 @@ export const loader = ({ request }: LoaderFunctionArgs) => {
 export const action = ({ request }: ActionFunctionArgs) =>
   extensionJSON(request, async ({ shop }) => {
     const storeSession = await getCachedSession(shop);
-    const plan = storeSession?.plan ?? "basic";
+    const plan = storeSession?.plan ?? null;
     if (!canUseFeature(plan, "purchaseOrders")) {
       return { success: false as const, error: "Your current plan does not include suppliers and purchase orders." };
     }

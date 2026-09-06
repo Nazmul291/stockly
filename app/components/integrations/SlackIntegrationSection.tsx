@@ -10,7 +10,7 @@ export function SlackIntegrationSection() {
   const connected = useIntegrationsStore((s) => s.data?.settings.slackConnected) ?? false;
   const channelName = useIntegrationsStore((s) => s.data?.settings.slackChannelName) ?? "";
   const teamName = useIntegrationsStore((s) => s.data?.settings.slackTeamName) ?? "";
-  const canSlack = canUseFeature(useIntegrationsStore((s) => s.data?.plan) ?? "basic", "slackNotifications");
+  const canSlack = canUseFeature(useIntegrationsStore((s) => s.data?.plan) ?? null, "slackNotifications");
   const slackConnectToken = useIntegrationsStore((s) => s.slackConnectToken)!;
   const retry = useIntegrationsStore((s) => s.retry);
   const disconnectFetcher = useFetcher<{ intent: string; success: boolean }>();

@@ -42,7 +42,7 @@ async function getAuthShopAndPlan(request: Request): Promise<{ shop: string; pla
     if (session) {
       return { shop: session.shop, plan: session.plan ?? null };
     }
-    return { shop: "default.myshopify.com", plan: "basic" };
+    return { shop: "default.myshopify.com", plan: null };
   }
 }
 

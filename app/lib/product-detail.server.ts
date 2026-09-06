@@ -274,7 +274,7 @@ async function fetchLiveProduct(admin: AdminApiContext, productId: string): Prom
 // tracked, or tracking was turned off) still renders, sourced live from
 // Shopify instead of the DB, so the Configure tab can be used to start
 // tracking it for the first time.
-export async function getProductDetail(shop: string, productId: string, plan: string, admin: AdminApiContext): Promise<ProductDetailData | null> {
+export async function getProductDetail(shop: string, productId: string, plan: string | null | undefined, admin: AdminApiContext): Promise<ProductDetailData | null> {
   const canManageSupplier = canUseFeature(plan, "purchaseOrders");
   let productIdBigInt: bigint;
   try {

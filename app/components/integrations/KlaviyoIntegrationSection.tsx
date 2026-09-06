@@ -8,7 +8,7 @@ import { canUseFeature } from "../../lib/plan-limits";
 // sent to the client), so the input always starts blank.
 export function KlaviyoIntegrationSection() {
   const loading = useIntegrationsStore((s) => s.data === null);
-  const canKlaviyo = canUseFeature(useIntegrationsStore((s) => s.data?.plan) ?? "basic", "klaviyoIntegration");
+  const canKlaviyo = canUseFeature(useIntegrationsStore((s) => s.data?.plan) ?? null, "klaviyoIntegration");
   const enabled = useIntegrationsStore((s) => s.data?.settings.klaviyoEnabled) ?? false;
   const retry = useIntegrationsStore((s) => s.retry);
 
