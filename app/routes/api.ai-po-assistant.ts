@@ -74,12 +74,33 @@ function buildFallbackTags(data: PoAssistantRequest): string[] {
   const tags: string[] = ["PO"];
   const items = data.items ?? [];
   const totalUnits = items.reduce((sum, i) => sum + (i.quantity || 0), 0);
+  const totalCost = data.totalCost ?? items.reduce((sum, i) => sum + (i.quantity || 0) * (i.unitCost || 0), 0);
 
-  if (data.supplierName) tags.push(data.supplierName.slice(0, 20).trim());
-  if (data.orderType === "platform") tags.push(data.platformName || "Platform");
-  if (totalUnits >= 100) tags.push("Bulk Order");
+  if (data.orderType === "platform") {
+    tags.push(data.platformName || "Platform Sourced");
+  } else if (data.supplierName) {
+    tags.push(data.supplierName.slice(0, 20).trim());
+  }
+
+  if (totalUnits >= 200) tags.push("Bulk Order");
+  else if (totalUnits >= 50) tags.push("Restock (50+)");
+  else if (totalUnits > 0 && totalUnits < 10) tags.push("Sample / Low Qty");
   else if (totalUnits > 0) tags.push("Restock");
-  if (data.terms?.toLowerCase().includes("net")) tags.push("Terms");
+
+  if (totalCost >= 1000) tags.push("High Value");
+
+  if (data.terms) {
+    const tLower = data.terms.toLowerCase();
+    if (tLower.includes("net 30") || tLower.includes("net-30")) tags.push("Net-30");
+    else if (tLower.includes("net 60") || tLower.includes("net-60")) tags.push("Net-60");
+    else if (tLower.includes("net 15") || tLower.includes("net-15")) tags.push("Net-15");
+    else if (tLower.includes("upfront") || tLower.includes("50%")) tags.push("Split Payment");
+    else if (tLower.includes("cod")) tags.push("COD");
+    else if (tLower.includes("receipt")) tags.push("Due on Receipt");
+  }
+
+  if (items.length > 3) tags.push(`Multi-SKU (${items.length} lines)`);
+  if (data.referenceNumber) tags.push(`Ref #${data.referenceNumber.slice(0, 10)}`);
 
   return Array.from(new Set(tags)).slice(0, 4);
 }

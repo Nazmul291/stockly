@@ -83,6 +83,57 @@ type MarketingChatTurn = {
   text: string;
 };
 
+function matchMarketingFaq(query: string): string | null {
+  const q = query.toLowerCase().trim();
+
+  // 1. Free Trial
+  if (
+    q.includes("free trial") ||
+    q.includes("trial work") ||
+    q.includes("how does the 7-day") ||
+    q.includes("test period") ||
+    (q.includes("free") && (q.includes("trial") || q.includes("7 days") || q.includes("try")))
+  ) {
+    return `Stockly offers a full-featured **7-Day Free Trial** on all subscription plans. You can test all inventory tracking, alert channels (Email & Slack), and automated PO workflows with zero risk. You won't be billed until the 7-day trial ends, and you can cancel anytime directly inside Shopify Admin.\n\n👉 [Start 7-Day Free Trial on Shopify](${APP_STORE_URL})`;
+  }
+
+  // 2. Pricing Plans
+  if (
+    (q.includes("pricing") || q.includes("price") || q.includes("how much") || q.includes("cost") || q.includes("plan")) &&
+    !q.includes("reorder") &&
+    !q.includes("forecast")
+  ) {
+    return `Stockly offers 3 transparent, scalable plans:\n- **Basic ($3.99/mo)**: Up to 1,000 products, real-time Email & Slack alerts, full inventory sync, and daily digests.\n- **Professional ($19.99/mo)**: Up to 10,000 products, per-product custom thresholds, auto-hide/republish out-of-stock items, purchase orders & platform sourcing.\n- **Enterprise ($49.99/mo)**: Unlimited products, multi-location stock transfers, demand velocity forecasting, and prioritized AI quota.\n\n👉 View details on our [/pricing](/pricing) page or [Start Free Trial](${APP_STORE_URL}).`;
+  }
+
+  // 3. Slack & Email Alerts
+  if (q.includes("slack") || q.includes("email alert") || (q.includes("alert") && q.includes("notification"))) {
+    return `Yes! Stockly supports instant **Email Alerts** and native **Slack Webhook Integrations**. You can set separate recipient lists, configure daily low-stock digests, and trigger instant alerts when inventory drops below your low-stock thresholds.\n\n👉 Learn more in our [/docs](/docs) or [Install on Shopify](${APP_STORE_URL}).`;
+  }
+
+  // 4. Reorder Planner & Purchase Orders
+  if (
+    q.includes("reorder planner") ||
+    q.includes("calculate po") ||
+    q.includes("purchase order") ||
+    (q.includes("reorder") && q.includes("how"))
+  ) {
+    return `Stockly's **Reorder Planner** analyzes your average 30-day sales velocity, supplier lead time (in days), and low-stock thresholds to automatically recommend exact replenishment quantities (\`Recommended Qty = (Daily Velocity × Lead Time) + Threshold - Current Stock\`). You can create professional PDF Purchase Orders with negotiated auto-discounts or export 1688 / AliExpress 1-click platform orders in seconds!\n\n👉 Explore the Reorder Planner with a [7-Day Free Trial](${APP_STORE_URL}).`;
+  }
+
+  // 5. Multi-Location Support
+  if (
+    q.includes("multi-location") ||
+    q.includes("multiple location") ||
+    q.includes("multi location") ||
+    q.includes("transfer")
+  ) {
+    return `Yes! Stockly seamlessly tracks stock across all your Shopify warehouse and retail locations. You can monitor specific locations or all locations combined, and on the Enterprise plan, you can initiate and track **Multi-Location Inventory Transfers** directly within the app.\n\n👉 [Start Free Trial on Shopify](${APP_STORE_URL}).`;
+  }
+
+  return null;
+}
+
 export const action = async ({ request }: ActionFunctionArgs) => {
   if (request.method !== "POST") {
     return Response.json({ error: "Method not allowed" }, { status: 405 });
@@ -99,16 +150,6 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         error: "Rate limit reached. Please wait a few minutes before sending more questions, or email us at " + OFFICIAL_EMAIL,
       },
       { status: 429 },
-    );
-  }
-
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) {
-    return Response.json(
-      {
-        reply: `Thanks for your interest in Stockly! Our automated AI assistant is currently offline for maintenance. You can explore our [Pricing](/pricing) and [Docs](/docs), or contact our team directly at [${OFFICIAL_EMAIL}](mailto:${OFFICIAL_EMAIL}). You can also [Install Stockly on Shopify](${APP_STORE_URL}) with a 7-day free trial!`,
-      },
-      { status: 200 },
     );
   }
 
@@ -131,6 +172,29 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
     if (turns.length === 0) {
       return Response.json({ error: "No message provided" }, { status: 400 });
+    }
+
+    // HEURISTICS-FIRST: Fast instant FAQ matcher for common pre-sales questions (0 tokens, 2ms response)
+    const lastUserTurn = [...turns].reverse().find((t) => t.role === "user");
+    if (lastUserTurn?.text) {
+      const instantReply = matchMarketingFaq(lastUserTurn.text);
+      if (instantReply) {
+        return Response.json({
+          reply: instantReply,
+          appStoreUrl: APP_STORE_URL,
+          source: "instant_faq",
+        });
+      }
+    }
+
+    const key = process.env.GEMINI_API_KEY;
+    if (!key) {
+      return Response.json(
+        {
+          reply: `Thanks for your interest in Stockly! Our automated AI assistant is currently offline for maintenance. You can explore our [Pricing](/pricing) and [Docs](/docs), or contact our team directly at [${OFFICIAL_EMAIL}](mailto:${OFFICIAL_EMAIL}). You can also [Install Stockly on Shopify](${APP_STORE_URL}) with a 7-day free trial!`,
+        },
+        { status: 200 },
+      );
     }
 
     const cache = await getOrCreateCache();

@@ -95,8 +95,11 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     });
   }
 
-  // Record token usage (~500 tokens for metafield inspection)
-  const updatedUsage = await recordAiTokenUsage(shop, 500, plan);
+  // Only record token usage if generative Gemini AI was actually invoked (Heuristic detection is 0-token / free)
+  const isInstantHeuristic = extractionResult.explanation?.startsWith("Instant Detection");
+  const updatedUsage = isInstantHeuristic
+    ? currentUsage
+    : await recordAiTokenUsage(shop, 500, plan);
 
   // If auto-apply was requested
   let linkInfo: { supplierId: string; supplierName: string; updatedVariantsCount: number } | null = null;
