@@ -34,7 +34,19 @@ const labelStyle = { display: "block", fontSize: 12, fontWeight: 500, color: "#6
 
 function monthDayToInput(v: number | null): string {
   if (v === null) return "";
-  return `${String(Math.floor(v / 100)).padStart(2, "0")}-${String(v % 100).padStart(2, "0")}`;
+  const year = new Date().getFullYear();
+  const month = String(Math.floor(v / 100)).padStart(2, "0");
+  const day = String(v % 100).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+function formatMonthDayPreview(dateStr: string): string {
+  if (!dateStr) return "";
+  const parts = dateStr.split("-");
+  if (parts.length < 2) return "";
+  const monthIdx = parseInt(parts[parts.length === 3 ? 1 : 0], 10) - 1;
+  const day = parseInt(parts[parts.length === 3 ? 2 : 1], 10);
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  return `${months[monthIdx] ?? "?"} ${day}`;
 }
 function monthDayLabel(v: number | null): string {
   if (v === null) return "";
@@ -178,6 +190,8 @@ function RuleEditor({
   const fetcher = useFetcher<ActionResult>();
   const [scopeType, setScopeType] = useState(rule?.scopeType ?? "tag");
   const [basis, setBasis] = useState(rule?.basis ?? "velocity");
+  const [seasonStart, setSeasonStart] = useState(monthDayToInput(rule?.seasonStart ?? null));
+  const [seasonEnd, setSeasonEnd] = useState(monthDayToInput(rule?.seasonEnd ?? null));
   const saving = fetcher.state !== "idle";
 
   // Close once the save round-trips successfully. In an effect, not during
@@ -285,17 +299,80 @@ function RuleEditor({
 
           <div style={{ display: "flex", gap: 10, marginBottom: 6 }}>
             <div style={{ flex: 1 }}>
-              <label htmlFor="ruleSeasonStart" style={labelStyle}>Season start (MM-DD)</label>
-              <input id="ruleSeasonStart" type="text" name="seasonStart" defaultValue={monthDayToInput(rule?.seasonStart ?? null)} placeholder="11-01" pattern="\d{2}-\d{2}" style={inputStyle} />
+              <label htmlFor="ruleSeasonStart" style={labelStyle}>Season start date</label>
+              <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+                <input
+                  id="ruleSeasonStart"
+                  type="date"
+                  name="seasonStart"
+                  value={seasonStart}
+                  onChange={(e) => setSeasonStart(e.target.value)}
+                  style={{ ...inputStyle, paddingRight: seasonStart ? 30 : 10 }}
+                />
+                {seasonStart && (
+                  <button
+                    type="button"
+                    onClick={() => setSeasonStart("")}
+                    title="Clear date (apply all year)"
+                    style={{
+                      position: "absolute",
+                      right: 8,
+                      background: "none",
+                      border: "none",
+                      cursor: "pointer",
+                      color: "#9ca3af",
+                      fontSize: 14,
+                      lineHeight: 1,
+                      padding: 2,
+                    }}
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
             </div>
             <div style={{ flex: 1 }}>
-              <label htmlFor="ruleSeasonEnd" style={labelStyle}>Season end (MM-DD)</label>
-              <input id="ruleSeasonEnd" type="text" name="seasonEnd" defaultValue={monthDayToInput(rule?.seasonEnd ?? null)} placeholder="02-28" pattern="\d{2}-\d{2}" style={inputStyle} />
+              <label htmlFor="ruleSeasonEnd" style={labelStyle}>Season end date</label>
+              <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+                <input
+                  id="ruleSeasonEnd"
+                  type="date"
+                  name="seasonEnd"
+                  value={seasonEnd}
+                  onChange={(e) => setSeasonEnd(e.target.value)}
+                  style={{ ...inputStyle, paddingRight: seasonEnd ? 30 : 10 }}
+                />
+                {seasonEnd && (
+                  <button
+                    type="button"
+                    onClick={() => setSeasonEnd("")}
+                    title="Clear date (apply all year)"
+                    style={{
+                      position: "absolute",
+                      right: 8,
+                      background: "none",
+                      border: "none",
+                      cursor: "pointer",
+                      color: "#9ca3af",
+                      fontSize: 14,
+                      lineHeight: 1,
+                      padding: 2,
+                    }}
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
             </div>
           </div>
-          <p style={{ margin: "0 0 14px", fontSize: 12, color: "#9ca3af" }}>
-            Leave blank for a rule that applies all year. A window may wrap the new year (e.g. 11-01 to 02-28).
-            Evaluated in your store&apos;s notification timezone.
+          <p style={{ margin: "0 0 14px", fontSize: 12, color: seasonStart && seasonEnd ? "#059669" : "#6b7280" }}>
+            {seasonStart && seasonEnd ? (
+              <span style={{ fontWeight: 500 }}>
+                ✓ Recurring seasonal rule: Active annually every {formatMonthDayPreview(seasonStart)} to {formatMonthDayPreview(seasonEnd)}.
+              </span>
+            ) : (
+              "Leave blank for a rule that applies all year. Select dates to activate this rule only during specific annual peak seasons (e.g. Nov 1 to Feb 28)."
+            )}
           </p>
 
           <div style={{ marginBottom: 20 }}>

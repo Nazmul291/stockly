@@ -1,19 +1,49 @@
-# Stockly — Marketing Video Script
+# Stockly AI — 35-Second Marketing Video Script & Storyboard 🎬
 
-**"Stockly — Never Run Out Without Knowing"** — ~75 seconds, Shopify App Store / social demo style
+## 🎙️ 1. Master Voiceover Script (Exact Text for ElevenLabs / TTS)
 
-| # | Time | Visual | Voiceover / On-screen text |
-|---|------|--------|----------------------------|
-| 1 | 0:00–0:06 | Fast cuts: empty shelf icon, red "SOLD OUT" badge on a storefront, frustrated merchant | **VO:** "Every stockout is a sale you didn't even know you lost." |
-| 2 | 0:06–0:12 | Shopify admin opens, Stockly dashboard fades in | **VO:** "Stockly watches your entire inventory — in real time." **On-screen:** "Live dashboard" |
-| 3 | 0:12–0:22 | Zoom on a product demand forecast card: dynamic Bézier curve renders with AI badge "⚡ Intermittent Burst (+2d Buffer)" → shows "~2 days left" | **VO:** "It doesn't just tell you what's low — AI analyzes your sales bursts and vendor lead times to calculate the exact date you'll run out." **On-screen:** "AI Demand Forecasting" |
-| 4 | 0:22–0:32 | Split screen: phone buzzes with Slack alert, inbox gets email, webhook icon pings into Zapier, Klaviyo flow lights up | **VO:** "The moment stock gets critical, you're alerted — email, one-click Slack, Klaviyo, Shopify Flow, or straight into your own tools." **On-screen:** "Email · Slack · Klaviyo · Flow · Webhooks" |
-| 5 | 0:32–0:44 | Storefront view: product goes to 0 → "Add to Cart" morphs into "Notify Me When Available" form → customer types email → button flips to "✓ Notified" | **VO:** "When a product sells out, your storefront automatically swaps in a 'Notify Me' button — no code, no manual work." **On-screen:** "Back-in-stock capture" |
-| 6 | 0:44–0:54 | Inventory ticks back up on admin screen → product silently republishes → cut to customer's phone buzzing with "It's back in stock!" email | **VO:** "Restock happens, and Stockly takes it from there — republishing the product and notifying every customer who was waiting." **On-screen:** "Auto-republish + auto-notify" |
-| 7 | 0:54–1:05 | Analytics & PO screen: 1-click invoice extractor into PO, seasonal-protected dead stock list | **VO:** "And with AI invoice extraction, 1-click purchase orders, and seasonal-protected dead stock reports, your supply chain stays flawless." **On-screen:** "AI Purchase Orders · Seasonal Protection" |
-| 8 | 1:05–1:15 | Logo + pricing card (Basic $3.99 / Pro $9.99 / Enterprise $19.99, "7-day free trial") | **VO:** "Stockly. Install free, set up in minutes, never miss a restock again." **On-screen:** "Try free for 7 days — Stockly" |
+> **Recommended Voice:** `Adam` or `Brian` on ElevenLabs (Crisp, confident SaaS tone)  
+> **Duration:** Exactly 35.0 seconds · 78 Words  
+> **Audio Settings:** Stability `70%`, Clarity `85%`, Speaker Boost `ON`.
 
-## Notes for production
+```text
+Every Shopify stockout is lost revenue you never see.
 
-- Scenes 3, 5, 6, 7 are the strongest hooks — lead with one of these if cutting for a 15–30s social version.
-- Real screen recordings of the actual dashboard, AI demand forecast curves, and 1-click PO generator will sell this better than generic mockups.
+Meet Stockly.
+
+Our AI analyzes real-time sales velocity and supplier lead times to predict the exact day you'll run out.
+
+Generate automated supplier purchase orders in one click with intelligent AI line notes.
+
+And when shipments arrive, AI automatically drafts discrepancy and damage claims.
+
+Stockly. Stop stockouts. Recover lost revenue.
+
+Start your seven-day free trial on Shopify today.
+```
+
+---
+
+## ⏱️ 2. Scene-by-Scene Storyboard & Raw Screenshot Mapping
+
+| Scene | Duration | Raw Screenshot File & Number | Visual Animation & Action | Voiceover Line |
+| :--- | :--- | :--- | :--- | :--- |
+| **Scene 1: Hook & Health Score** | `0:00 – 0:05` (5s) | [`Shot #01`](file:///home/nazmul-hawlader/Desktop/App/stockly-projects/stockly/marketing/raw-screenshots/Screenshot%20from%202026-09-07%2003-07-27.png) (`Screenshot from 2026-09-07 03-07-27.png`) | Camera pushes forward into the Dashboard. The **80% Inventory Health** donut chart pulses with emerald/violet glow. Top items needing reorder shimmer. | *"Every Shopify stockout is lost revenue you never see. Meet Stockly."* |
+| **Scene 2: AI Velocity & Forecast Curve** | `0:05 – 0:13` (8s) | [`Shot #03`](file:///home/nazmul-hawlader/Desktop/App/stockly-projects/stockly/marketing/raw-screenshots/Screenshot%20from%202026-09-07%2003-08-16.png) (`Screenshot from 2026-09-07 03-08-16.png`) | Tracking shot across the **AI Demand Intelligence** Bézier curve. The purple forecast line draws in real-time. Warning badge `~4d left — Order by Sep 6` glows. | *"Our AI analyzes real-time sales velocity and supplier lead times to predict the exact day you'll run out."* |
+| **Scene 3: 1-Click AI Purchase Orders** | `0:13 – 0:19` (6s) | [`Shot #06`](file:///home/nazmul-hawlader/Desktop/App/stockly-projects/stockly/marketing/raw-screenshots/Screenshot%20from%202026-09-07%2003-08-37.png) (`Screenshot from 2026-09-07 03-08-37.png`) | Dynamic focus on the **Create PO Modal**. `✨ Auto-Generate with AI` button triggers a purple particle pulse. Line notes auto-type, and button clicks with emerald ripple. | *"Generate automated supplier purchase orders in one click with intelligent AI line notes."* |
+| **Scene 4: Supplier Order Pipeline Tracking** | `0:19 – 0:25` (6s) | [`Shot #09`](file:///home/nazmul-hawlader/Desktop/App/stockly-projects/stockly/marketing/raw-screenshots/Screenshot%20from%202026-09-07%2003-11-10.png) (`Screenshot from 2026-09-07 03-11-10.png`) | Gentle pedestal tilt down showing PO lifecycle `Draft → Ordered → Confirmed → Received`. 7-day confirmation countdown timer bar animates. | *"Track every shipment from order to delivery in real-time."* |
+| **Scene 5: AI QC & Damage Claim Drafting** | `0:25 – 0:31` (6s) | [`Shot #12`](file:///home/nazmul-hawlader/Desktop/App/stockly-projects/stockly/marketing/raw-screenshots/Screenshot%20from%202026-09-07%2003-12-08.png) (`Screenshot from 2026-09-07 03-12-08.png`) | Close zoom into the **QC Inspection Receiving Modal**. `AI Draft Claim Note` button generates credit claim text for defective/damaged units with amber & purple tags. | *"And when shipments arrive, AI automatically drafts discrepancy and damage claims."* |
+| **Scene 6: Multi-Channel Alerts & CTA** | `0:31 – 0:36` (5s) | [`Shot #23`](file:///home/nazmul-hawlader/Desktop/App/stockly-projects/stockly/marketing/raw-screenshots/Screenshot%20from%202026-09-07%2003-16-13.png) (`Screenshot from 2026-09-07 03-16-13.png`) + Logo Lockup | Smooth 3D pull-back from Slack & Email integration cards to the metallic Stockly logo, 5-star rating, and glowing emerald **Start 7-Day Free Trial** CTA button. | *"Stockly. Stop stockouts. Recover lost revenue. Start your seven-day free trial on Shopify today."* |
+
+---
+
+## 🎨 3. Sound Design & Visual Highlights
+
+- **SFX Timeline:**
+  - `0:01` — Subdued digital glitch/warning chime on initial stockout concept.
+  - `0:05` — Modern smooth synth bass whoosh as Stockly dashboard glows.
+  - `0:09` — High-tech laser trace sound along the AI demand curve.
+  - `0:14` — AI magic sparkle chime (`✨`) on PO line note generation.
+  - `0:26` — Smart inspection scan beep and claim generation chime.
+  - `0:31` — Inspiring electronic chord crescendo on final CTA lockup.
+

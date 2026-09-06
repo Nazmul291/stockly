@@ -12,8 +12,21 @@ import { ForecastRulesList, type ForecastRuleRow } from "../components/forecast-
 const SCOPE_TYPES: ScopeType[] = ["product", "collection", "vendor", "tag"];
 
 function parseMonthDay(raw: string): number | null {
-  // Accepts "MM-DD" from a plain date-ish input and stores it as MMDD.
-  const m = /^(\d{2})-(\d{2})$/.exec(raw.trim());
+  // Accepts "YYYY-MM-DD" from date picker or "MM-DD" and stores it as MMDD (e.g. 1101 for Nov 1).
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  // Check YYYY-MM-DD (standard HTML5 date input)
+  const fullDateMatch = /^\d{4}-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (fullDateMatch) {
+    const month = parseInt(fullDateMatch[1], 10);
+    const day = parseInt(fullDateMatch[2], 10);
+    if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+    return month * 100 + day;
+  }
+
+  // Check MM-DD
+  const m = /^(\d{2})-(\d{2})$/.exec(trimmed);
   if (!m) return null;
   const month = parseInt(m[1], 10);
   const day = parseInt(m[2], 10);

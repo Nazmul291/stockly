@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stockly AI — 35s Animated Marketing Video</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #090810;
+      color: #fff;
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      overflow-x: hidden;
+    }
+
+    /* Video Frame Container */
+    .video-wrapper {
+      position: relative;
+      width: 100%;
+      max-width: 960px;
+      aspect-ratio: 16 / 9;
+      background: #0e0d17;
+      border: 1px solid #232038;
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: 0 25px 60px -15px rgba(109, 74, 255, 0.25), 0 0 0 1px rgba(255,255,255,0.06);
+      transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .video-wrapper.ratio-vertical {
+      max-width: 420px;
+      aspect-ratio: 9 / 16;
+    }
+
+    /* Canvas Scene Viewport */
+    .stage {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 40px;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* Ambient Background Glow */
+    .ambient-glow {
+      position: absolute;
+      width: 600px;
+      height: 600px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(109, 74, 255, 0.22) 0%, rgba(39, 174, 114, 0.08) 50%, transparent 70%);
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      filter: blur(50px);
+      transition: all 0.8s ease;
+    }
+
+    /* Scene Layers */
+    .scene {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transform: scale(0.94) translateY(15px);
+      transition: opacity 0.5s cubic-bezier(0.16, 1, 0.3, 1), transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+      pointer-events: none;
+      padding: 40px;
+    }
+
+    .scene.active {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+      pointer-events: auto;
+    }
+
+    /* Kinetic Caption Bar */
+    .caption-box {
+      position: absolute;
+      bottom: 28px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(14, 13, 23, 0.88);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 99px;
+      padding: 10px 24px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      max-width: 85%;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+      z-index: 50;
+      text-align: center;
+      transition: all 0.3s ease;
+    }
+
+    .caption-icon {
+      font-size: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: #6d4aff;
+      color: #fff;
+      flex-shrink: 0;
+    }
+
+    .caption-text {
+      font-size: 15px;
+      font-weight: 700;
+      color: #f1efff;
+      letter-spacing: -0.2px;
+      line-height: 1.3;
+    }
+
+    .caption-tag {
+      position: absolute;
+      top: 24px;
+      left: 28px;
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 1.2px;
+      background: rgba(109, 74, 255, 0.2);
+      border: 1px solid rgba(109, 74, 255, 0.4);
+      color: #b5a2ff;
+      padding: 6px 14px;
+      border-radius: 99px;
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .caption-tag .pulse-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #27ae72;
+      animation: pulseDot 1.4s infinite;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.6); opacity: 0.4; }
+    }
+
+    /* Controls Bar */
+    .controls-panel {
+      width: 100%;
+      max-width: 960px;
+      margin-top: 18px;
+      background: #141320;
+      border: 1px solid #28253e;
+      border-radius: 16px;
+      padding: 16px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+    }
+
+    .progress-bar-container {
+      width: 100%;
+      height: 8px;
+      background: #232038;
+      border-radius: 99px;
+      position: relative;
+      cursor: pointer;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #6d4aff 0%, #27ae72 100%);
+      width: 0%;
+      border-radius: 99px;
+      transition: width 0.1s linear;
+    }
+
+    .controls-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .btn-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .control-btn {
+      background: #232038;
+      border: 1px solid #363255;
+      color: #fff;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 8px 16px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: all 0.2s ease;
+    }
+
+    .control-btn:hover {
+      background: #6d4aff;
+      border-color: #6d4aff;
+      transform: translateY(-1px);
+    }
+
+    .control-btn.primary {
+      background: #6d4aff;
+      border-color: #7b5aff;
+      box-shadow: 0 4px 14px rgba(109, 74, 255, 0.4);
+    }
+
+    .timer-display {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      font-weight: 700;
+      color: #a4a2b9;
+    }
+
+    /* SCENE 1 STYLES: Stockout */
+    .product-card {
+      background: #171526;
+      border: 1px solid #2e2a48;
+      border-radius: 18px;
+      padding: 24px;
+      width: 380px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.6);
+      position: relative;
+    }
+
+    .product-header {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+    }
+
+    .product-thumb {
+      width: 72px;
+      height: 72px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #2a2548 0%, #1a1730 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 32px;
+      border: 1px solid #3a3460;
+    }
+
+    .stock-badge-critical {
+      background: rgba(238, 79, 79, 0.15);
+      border: 1px solid #ee4f4f;
+      color: #ff6e6e;
+      font-weight: 800;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      width: fit-content;
+    }
+
+    .lost-sales-alert {
+      background: rgba(240, 161, 42, 0.12);
+      border: 1px dashed #f0a12a;
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: #ffc266;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    /* SCENE 2 STYLES: Dashboard Overview */
+    .dash-hero-card {
+      background: #171526;
+      border: 1px solid #312b50;
+      border-radius: 20px;
+      padding: 24px;
+      width: 580px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      box-shadow: 0 25px 50px rgba(0,0,0,0.6);
+    }
+
+    .dash-top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .logo-badge {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 18px;
+      font-weight: 800;
+      color: #fff;
+    }
+
+    .logo-badge .icon-box {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #6d4aff 0%, #a285ff 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      box-shadow: 0 4px 14px rgba(109, 74, 255, 0.5);
+    }
+
+    .dash-stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+
+    .mini-stat {
+      background: #1f1c33;
+      border: 1px solid #332d54;
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .mini-stat .val {
+      font-size: 22px;
+      font-weight: 800;
+      color: #fff;
+    }
+
+    .mini-stat .lbl {
+      font-size: 11.5px;
+      color: #8c88aa;
+      font-weight: 600;
+    }
+
+    /* SCENE 3 STYLES: AI Demand Forecast */
+    .forecast-card {
+      background: #171526;
+      border: 1px solid #362e5a;
+      border-radius: 20px;
+      padding: 24px;
+      width: 540px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      box-shadow: 0 25px 50px rgba(0,0,0,0.6);
+    }
+
+    .forecast-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .ai-pill {
+      background: linear-gradient(90deg, #6d4aff 0%, #8c6bff 100%);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 4px 10px;
+      border-radius: 99px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .graph-svg {
+      width: 100%;
+      height: 130px;
+      overflow: visible;
+    }
+
+    /* SCENE 4 STYLES: Alerts Split */
+    .alerts-container {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      width: 480px;
+    }
+
+    .alert-card-slack {
+      background: #1a1d21;
+      border-left: 4px solid #e01e5a;
+      border-radius: 12px;
+      padding: 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: 0 15px 30px rgba(0,0,0,0.4);
+    }
+
+    .alert-card-email {
+      background: #1c192e;
+      border: 1px solid #352f58;
+      border-radius: 14px;
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      box-shadow: 0 15px 30px rgba(0,0,0,0.4);
+    }
+
+    /* SCENE 5 STYLES: AI PO Generator */
+    .po-modal {
+      background: #171526;
+      border: 1px solid #3e3568;
+      border-radius: 20px;
+      padding: 24px;
+      width: 520px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: 0 30px 60px rgba(0,0,0,0.7);
+    }
+
+    .ai-note-box {
+      background: #201c36;
+      border: 1px solid #433970;
+      border-radius: 12px;
+      padding: 14px;
+      font-size: 13px;
+      line-height: 1.6;
+      color: #d8d4f0;
+      font-style: italic;
+      position: relative;
+    }
+
+    /* SCENE 6 STYLES: CTA Finale */
+    .cta-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 18px;
+      max-width: 500px;
+    }
+
+    .cta-logo {
+      font-size: 42px;
+      font-weight: 900;
+      letter-spacing: -1px;
+      background: linear-gradient(135deg, #fff 0%, #bcaaff 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .stars-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      color: #f59e0b;
+      font-size: 18px;
+    }
+
+    .cta-btn {
+      background: linear-gradient(135deg, #008060 0%, #00a87e 100%);
+      color: #fff;
+      font-size: 16px;
+      font-weight: 800;
+      padding: 16px 36px;
+      border-radius: 14px;
+      border: none;
+      cursor: pointer;
+      box-shadow: 0 10px 25px rgba(0, 168, 126, 0.4);
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Video Player Stage -->
+  <div class="video-wrapper" id="videoWrapper">
+    <div class="stage">
+      <div class="ambient-glow" id="ambientGlow"></div>
+      <div class="caption-tag" id="sceneTag"><span class="pulse-dot"></span> SCENE 1 / 6</div>
+
+      <!-- SCENE 1: The Stockout Pain (0:00 - 0:05) -->
+      <div class="scene active" id="scene1">
+        <div class="product-card">
+          <div class="product-header">
+            <div class="product-thumb">🎧</div>
+            <div>
+              <div style="font-weight:800; font-size:16px; color:#fff;">Aura Wireless Headphones</div>
+              <div style="font-size:12px; color:#8c88aa; margin-top:3px;">SKU: AUR-BLK-01 · Midnight Black</div>
+            </div>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid #2a2644; padding-top:14px;">
+            <span style="font-size:13px; color:#8c88aa; font-weight:600;">Current Stock:</span>
+            <div class="stock-badge-critical">● 0 Units (Sold Out)</div>
+          </div>
+          <div class="lost-sales-alert">
+            <span>⚠️ Projected Sales Loss:</span>
+            <span style="font-family:'JetBrains Mono'; font-weight:800;">-$2,450.00</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- SCENE 2: Introducing Stockly AI (0:05 - 0:09) -->
+      <div class="scene" id="scene2">
+        <div class="dash-hero-card">
+          <div class="dash-top-bar">
+            <div class="logo-badge">
+              <div class="icon-box">⚡</div>
+              <span>Stockly AI</span>
+            </div>
+            <span style="font-size:12px; font-weight:700; background:#221f38; border:1px solid #363158; padding:6px 12px; border-radius:99px; color:#33bd7c;">● Live Sync Active</span>
+          </div>
+          <div class="dash-stats-grid">
+            <div class="mini-stat">
+              <div class="lbl">Total Products</div>
+              <div class="val">1,420</div>
+            </div>
+            <div class="mini-stat" style="border-color:#2a4a3b;">
+              <div class="lbl">Healthy Stock</div>
+              <div class="val" style="color:#33bd7c;">94%</div>
+            </div>
+            <div class="mini-stat" style="border-color:#4a2b2b;">
+              <div class="lbl">Action Needed</div>
+              <div class="val" style="color:#ee4f4f;">3 SKUs</div>
+            </div>
+          </div>
+          <div style="background:#1f1c33; border:1px solid #332d54; border-radius:14px; padding:12px 16px; display:flex; align-items:center; justify-content:space-between;">
+            <div style="font-size:13px; font-weight:600; color:#c7c4e0;">✨ AI Inventory Assistant running real-time velocity calculations</div>
+            <span style="color:#6d4aff; font-weight:800; font-size:13px;">Overview →</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- SCENE 3: AI Demand Velocity Forecast (0:09 - 0:17) -->
+      <div class="scene" id="scene3">
+        <div class="forecast-card">
+          <div class="forecast-header">
+            <div>
+              <div style="font-size:16px; font-weight:800; color:#fff;">Aura Wireless Headphones</div>
+              <div style="font-size:12px; color:#8c88aa; margin-top:2px;">30-Day Demand Velocity Forecast</div>
+            </div>
+            <div class="ai-pill">⚡ High Velocity (+2d Buffer)</div>
+          </div>
+          <svg class="graph-svg" viewBox="0 0 490 120">
+            <defs>
+              <linearGradient id="curveGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#6d4aff" stopOpacity="0.4" />
+                <stop offset="100%" stopColor="#6d4aff" stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            <!-- Background Area -->
+            <path d="M 10 20 C 120 25, 220 80, 480 110 L 480 120 L 10 120 Z" fill="url(#curveGrad)" />
+            <!-- Prediction Curve -->
+            <path d="M 10 20 C 120 25, 220 80, 480 110" fill="none" stroke="#6d4aff" stroke-width="4" stroke-linecap="round" />
+            <!-- Stockout Point -->
+            <circle cx="380" cy="95" r="7" fill="#ee4f4f" stroke="#fff" stroke-width="2" />
+            <text x="320" y="80" fill="#ee4f4f" font-size="11" font-weight="800">Stockout in ~2 Days</text>
+          </svg>
+          <div style="display:flex; justify-content:space-between; align-items:center; background:#221e38; padding:10px 16px; border-radius:12px; font-size:12.5px;">
+            <span style="color:#b2afcf;">Supplier Lead Time: <strong>5 Days</strong></span>
+            <span style="color:#33bd7c; font-weight:700;">Reorder by: <strong>Today (Oct 12)</strong></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- SCENE 4: Multi-Channel Alerts (0:17 - 0:23) -->
+      <div class="scene" id="scene4">
+        <div class="alerts-container">
+          <div class="alert-card-slack">
+            <div style="display:flex; align-items:center; justify-content:space-between; font-size:12px; color:#9a9da1;">
+              <span>💬 <strong>Stockly</strong> in <strong>#inventory-alerts</strong></span>
+              <span>Just now</span>
+            </div>
+            <div style="font-size:14px; font-weight:700; color:#fff;">⚠️ Low Stock Alert: Aura Wireless Headphones</div>
+            <div style="font-size:12.5px; color:#d1d2d3;">Stock will deplete in 2 days. Reorder threshold reached.</div>
+            <div style="display:flex; gap:8px; margin-top:4px;">
+              <button style="background:#007a5a; border:none; color:#fff; font-size:11px; font-weight:700; padding:6px 12px; border-radius:6px; cursor:pointer;">1-Click Reorder</button>
+              <button style="background:#2c3136; border:none; color:#d1d2d3; font-size:11px; font-weight:600; padding:6px 12px; border-radius:6px; cursor:pointer;">View Product</button>
+            </div>
+          </div>
+          <div class="alert-card-email">
+            <div style="width:38px; height:38px; border-radius:10px; background:#2c264a; display:flex; align-items:center; justify-content:center; font-size:18px; color:#6d4aff;">✉️</div>
+            <div style="flex:1;">
+              <div style="font-size:13.5px; font-weight:700; color:#fff;">Daily Stock Digest: 3 Action Items</div>
+              <div style="font-size:12px; color:#8c88aa; margin-top:2px;">Automated notification sent to procurement team</div>
+            </div>
+            <span style="font-size:11px; font-weight:700; background:#24203a; border:1px solid #3d3564; color:#33bd7c; padding:4px 8px; border-radius:6px;">Delivered</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- SCENE 5: 1-Click AI Purchase Order (0:23 - 0:29) -->
+      <div class="scene" id="scene5">
+        <div class="po-modal">
+          <div style="display:flex; align-items:center; justify-content:space-between;">
+            <div style="display:flex; align-items:center; gap:8px;">
+              <span style="font-size:18px;">✨</span>
+              <span style="font-weight:800; font-size:16px;">AI Purchase Order Assistant</span>
+            </div>
+            <span style="font-size:11px; font-weight:700; background:#27ae72; color:#fff; padding:3px 8px; border-radius:6px;">Auto-Calculated</span>
+          </div>
+          <div style="display:flex; justify-content:space-between; background:#211d38; padding:12px 14px; border-radius:10px; font-size:13px;">
+            <span>Supplier: <strong>Shenzhen Audio Tech Ltd</strong></span>
+            <span>Quantity: <strong>150 Units</strong></span>
+          </div>
+          <div>
+            <div style="font-size:11.5px; font-weight:700; color:#a5a1c4; margin-bottom:6px;">Generated Note to Supplier:</div>
+            <div class="ai-note-box" id="typingNote">
+              "Please confirm receipt and processing for 150 units of Aura Headphones. Ensure standard quality inspection and barcode packaging prior to dispatch."
+            </div>
+          </div>
+          <button style="background:#6d4aff; border:none; color:#fff; font-size:13.5px; font-weight:800; padding:12px; border-radius:10px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px;">
+            <span>Send Purchase Order to Supplier</span> →
+          </button>
+        </div>
+      </div>
+
+      <!-- SCENE 6: Outro & Call to Action (0:29 - 0:35) -->
+      <div class="scene" id="scene6">
+        <div class="cta-card">
+          <div class="cta-logo">Stockly ✨</div>
+          <div style="font-size:18px; font-weight:700; color:#e0dcfa; line-height:1.4;">
+            Stop stockouts. Recover lost sales.<br/>Automate your inventory on autopilot.
+          </div>
+          <div class="stars-row">
+            ★★★★★ <span style="font-size:13px; font-weight:700; color:#a4a0c0; margin-left:6px;">4.9/5 on Shopify App Store</span>
+          </div>
+          <button class="cta-btn">
+            <span>Start 7-Day Free Trial</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+          </button>
+          <div style="font-size:12px; color:#787594;">Plans start at just $3.99/mo · No lock-in</div>
+        </div>
+      </div>
+
+      <!-- Floating Kinetic Caption -->
+      <div class="caption-box" id="captionBox">
+        <div class="caption-icon" id="captionIcon">⚡</div>
+        <div class="caption-text" id="captionText">Every Shopify stockout is lost revenue you never see.</div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Player Controls Panel -->
+  <div class="controls-panel">
+    <div class="progress-bar-container" id="progressTrack">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+    <div class="controls-row">
+      <div class="btn-group">
+        <button class="control-btn primary" id="playPauseBtn">▶ Play Animation</button>
+        <button class="control-btn" id="restartBtn">↺ Restart</button>
+        <button class="control-btn" id="voiceToggleBtn">🔊 AI Voice: ON</button>
+      </div>
+      <div class="btn-group">
+        <button class="control-btn" id="ratioToggleBtn">📱 16:9 Landscape</button>
+        <span class="timer-display" id="timeDisplay">00:00 / 00:35</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // 35-Second Master Timeline Definition
+    const SCENES = [
+      {
+        id: "scene1",
+        tag: "SCENE 1 / 6 · THE PROBLEM",
+        start: 0,
+        end: 5,
+        caption: "Every Shopify stockout is lost revenue you never see.",
+        icon: "⚠️",
+        glow: "radial-gradient(circle, rgba(238, 79, 79, 0.25) 0%, transparent 70%)"
+      },
+      {
+        id: "scene2",
+        tag: "SCENE 2 / 6 · INTRODUCING STOCKLY",
+        start: 5,
+        end: 9,
+        caption: "Meet Stockly.",
+        icon: "✨",
+        glow: "radial-gradient(circle, rgba(109, 74, 255, 0.3) 0%, transparent 70%)"
+      },
+      {
+        id: "scene3",
+        tag: "SCENE 3 / 6 · AI DEMAND FORECAST",
+        start: 9,
+        end: 17,
+        caption: "Our AI doesn't just count inventory — it analyzes real-time sales velocity and supplier lead times to calculate the exact day you'll run out.",
+        icon: "📈",
+        glow: "radial-gradient(circle, rgba(109, 74, 255, 0.25) 0%, rgba(39, 174, 114, 0.15) 60%, transparent 80%)"
+      },
+      {
+        id: "scene4",
+        tag: "SCENE 4 / 6 · MULTI-CHANNEL ALERTS",
+        start: 17,
+        end: 23,
+        caption: "The second stock gets low, get instant alerts on Email and Slack.",
+        icon: "🔔",
+        glow: "radial-gradient(circle, rgba(224, 30, 90, 0.2) 0%, rgba(109, 74, 255, 0.18) 60%, transparent 80%)"
+      },
+      {
+        id: "scene5",
+        tag: "SCENE 5 / 6 · 1-CLICK AI PURCHASE ORDERS",
+        start: 23,
+        end: 29,
+        caption: "Then generate supplier purchase orders in one click with intelligent AI line notes.",
+        icon: "🤖",
+        glow: "radial-gradient(circle, rgba(109, 74, 255, 0.3) 0%, transparent 70%)"
+      },
+      {
+        id: "scene6",
+        tag: "SCENE 6 / 6 · CALL TO ACTION",
+        start: 29,
+        end: 35,
+        caption: "Stockly. Stop stockouts. Recover lost sales. Start your seven-day free trial on Shopify today.",
+        icon: "🚀",
+        glow: "radial-gradient(circle, rgba(0, 168, 126, 0.3) 0%, rgba(109, 74, 255, 0.2) 60%, transparent 80%)"
+      }
+    ];
+
+    const TOTAL_DURATION = 35; // seconds
+    let currentTime = 0;
+    let isPlaying = false;
+    let voiceEnabled = true;
+    let animationInterval = null;
+    let lastRenderedScene = null;
+
+    const videoWrapper = document.getElementById("videoWrapper");
+    const progressFill = document.getElementById("progressFill");
+    const progressTrack = document.getElementById("progressTrack");
+    const playPauseBtn = document.getElementById("playPauseBtn");
+    const restartBtn = document.getElementById("restartBtn");
+    const voiceToggleBtn = document.getElementById("voiceToggleBtn");
+    const ratioToggleBtn = document.getElementById("ratioToggleBtn");
+    const timeDisplay = document.getElementById("timeDisplay");
+    const sceneTag = document.getElementById("sceneTag");
+    const captionBox = document.getElementById("captionBox");
+    const captionIcon = document.getElementById("captionIcon");
+    const captionText = document.getElementById("captionText");
+    const ambientGlow = document.getElementById("ambientGlow");
+
+    function formatTime(sec) {
+      const s = Math.floor(sec);
+      return `00:${s < 10 ? '0' + s : s}`;
+    }
+
+    function speakCaption(text) {
+      if (!voiceEnabled || !('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.rate = 1.05;
+      utterance.pitch = 1.0;
+      utterance.lang = 'en-US';
+      window.speechSynthesis.speak(utterance);
+    }
+
+    function updateScene() {
+      const activeScene = SCENES.find(s => currentTime >= s.start && currentTime < s.end) || SCENES[SCENES.length - 1];
+
+      if (lastRenderedScene !== activeScene.id) {
+        lastRenderedScene = activeScene.id;
+        
+        // Hide all scenes, activate target
+        document.querySelectorAll(".scene").forEach(el => el.classList.remove("active"));
+        const targetEl = document.getElementById(activeScene.id);
+        if (targetEl) targetEl.classList.add("active");
+
+        // Update tags and captions
+        sceneTag.innerHTML = `<span class="pulse-dot"></span> ${activeScene.tag}`;
+        captionIcon.innerText = activeScene.icon;
+        captionText.innerText = activeScene.caption;
+        ambientGlow.style.background = activeScene.glow;
+
+        if (isPlaying) {
+          speakCaption(activeScene.caption);
+        }
+      }
+
+      // Update progress bar & timer
+      const pct = (currentTime / TOTAL_DURATION) * 100;
+      progressFill.style.width = `${pct}%`;
+      timeDisplay.innerText = `${formatTime(currentTime)} / 00:${TOTAL_DURATION}`;
+    }
+
+    function tick() {
+      if (!isPlaying) return;
+      currentTime += 0.1;
+      if (currentTime >= TOTAL_DURATION) {
+        currentTime = TOTAL_DURATION;
+        pauseAnimation();
+        updateScene();
+        return;
+      }
+      updateScene();
+    }
+
+    function playAnimation() {
+      if (currentTime >= TOTAL_DURATION) currentTime = 0;
+      isPlaying = true;
+      playPauseBtn.innerText = "⏸ Pause";
+      playPauseBtn.classList.remove("primary");
+      animationInterval = setInterval(tick, 100);
+      updateScene();
+      const activeScene = SCENES.find(s => currentTime >= s.start && currentTime < s.end);
+      if (activeScene) speakCaption(activeScene.caption);
+    }
+
+    function pauseAnimation() {
+      isPlaying = false;
+      playPauseBtn.innerText = "▶ Play Animation";
+      playPauseBtn.classList.add("primary");
+      clearInterval(animationInterval);
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    }
+
+    playPauseBtn.addEventListener("click", () => {
+      if (isPlaying) pauseAnimation();
+      else playAnimation();
+    });
+
+    restartBtn.addEventListener("click", () => {
+      pauseAnimation();
+      currentTime = 0;
+      updateScene();
+      playAnimation();
+    });
+
+    voiceToggleBtn.addEventListener("click", () => {
+      voiceEnabled = !voiceEnabled;
+      voiceToggleBtn.innerText = voiceEnabled ? "🔊 AI Voice: ON" : "🔇 AI Voice: OFF";
+      if (!voiceEnabled && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    });
+
+    ratioToggleBtn.addEventListener("click", () => {
+      const isVertical = videoWrapper.classList.toggle("ratio-vertical");
+      ratioToggleBtn.innerText = isVertical ? "📱 9:16 Vertical (Shorts/Reels)" : "💻 16:9 Landscape";
+    });
+
+    progressTrack.addEventListener("click", (e) => {
+      const rect = progressTrack.getBoundingClientRect();
+      const clickX = e.clientX - rect.left;
+      const ratio = Math.max(0, Math.min(1, clickX / rect.width));
+      currentTime = ratio * TOTAL_DURATION;
+      updateScene();
+    });
+
+    // Initialize initial frame
+    updateScene();
+  </script>
+</body>
+</html>
