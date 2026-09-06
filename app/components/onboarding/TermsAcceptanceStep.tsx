@@ -3,16 +3,14 @@ import { useFetcher } from "react-router";
 import { OnboardingPrimaryButton } from "./OnboardingPrimaryButton";
 
 // Uses a fetcher instead of <Form> so accepting terms is a silent background
-// update — a plain <Form> on this index route would need `?index` appended
-// to the URL to disambiguate its action from the parent layout route's,
-// which briefly (and confusingly) shows up in the address bar.
-export function TermsAcceptanceStep({ onSubmit }: { onSubmit?: () => void }) {
+// update without URL parameter noise.
+export function TermsAcceptanceStep() {
   const [agreed, setAgreed] = useState(false);
   const fetcher = useFetcher();
   const submitting = fetcher.state !== "idle";
 
   return (
-    <fetcher.Form method="post" onSubmit={onSubmit}>
+    <fetcher.Form method="post">
       <input type="hidden" name="intent" value="accept_terms" />
 
       <p style={{ margin: "0 0 20px", fontSize: 14, color: "#374151", lineHeight: 1.5 }}>
@@ -34,7 +32,10 @@ export function TermsAcceptanceStep({ onSubmit }: { onSubmit?: () => void }) {
         </span>
       </label>
 
-      <OnboardingPrimaryButton loading={submitting} disabled={!agreed}>Accept &amp; continue →</OnboardingPrimaryButton>
+      <OnboardingPrimaryButton loading={submitting} disabled={!agreed}>
+        {submitting ? "Accepting…" : "Accept & continue →"}
+      </OnboardingPrimaryButton>
     </fetcher.Form>
   );
 }
+

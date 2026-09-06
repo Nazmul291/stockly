@@ -157,9 +157,7 @@ export default function Dashboard() {
   // effect re-runs with fresh loader data.
   const setProgress = useWizardProgressStore((s) => s.setProgress);
   useEffect(() => { setProgress(loaderProgress); }, [loaderProgress, setProgress]);
-  const patchProgress = useWizardProgressStore((s) => s.patchProgress);
-  const storeProgress = useWizardProgressStore((s) => s.progress);
-  const progress = storeProgress ?? loaderProgress;
+  const progress = loaderProgress;
 
   // Which of the two onboarding sub-steps (confirm info / settings) is
   // showing. Purely local — neither sub-step needs a DB flag of its own,
@@ -170,7 +168,7 @@ export default function Dashboard() {
   if (!progress.termsAccepted) {
     return (
       <OnboardingCard title="Welcome to Stockly!" subtitle="Let's confirm a few things before we get started.">
-        <TermsAcceptanceStep onSubmit={() => patchProgress({ termsAccepted: true })} />
+        <TermsAcceptanceStep />
       </OnboardingCard>
     );
   }
@@ -188,7 +186,6 @@ export default function Dashboard() {
         {onboardingStep === 2 && existingSettings && (
           <OnboardingSettingsStep
             existingSettings={existingSettings}
-            onSubmit={() => patchProgress({ onboardingDone: true })}
           />
         )}
       </OnboardingCard>
@@ -201,15 +198,6 @@ export default function Dashboard() {
         activePlan={(progress.activePlan ?? null) as PlanKey | null}
         error={actionData && "error" in actionData ? actionData.error : null}
         isPromoConsumed={progress.isPromoConsumed}
-        onSubmitPromo={() =>
-          patchProgress({
-            hasPlan: true,
-            activePlan: "enterprise",
-            isPromotionalActive: true,
-            isPromoConsumed: false,
-            promotionalDaysRemaining: 14,
-          })
-        }
       />
     );
   }
