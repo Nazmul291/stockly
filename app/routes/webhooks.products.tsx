@@ -6,6 +6,7 @@ import { canUseFeature } from "../lib/plan-limits";
 import { publishEvent } from "../lib/broadcast.server";
 import { syncInventoryItemMap, deleteInventoryItemMapForProducts } from "../lib/inventory-item-map.server";
 import { getCachedSession } from "../lib/shop-cache.server";
+import { getPromotionalStatus } from "../services/promotions.server";
 
 type WebhookAdminClient = Awaited<ReturnType<typeof authenticate.webhook>>["admin"];
 
@@ -90,15 +91,21 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   // ── Guard 1: Drop & unsubscribe unknown or unpaid shops ─────────────────
   // Returning HTTP 410 Gone instructs Shopify to permanently delete the webhook
   // subscription for this store on Shopify's side, stopping future delivery attempts.
-  const session = await getCachedSession(shop);
+  const [session, promo] = await Promise.all([
+    getCachedSession(shop),
+    getPromotionalStatus(shop).catch(() => ({ isPromotionalActive: false })),
+  ]);
   if (!session) {
     console.warn(`[Webhook:Products] Dropping event & responding 410 Gone for non-existent shop ${shop}`);
     return new Response(null, { status: 410 });
   }
 
-  const isPaid = Boolean(session.plan && ["basic", "pro", "enterprise"].includes(session.plan));
+  const isPaid = Boolean(
+    (session.plan && ["basic", "pro", "enterprise"].includes(session.plan)) ||
+    promo?.isPromotionalActive
+  );
   if (!isPaid) {
-    console.log(`[Webhook:Products] Dropping event & responding 410 Gone for unpaid shop ${shop} (plan: ${session.plan || "free"})`);
+    console.log(`[Webhook:Products] Dropping event & responding 410 Gone for unpaid shop ${shop} (plan: ${session.plan || "free"}, promo: ${promo?.isPromotionalActive})`);
     return new Response(null, { status: 410 });
   }
 

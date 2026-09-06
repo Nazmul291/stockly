@@ -193,18 +193,26 @@ export async function revokePaidWebhooks(
   return { revoked, errors };
 }
 
-/**
- * Synchronizes webhooks according to the shop's active plan.
- * - If plan is active (basic, pro, enterprise): registers paid webhooks.
- * - If plan is null (free/cancelled/expired): revokes paid webhooks.
- */
 export async function syncWebhooksForPlan(
   admin: AdminClient,
   plan: PlanKey | null,
   shop?: string,
   customBaseUrl?: string,
 ): Promise<void> {
-  if (plan) {
+  let isPaidOrPromo = Boolean(plan);
+  if (!isPaidOrPromo && shop) {
+    try {
+      const { getPromotionalStatus } = await import("../services/promotions.server");
+      const promo = await getPromotionalStatus(shop);
+      if (promo.isPromotionalActive) {
+        isPaidOrPromo = true;
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  if (isPaidOrPromo) {
     await registerPaidWebhooks(admin, shop, customBaseUrl);
   } else {
     await revokePaidWebhooks(admin, shop);
