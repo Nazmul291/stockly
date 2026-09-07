@@ -100,10 +100,14 @@ A living dashboard to monitor and audit all published backlinks, directory listi
 
 ## 🎯 Next Opportunities Pipeline
 
-The following high-value platforms are queued for upcoming submissions:
+The detailed submission pack for the following high-value platforms is documented in [`directory-submissions.md`](file:///home/nazmul-hawlader/Desktop/App/stockly-projects/stockly/marketing/directory-submissions.md):
 
-* [ ] **BetaList:** [https://betalist.com/submit](https://betalist.com/submit) (DA 80+) — Startup early-adopter community.
-* [ ] **Launching Next:** [https://www.launchingnext.com/submit/](https://www.launchingnext.com/submit/) (DA 50+) — Startup directory with fast review.
+* [ ] **BetaList:** [https://betalist.com/submit](https://betalist.com/submit) (DA 84) — Early-adopter startup community.
+* [ ] **Launching Next:** [https://www.launchingnext.com/submit/](https://www.launchingnext.com/submit/) (DA 58) — Fast startup review.
+* [ ] **KillerStartups:** [https://www.killerstartups.com/submit-startup/](https://www.killerstartups.com/submit-startup/) (DA 76) — High-DA tech discovery directory.
+* [ ] **MicroLaunch & StartupBase:** [https://microlaunch.net](https://microlaunch.net) · [https://startupbase.io](https://startupbase.io) (DA 52+) — Startup showcase.
+* [ ] **Toolify.ai & Futurepedia:** [https://www.toolify.ai](https://www.toolify.ai) · [https://www.futurepedia.io](https://www.futurepedia.io) (DA 74+) — AI & Automation directory.
 * [ ] **Product Hunt:** [https://www.producthunt.com](https://www.producthunt.com) (DA 90+) — Scheduled launch day.
-* [ ] **Shopify Community Forums:** [https://community.shopify.com](https://community.shopify.com) — Direct merchant question answering.
-* [ ] **Reddit Communities:** `r/SideProject`, `r/SaaS`, `r/shopify_developers` — Maker discussions.
+* [ ] **Hacker News (Show HN):** [https://news.ycombinator.com](https://news.ycombinator.com) — Developer & founder community.
+* [ ] **Reddit Communities:** `r/Shopify`, `r/eCommerce`, `r/SideProject`, `r/SaaS` — Community discussions.
+

@@ -23,6 +23,7 @@ import { InventoryHealthInsight } from "../components/dashboard/InventoryHealthI
 import { RecommendedActionBanner } from "../components/dashboard/RecommendedActionBanner";
 import { TopItemsToWatch } from "../components/dashboard/TopItemsToWatch";
 import { AlertsAttentionBar } from "../components/dashboard/AlertsAttentionBar";
+import { InAppReviewPrompt } from "../components/dashboard/InAppReviewPrompt";
 import { OnboardingCard } from "../components/onboarding/OnboardingCard";
 import { TermsAcceptanceStep } from "../components/onboarding/TermsAcceptanceStep";
 import { OnboardingConfirmStep } from "../components/onboarding/OnboardingConfirmStep";
@@ -305,6 +306,8 @@ function DashboardContent() {
       {/* Self-gates on its own store read (renders nothing once loaded with
           nothing to recommend) — no external loading/empty conditional needed. */}
       <RecommendedActionBanner />
+
+      <InAppReviewPrompt />
 
       <AlertsAttentionBar />
     </>
