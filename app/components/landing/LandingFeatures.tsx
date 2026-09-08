@@ -101,8 +101,11 @@ export function LandingFeatures() {
                 <img
                   src={feat.image}
                   alt={feat.alt}
+                  width={1600}
+                  height={900}
                   className="sa-showcaseImg"
                   loading="lazy"
+                  decoding="async"
                 />
               </div>
             </div>
