@@ -1,4 +1,4 @@
-import type { HeadersFunction, LoaderFunctionArgs, MetaFunction } from "react-router";
+import type { HeadersFunction, LoaderFunctionArgs, MetaFunction, LinksFunction } from "react-router";
 import { useLoaderData } from "react-router";
 import { useEffect, useState } from "react";
 
@@ -14,13 +14,13 @@ import { LandingFinalCta } from "../../components/landing/LandingFinalCta";
 import { LandingFooter } from "../../components/landing/LandingFooter";
 import { MarketingChatWidget } from "../../components/landing/MarketingChatWidget";
 
-// Inlined as a <style> tag below instead of a <link rel="stylesheet"> so this
-// page has zero render-blocking network requests — the CSS ships in the same
-// response as the HTML.
-import inlineCss from "./styles.css?raw";
-import chromeCss from "../../styles/site-chrome.css?raw";
+import indexStyles from "./styles.css?url";
+import chromeStyles from "../../styles/site-chrome.css?url";
 
-const pageCss = `${chromeCss}\n${inlineCss}`;
+export const links: LinksFunction = () => [
+  { rel: "stylesheet", href: chromeStyles },
+  { rel: "stylesheet", href: indexStyles },
+];
 
 const APP_NAME = "Stockly";
 const APP_STORE_URL = "https://apps.shopify.com/stock-alert-4";
@@ -107,8 +107,6 @@ export default function LandingPage() {
   if (appStatus === "loading" || appStatus === "redirect") {
     return (
       <div className="sa-entrySkeleton">
-        {/* eslint-disable-next-line react/no-danger */}
-        <style dangerouslySetInnerHTML={{ __html: inlineCss }} />
         <div className="sa-entrySpinner" />
       </div>
     );
@@ -154,8 +152,6 @@ export default function LandingPage() {
 
   return (
     <div className="sa-page">
-      {/* eslint-disable-next-line react/no-danger */}
-      <style dangerouslySetInnerHTML={{ __html: pageCss }} />
       <script
         type="application/ld+json"
         // eslint-disable-next-line react/no-danger
