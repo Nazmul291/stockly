@@ -14,9 +14,6 @@ import { LandingFinalCta } from "../../components/landing/LandingFinalCta";
 import { LandingFooter } from "../../components/landing/LandingFooter";
 import { MarketingChatWidget } from "../../components/landing/MarketingChatWidget";
 
-// Inlined as a <style> tag below instead of a <link rel="stylesheet"> so this
-// page has zero render-blocking network requests — the CSS ships in the same
-// response as the HTML.
 import type { LinksFunction } from "react-router";
 
 import indexStyles from "./styles.css?url";
@@ -112,8 +109,6 @@ export default function LandingPage() {
   if (appStatus === "loading" || appStatus === "redirect") {
     return (
       <div className="sa-entrySkeleton">
-        {/* eslint-disable-next-line react/no-danger */}
-        <style dangerouslySetInnerHTML={{ __html: inlineCss }} />
         <div className="sa-entrySpinner" />
       </div>
     );
