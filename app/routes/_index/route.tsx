@@ -17,10 +17,10 @@ import { MarketingChatWidget } from "../../components/landing/MarketingChatWidge
 // Inlined as a <style> tag below instead of a <link rel="stylesheet"> so this
 // page has zero render-blocking network requests — the CSS ships in the same
 // response as the HTML.
-import inlineCss from "./styles.css?raw";
-import chromeCss from "../../styles/site-chrome.css?raw";
+import type { LinksFunction } from "react-router";
 
-const pageCss = `${chromeCss}\n${inlineCss}`;
+import indexStyles from "./styles.css?url";
+import chromeStyles from "../../styles/site-chrome.css?url";
 
 const APP_NAME = "Stockly";
 const APP_STORE_URL = "https://apps.shopify.com/stock-alert-4";
@@ -44,6 +44,11 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
   return { appUrl, hasEmbedParams, search: url.search };
 };
+
+export const links: LinksFunction = () => [
+  { rel: "stylesheet", href: chromeStyles },
+  { rel: "stylesheet", href: indexStyles },
+];
 
 export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
   const appUrl = loaderData?.appUrl ?? "https://stockly.nazmulcodes.org";
@@ -154,8 +159,6 @@ export default function LandingPage() {
 
   return (
     <div className="sa-page">
-      {/* eslint-disable-next-line react/no-danger */}
-      <style dangerouslySetInnerHTML={{ __html: pageCss }} />
       <script
         type="application/ld+json"
         // eslint-disable-next-line react/no-danger

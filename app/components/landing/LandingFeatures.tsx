@@ -3,7 +3,7 @@ export function LandingFeatures() {
     {
       id: "feature-alerts",
       badge: "Real-Time Protection",
-      title: "Real-Time Low Stock & Out-of-Stock Alerts",
+      title: "Know Before You Run Out.",
       description:
         "Never get caught off guard by sudden spikes in sales. Stockly watches your inventory levels around the clock and dispatches instant notifications via Email and Slack the exact second any SKU reaches your threshold.",
       bullets: [
@@ -19,7 +19,7 @@ export function LandingFeatures() {
     {
       id: "feature-forecasting",
       badge: "AI Demand Intelligence",
-      title: "Gemini AI Demand Forecasting & Burst Detection",
+      title: "Forecast smarter, stock better.",
       description:
         "Transform raw sales numbers into predictive intelligence. Stockly's AI analyzes 30-day sales curves to detect intermittent buying bursts, calculate forward-looking momentum multipliers, and project exact stockout dates.",
       bullets: [
@@ -35,7 +35,7 @@ export function LandingFeatures() {
     {
       id: "feature-reorder",
       badge: "Supply Chain & POs",
-      title: "Smart Reorder Planner & 1-Click AI Purchase Orders",
+      title: "Smart reorder plan, one-click purchase order.",
       description:
         "Eliminate guesswork from supplier ordering. Stockly combines sales velocity with vendor lead times to calculate exact restock quantities, while the AI invoice extractor imports platform orders into clean POs in seconds.",
       bullets: [
@@ -51,7 +51,7 @@ export function LandingFeatures() {
     {
       id: "feature-automation",
       badge: "End-to-End Automation",
-      title: "Automated Back-in-Stock Recovery & Catalog Cleanliness",
+      title: "From insight to action, all in one flow.",
       description:
         "Turn out-of-stock product pages into high-converting revenue drivers. Capture shopper emails with no-code storefront 'Notify Me' forms and keep your online store catalog pristine automatically.",
       bullets: [
