@@ -103,7 +103,7 @@ export function LandingFeatures() {
                   alt={feat.alt}
                   width={1600}
                   height={900}
-                  className="sa-showcaseImg"
+                  className="sa-showcaseImage"
                   loading="lazy"
                   decoding="async"
                 />
