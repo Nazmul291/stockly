@@ -44,9 +44,10 @@ export async function resolveSseToken(token: string): Promise<string | null> {
   const key = `sse-token:${token}`;
   if (redis) {
     try {
-      return await redis.get(key);
+      const result = await redis.get(key);
+      if (result) return result;
     } catch {
-      return null;
+      // fall through to in-memory cache
     }
   }
   const entry = memCache.get(key);
