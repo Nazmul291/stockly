@@ -44,11 +44,11 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const isReadyForDashboard = progress.termsAccepted && progress.onboardingDone && progress.hasPlan;
   const needsOnboardingData = !progress.onboardingDone;
 
-  const [settings, ownerEmail, initialDashboardData] = await Promise.all([
+  const [settings, ownerEmail] = await Promise.all([
     needsOnboardingData ? getCachedSettings(shop) : Promise.resolve(null),
     needsOnboardingData ? getCachedShopEmail(shop) : Promise.resolve(null),
-    isReadyForDashboard ? loadDashboardData(shop).catch(() => null) : Promise.resolve(null),
   ]);
+  const initialDashboardData = null; // Defer to client-side fetch via SSE stream
 
   const shopInfo = needsOnboardingData
     ? {

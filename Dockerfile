@@ -4,9 +4,8 @@ RUN apk add --no-cache openssl
 WORKDIR /app
 
 # Install ALL deps — tsx is required at runtime for the worker process.
-# If image size matters later, compile the worker to JS and restore --omit=dev.
 COPY package.json package-lock.json* ./
-RUN npm ci && npm cache clean --force
+RUN npm ci --ignore-scripts && npm cache clean --force
 
 COPY . .
 
@@ -16,8 +15,5 @@ RUN npm run build
 
 EXPOSE 3000
 
-# Default CMD — Fly overrides this per process-type via fly.toml [processes]:
-#   web    → "npm run start"
-#   worker → "npm run start:worker"
-# Migrations run separately via fly.toml [deploy] release_command.
-CMD ["npm", "run", "start"]
+# Runs migrations (prisma migrate deploy) and starts web server on 0.0.0.0:3000
+CMD ["npm", "run", "docker-start"]
