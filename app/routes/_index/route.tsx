@@ -14,13 +14,10 @@ import { LandingFinalCta } from "../../components/landing/LandingFinalCta";
 import { LandingFooter } from "../../components/landing/LandingFooter";
 import { MarketingChatWidget } from "../../components/landing/MarketingChatWidget";
 
+import type { LinksFunction } from "react-router";
+
 import indexStyles from "./styles.css?url";
 import chromeStyles from "../../styles/site-chrome.css?url";
-
-export const links: LinksFunction = () => [
-  { rel: "stylesheet", href: chromeStyles },
-  { rel: "stylesheet", href: indexStyles },
-];
 
 const APP_NAME = "Stockly";
 const APP_STORE_URL = "https://apps.shopify.com/stock-alert-4";
@@ -44,6 +41,11 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
   return { appUrl, hasEmbedParams, search: url.search };
 };
+
+export const links: LinksFunction = () => [
+  { rel: "stylesheet", href: chromeStyles },
+  { rel: "stylesheet", href: indexStyles },
+];
 
 export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
   const appUrl = loaderData?.appUrl ?? "https://stockly.nazmulcodes.org";
