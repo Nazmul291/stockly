@@ -15,5 +15,5 @@ RUN npm run build
 
 EXPOSE 3000
 
-# Runs migrations (prisma migrate deploy) and starts web server on 0.0.0.0:3000
-CMD ["npm", "run", "docker-start"]
+# Runs migrations and web server by default, or worker if PROCESS_TYPE=worker
+CMD ["sh", "-c", "if [ \"$PROCESS_TYPE\" = \"worker\" ]; then npm run start:worker; else npm run docker-start; fi"]
