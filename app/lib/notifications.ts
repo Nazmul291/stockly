@@ -31,6 +31,12 @@ const transporter = nodemailer.createTransport({
   port: parseInt(process.env.EMAIL_PORT || '465'),
   secure: process.env.EMAIL_SECURE === 'true',
   auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
+  // Fail fast — don't hang forever if Zoho SMTP is slow or unreachable.
+  // connectionTimeout: how long to wait for the TCP connection to open.
+  // socketTimeout: how long to wait for each SMTP command response.
+  connectionTimeout: 10_000,
+  socketTimeout: 15_000,
+  greetingTimeout: 10_000,
 });
 
 interface StoreContext {
