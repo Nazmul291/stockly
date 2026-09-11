@@ -1,12 +1,27 @@
 import type { ReactNode } from "react";
 import type { BlogBlock } from "../../lib/blog-posts.server";
 
-// Splits on **bold** markers so post content can stay plain data (no HTML
-// strings, no markdown dependency) while still supporting inline emphasis.
+// Splits on **bold** markers and [label](url) link syntax so post content can stay plain data
+// while supporting inline emphasis and contextual internal links.
 function renderInline(text: string): ReactNode[] {
-  return text.split(/(\*\*[^*]+\*\*)/g).map((chunk, i) => {
+  return text.split(/(\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*)/g).map((chunk, i) => {
     if (chunk.startsWith("**") && chunk.endsWith("**")) {
       return <strong key={i}>{chunk.slice(2, -2)}</strong>;
+    }
+    const linkMatch = chunk.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+    if (linkMatch) {
+      const [, label, href] = linkMatch;
+      const isInternal = href.startsWith("/");
+      return (
+        <a
+          key={i}
+          href={href}
+          className="sa-blogInlineLink"
+          {...(!isInternal ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+        >
+          {label}
+        </a>
+      );
     }
     return chunk;
   });

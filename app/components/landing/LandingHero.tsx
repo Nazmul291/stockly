@@ -13,12 +13,12 @@ export function LandingHero({
         <div className="sa-heroContent">
           <div className="sa-heroBadge">
             <span className="sa-badgeDot" />
-            <span>⚡ Real-Time Shopify Inventory Automation</span>
+            <span>⚡ Shopify Low Stock Alerts &amp; Automation</span>
           </div>
 
           <h1 className="sa-heroHeading">
-            Stop Losing Sales to Stockouts. <br className="sa-hideMobile" />
-            <span className="sa-textGradient">Automate Alerts & Reorders in Real Time.</span>
+            Shopify Low Stock Alerts, <br className="sa-hideMobile" />
+            <span className="sa-textGradient">Back in Stock &amp; Automated Reorders.</span>
           </h1>
 
           <p className="sa-heroText">

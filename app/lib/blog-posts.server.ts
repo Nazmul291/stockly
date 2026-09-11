@@ -116,9 +116,9 @@ const posts: BlogPost[] = [
       {
         type: "ol",
         items: [
-          "**Set low-stock thresholds for every product, not just bestsellers.** Slow movers still cause damage when they're the item a customer specifically wants.",
+          "**Set [low-stock thresholds for every product](/blog/right-low-stock-threshold-per-product), not just bestsellers.** Slow movers still cause damage when they're the item a customer specifically wants.",
           "**Get alerted the moment stock drops low — not after it hits zero.** A same-day heads-up gives you time to reorder or pause ads before the shelf goes empty.",
-          "**Turn on back-in-stock notifications for customers.** If someone can't buy today, let them raise their hand to buy the moment it's restocked. This alone recovers a meaningful chunk of “lost” demand.",
+          "**Turn on [back-in-stock notifications for customers](/blog/back-in-stock-notifications-recover-lost-sales).** If someone can't buy today, let them raise their hand to buy the moment it's restocked. This alone recovers a meaningful chunk of “lost” demand.",
           "**Pause ads automatically (or manually) on out-of-stock products.** Don't pay to send traffic to a page that can't convert.",
           "**Audit out-of-stock pages weekly.** Check whether they're still indexed, still ranking, and whether you need a redirect, a waitlist, or a restock ETA message.",
           "**Review supplier lead times against your sales velocity.** If a product regularly sells out before your reorder arrives, your reorder point is wrong — fix the threshold, not just the order.",
@@ -128,7 +128,7 @@ const posts: BlogPost[] = [
       { type: "h2", text: "Where a Tool Like Stockly Fits In" },
       {
         type: "p",
-        text: "Manually checking stock levels across dozens or hundreds of SKUs isn't realistic for most Shopify merchants — which is why real-time monitoring matters so much for shopify stockout prevention. Stockly watches your inventory continuously and sends instant email, Slack, or WhatsApp alerts the moment a product runs low or sells out, plus automatic back-in-stock notifications so customers can re-engage the second an item is available again. Plans start at $3.99/month, making it an easy way to close this revenue gap without adding to your daily workload.",
+        text: "Manually checking stock levels across dozens or hundreds of SKUs isn't realistic for most Shopify merchants — which is why real-time monitoring matters so much for shopify stockout prevention. Stockly watches your inventory continuously and sends instant email and Slack alerts the moment a product runs low or sells out, plus automatic [back-in-stock notifications](/blog/back-in-stock-notifications-recover-lost-sales) so customers can re-engage the second an item is available again. Plans start at $3.99/month on our [pricing page](/pricing), making it an easy way to close this revenue gap without adding to your daily workload.",
       },
       { type: "h2", text: "Stop Losing Sales You'll Never See in Your Analytics" },
       {
@@ -250,7 +250,7 @@ const posts: BlogPost[] = [
       { type: "h2", text: "Where Stockly Fits In" },
       {
         type: "p",
-        text: "Manually tracking which customers wanted which sold-out variant — and remembering to email each one the second it restocks — isn't realistic once you're managing more than a handful of SKUs. Stockly handles this automatically: it adds a signup widget to your sold-out product pages, tracks per-variant interest, and fires an instant email the moment that item is back in stock, with no manual list-building or blast emails required.",
+        text: "Manually tracking which customers wanted which sold-out variant — and remembering to email each one the second it restocks — isn't realistic once you're managing more than a handful of SKUs. Stockly handles this automatically: it adds a signup widget to your sold-out product pages, tracks per-variant interest, and fires an instant email the moment that item is back in stock — optionally syncing customer demand with [Klaviyo inventory flows](/blog/inventory-triggered-klaviyo-flows) or combining with [automatic sold-out hiding and republishing](/blog/hide-sold-out-products-auto-republish). Learn more in our [product documentation](/docs).",
       },
       { type: "h2", text: "Turn Your Sold-Out Pages Into a Sales Channel" },
       {
@@ -361,7 +361,7 @@ const posts: BlogPost[] = [
       { type: "h2", text: "Where Stockly Fits In" },
       {
         type: "p",
-        text: "Calculating and updating a threshold like this for every SKU by hand doesn't scale past a handful of products. Stockly lets you set a sensible global default for your store, then override it per product, per collection, or per tag — so your bestsellers get an early warning while slow movers don't clutter your alerts, all through real-time email and Slack notifications the moment any of those thresholds are crossed.",
+        text: "Calculating and updating a threshold like this for every SKU by hand doesn't scale past a handful of products. Stockly lets you set a sensible global default for your store, then override it per product, per collection, or per tag — so your bestsellers get an early warning while slow movers don't clutter your alerts, all through real-time [email and Slack alerts](/blog/email-alerts-not-enough-slack-team-inventory) the moment any of those thresholds are crossed. Learn more about [preventing overselling on Shopify](/blog/how-to-stop-overselling-shopify).",
       },
       { type: "h2", text: "Set It Once, Trust It Every Time" },
       {
@@ -481,7 +481,7 @@ const posts: BlogPost[] = [
       { type: "h2", text: "Where Stockly Fits In" },
       {
         type: "p",
-        text: "Building any of these flows depends on inventory events actually reaching Klaviyo in the first place, which most Shopify inventory apps don't support out of the box. Stockly sends low-stock, out-of-stock, and back-in-stock events straight into your Klaviyo account as custom events tied to the relevant customer profile — alongside the Slack and email alerts your own team already relies on — so you can build flows and segments off real inventory changes instead of working around the gap.",
+        text: "Building any of these flows depends on inventory events actually reaching Klaviyo in the first place, which most Shopify inventory apps don't support out of the box. Stockly sends low-stock, out-of-stock, and [back-in-stock events](/blog/back-in-stock-notifications-recover-lost-sales) straight into your Klaviyo account as custom events tied to the relevant customer profile — alongside the [Slack and email alerts](/blog/email-alerts-not-enough-slack-team-inventory) your own team already relies on. Check our [integrations documentation](/docs#integrations) for step-by-step setup guides.",
       },
       { type: "h2", text: "Start With One Flow" },
       {
@@ -547,12 +547,12 @@ const posts: BlogPost[] = [
       { type: "h2", text: "5. Auto-Hide or Republish Products Based on Stock Status" },
       {
         type: "p",
-        text: "**Trigger:** a product goes out of stock (to hide) or restocks (to republish). **Action:** update the product's sales channel visibility or publish status accordingly. **Business value:** some merchants prefer to fully unpublish a sold-out product from certain sales channels — like Google Shopping or a specific market — rather than showing it as unavailable. This avoids sending paid or organic traffic to a page that can't convert, and re-publishing automatically on restock means you're not manually toggling visibility every time inventory changes. It's a cleaner alternative to just displaying “Sold Out” and hoping traffic doesn't land there anyway.",
+        text: "**Trigger:** a product goes out of stock (to hide) or restocks (to republish). **Action:** update the product's sales channel visibility or publish status accordingly. **Business value:** some merchants prefer to [auto-hide sold-out products and republish on restock](/blog/hide-sold-out-products-auto-republish) rather than showing them as unavailable. This avoids sending paid or organic traffic to a page that can't convert, and re-publishing automatically on restock means you're not manually toggling visibility every time inventory changes. It's a cleaner alternative to just displaying “Sold Out” and hoping traffic doesn't land there anyway.",
       },
       { type: "h2", text: "Where Stockly Fits In" },
       {
         type: "p",
-        text: "None of these automations work without a reliable trigger source, and Shopify Flow doesn't natively expose inventory-level events like low-stock, out-of-stock, and restock. Stockly fires all three directly into Flow as native triggers, so you can build any of the five automations above (and combine them with Flow's existing conditions and actions) without writing custom code or maintaining a separate integration.",
+        text: "None of these automations work without a reliable trigger source, and Shopify Flow doesn't natively expose inventory-level events like low-stock, out-of-stock, and restock. Stockly fires all three directly into Flow as native triggers, so you can build any of the five automations above without writing custom code or maintaining a separate integration (see our [Shopify Flow automation documentation](/docs#shopify-flow)).",
       },
       { type: "h2", text: "Start With One, Then Layer On More" },
       {
@@ -632,7 +632,7 @@ const posts: BlogPost[] = [
         items: [
           "Collections and search stay clean, since sold-out products no longer clutter what shoppers actively browse.",
           "The product's URL stays live and indexable, preserving accumulated SEO value instead of resetting it.",
-          "The page still captures intent through a “Notify Me” signup instead of turning away a shopper who found it directly.",
+          "The page still captures intent through a [“Notify Me” back-in-stock signup](/blog/back-in-stock-notifications-recover-lost-sales) instead of turning away a shopper who found it directly.",
           "Auto-republish means the product returns to normal visibility the instant it's back in stock, with no manual cleanup required.",
         ],
       },
@@ -643,7 +643,7 @@ const posts: BlogPost[] = [
       { type: "h2", text: "Where Stockly Fits In" },
       {
         type: "p",
-        text: "Manually tracking which products need to be hidden, and remembering to bring each one back the moment it restocks, doesn't scale past a handful of SKUs. Stockly automatically hides sold-out products from your storefront and republishes them the instant inventory is available again — no manual toggling, no products left invisible for weeks after they're back in stock.",
+        text: "Manually tracking which products need to be hidden, and remembering to bring each one back the moment it restocks, doesn't scale past a handful of SKUs. Stockly automatically hides sold-out products from your storefront and republishes them the instant inventory is available again — no manual toggling, no products left invisible for weeks after they're back in stock. Check our [pricing options](/pricing) to enable automated catalog management.",
       },
       { type: "h2", text: "Set the Rule Once" },
       {
@@ -653,16 +653,16 @@ const posts: BlogPost[] = [
     ],
   },
   {
-    handle: "email-alerts-not-enough-slack-whatsapp-inventory",
-    title: "Why Email Alerts Aren't Enough: Managing Inventory in Real Time via Slack and WhatsApp",
+    handle: "email-alerts-not-enough-slack-team-inventory",
+    title: "Why Email Alerts Aren't Enough: Managing Inventory in Real Time via Slack & Team Alerts",
     description:
-      "Email buries urgent inventory alerts and leaves teams blind. Why shopify inventory alerts slack channels for teams and WhatsApp for solo merchants beat an inbox every time.",
+      "Email buries urgent inventory alerts and leaves teams blind. Why Shopify inventory alerts in Slack channels, team webhooks, and automated restock triggers beat an inbox every time.",
     publishedAt: "2026-07-22",
     updatedAt: "2026-07-22",
     blocks: [
       {
         type: "p",
-        text: "Email was the default channel for inventory alerts for a good reason: every merchant has one, every app can send to it, and it requires no setup. But email is also where urgent information goes to die. If your low-stock alerts are only showing up in an inbox, you're relying on someone noticing a subject line among dozens of other unread messages — and “notice” is doing a lot of work in that sentence.",
+        text: "Email was the default channel for inventory alerts for a good reason: every merchant has one, every app can send to it, and it requires no setup. But email is also where urgent information goes to die. If your [low-stock alerts](/blog/shopify-inventory-alerts-for-beginners) are only showing up in an inbox, you're relying on someone noticing a subject line among dozens of other unread messages — and “notice” is doing a lot of work in that sentence.",
       },
       { type: "h2", text: "The Problem With Email-Only Alerts" },
       { type: "h3", text: "Buried Inboxes" },
@@ -700,17 +700,17 @@ const posts: BlogPost[] = [
         type: "p",
         text: "Slack lets the team respond directly in a thread — “reordered, ETA 3 days” or “already flagged with supplier” — turning a one-way notification into a running log of what's been done about it. That context is nearly impossible to maintain over individual emails.",
       },
-      { type: "h2", text: "The Case for WhatsApp: Built for Solo, Mobile-First Merchants" },
+      { type: "h2", text: "The Case for Instant Team Alerts & Webhooks: Built for Actionable Workflows" },
       {
         type: "p",
-        text: "Not every merchant runs a team sitting in Slack all day. A huge number of Shopify stores are run by one or two people, often managing the business primarily from a phone. For that operator, WhatsApp is often a better fit than either email or Slack.",
+        text: "Not every merchant operates the same way. While larger brands have dedicated procurement staff, agile teams need direct, actionable notification feeds that trigger automation pipelines.",
       },
       {
         type: "ul",
         items: [
-          "**It's already the primary communication channel.** Many solo merchants and small teams — especially outside North America — run their entire business communication through WhatsApp already, including supplier conversations. An inventory alert arriving in the same app is far more likely to get seen immediately.",
-          "**Push notifications actually get noticed.** A WhatsApp message triggers the same attention-grabbing notification as a text from a friend or family member — which is exactly the level of urgency a stockout alert deserves, and email simply doesn't have.",
-          "**No extra tool to check.** For someone running a store between other tasks, adding “check a dashboard” or “check a separate app” is friction. A WhatsApp message meets them in the app they're already glancing at throughout the day.",
+          "**Immediate push visibility.** Dedicated team channels and webhook notifications trigger high-priority alerts on mobile and desktop — matching the urgency a stockout alert deserves, whereas emails get buried in promotional noise.",
+          "**Actionable context right where work happens.** When an alert fires, team members can jump directly into drafting [purchase orders](/docs#purchase-orders) or adjust inventory buffers before customers experience stockouts.",
+          "**No inbox fatigue.** For managers coordinating multiple supplier relationships, checking a noisy inbox is high friction. Automated feeds provide a clean, real-time activity log.",
         ],
       },
       { type: "h2", text: "A Tale of Two Merchants" },
@@ -720,7 +720,7 @@ const posts: BlogPost[] = [
       },
       {
         type: "p",
-        text: "**Merchant B** has the same alert routed to a Slack channel their small team already has open all day. The moment the threshold is crossed, the alert posts, and a teammate sees it within minutes. They pause the product's ad campaign, message the supplier for an expedited restock, and reply in the thread so the rest of the team knows it's handled — all before lunch.",
+        text: "**Merchant B** has the same alert routed to a Slack channel their team already has open all day. The moment the threshold is crossed, the alert posts, and a teammate sees it within minutes. They pause the product's ad campaign, message the supplier for an expedited restock, and reply in the thread so the rest of the team knows it's handled — all before lunch.",
       },
       {
         type: "p",
@@ -729,12 +729,12 @@ const posts: BlogPost[] = [
       { type: "h2", text: "Where Stockly Fits In" },
       {
         type: "p",
-        text: "Stockly sends low-stock and out-of-stock alerts through whichever channel actually fits how you work — email, Slack, or WhatsApp — and supports Slack Connect so a whole team can collaborate on inventory alerts in a shared channel rather than routing everything through one person's inbox. You're not locked into one channel either; solo merchants can run WhatsApp alone, while growing teams can add Slack without losing the email option as a backup.",
+        text: "Stockly sends [low-stock and out-of-stock alerts](/blog/shopify-inventory-alerts-for-beginners) through whichever channel fits your workflow — real-time email digests, dedicated Slack channels, or automated webhooks. It supports Slack Connect so your entire operations team can collaborate on inventory alerts in a shared feed rather than routing everything through a single personal inbox. You can explore all multi-channel notification features on any of our [transparent plans](/pricing).",
       },
       { type: "h2", text: "Pick the Channel That Matches How You Actually Work" },
       {
         type: "p",
-        text: "Email isn't useless — it's a fine backup and a good audit trail. But treating it as your only inventory alert channel means betting your response time on someone remembering to check an inbox that's competing for attention with everything else. If you run a team, route alerts to a Slack channel everyone can see. If you're running the business mostly from your phone, WhatsApp will get noticed in a way email never will. The right channel isn't about which is “better” in the abstract — it's about which one meets your team where they're already paying attention.",
+        text: "Email isn't useless — it's a reliable audit trail and great for daily summaries. But treating it as your only inventory alert channel means betting your store's revenue on someone noticing a subject line before a bestselling SKU hits zero. If you manage an active store, route alerts to a Slack channel everyone can see, and combine them with [back-in-stock notifications](/blog/back-in-stock-notifications-recover-lost-sales) to capture shopper demand while waiting on suppliers. The right alert system isn't just about notifications — it's about giving your team time to act.",
       },
     ],
   },
@@ -809,7 +809,7 @@ const posts: BlogPost[] = [
       { type: "h2", text: "Where Stockly Fits In" },
       {
         type: "p",
-        text: "This kind of analysis depends on having the data in the first place, which is often the actual blocker — not a lack of interest in analyzing patterns, but no centralized record to analyze. Stockly's analytics dashboard tracks your full alert history, stockout trends per product, and webhook health across your catalog in one place, so instead of piecing together which products keep running out from memory or scattered notifications, you can see the pattern laid out and act on it directly.",
+        text: "This kind of analysis depends on having the data in the first place, which is often the actual blocker — not a lack of interest in analyzing patterns, but no centralized record to analyze. Stockly's analytics dashboard tracks your full alert history, stockout trends per product, and webhook health across your catalog in one place — helping you uncover the [hidden costs of stockouts](/blog/hidden-cost-of-stockouts) and configure [product-specific safety buffers](/blog/right-low-stock-threshold-per-product) so you can see the pattern laid out and act on it directly.",
       },
       { type: "h2", text: "Start Looking Backward to Buy Smarter Forward" },
       {
@@ -850,7 +850,7 @@ const posts: BlogPost[] = [
           [
             "Notification channels",
             "If your team doesn't check the one channel an app supports, alerts go unseen",
-            "Offers email plus at least one real-time channel (Slack, WhatsApp, SMS) — not email-only",
+            "Offers email plus at least one real-time channel (Slack, Webhooks, Push) — not email-only",
           ],
           [
             "Threshold flexibility",
@@ -886,27 +886,27 @@ const posts: BlogPost[] = [
       { type: "h2", text: "Notification Channels: Where Alerts Actually Get Seen" },
       {
         type: "p",
-        text: "An app that only sends email alerts is betting your response time on someone remembering to check an inbox competing with dozens of other messages. Look for an app that supports at least one real-time channel alongside email — Slack for teams who already collaborate there, WhatsApp for solo merchants running the business from a phone. Stockly is one example that covers all three, letting you pick whichever channel your team is actually going to notice.",
+        text: "An app that only sends email alerts is betting your response time on someone remembering to check an inbox competing with dozens of other messages. Look for an app that supports at least one real-time channel alongside email — like [Slack channels or automated team feeds](/blog/email-alerts-not-enough-slack-team-inventory) for teams who already collaborate there. Stockly covers real-time email digests, Slack integration, and webhooks, letting you pick whichever channel your team is actually going to notice.",
       },
       { type: "h2", text: "Threshold Flexibility: One Number Rarely Fits a Whole Catalog" },
       {
         type: "p",
-        text: "A flat “alert at 5 units” rule works for exactly one kind of product — everything else either gets a warning too late or gets flagged so often you stop trusting it. The apps worth using let you set a global default and then override it per product, per collection, or per tag, so your bestsellers get an early warning while your long-tail SKUs don't clutter your alert history. This is a feature to test directly during a trial, not just read about on a pricing page — try setting an override on a single product and confirm it actually takes effect.",
+        text: "A flat “alert at 5 units” rule works for exactly one kind of product — everything else either gets a warning too late or gets flagged so often you stop trusting it. The apps worth using let you set a global default and then override it with [per-product low-stock thresholds](/blog/right-low-stock-threshold-per-product) or collection rules, so your bestsellers get an early warning while your long-tail SKUs don't clutter your alert history. This is a feature to test directly during a trial, not just read about on a pricing page — try setting an override on a single product and confirm it actually takes effect.",
       },
       { type: "h2", text: "Automation Depth: What Happens Without You" },
       {
         type: "p",
-        text: "The best inventory alert apps don't just tell you something happened — they can act on it. Auto-hiding a sold-out product and auto-republishing it the moment it restocks removes an entire category of manual cleanup work. Native triggers into Shopify Flow take this further, letting you build your own no-code automations — tagging products, notifying specific team members, or adjusting other systems — off the same inventory events, without needing a developer. When evaluating an app, ask specifically what it can do without you touching it, not just what it can tell you.",
+        text: "The best inventory alert apps don't just tell you something happened — they can act on it. [Auto-hiding a sold-out product and auto-republishing it](/blog/hide-sold-out-products-auto-republish) the moment it restocks removes an entire category of manual cleanup work. Native triggers into [Shopify Flow automations](/blog/shopify-flow-inventory-automations) take this further, letting you build your own no-code automations — tagging products, notifying specific team members, or adjusting other systems — off the same inventory events, without needing a developer. When evaluating an app, ask specifically what it can do without you touching it, not just what it can tell you.",
       },
       { type: "h2", text: "Integrations: Do Alerts Reach the Tools You Already Use?" },
       {
         type: "p",
-        text: "An inventory alert that only lives inside the app's own dashboard is limited by design. Look for apps that can push events into places you already work — Klaviyo or another email platform for marketing flows, Slack for team visibility, and outbound webhooks for anything custom (Zapier, Make, or your own internal tools). The value of an inventory event compounds when it can trigger a marketing flow or an operational automation, not just sit in an alert log.",
+        text: "An inventory alert that only lives inside the app's own dashboard is limited by design. Look for apps that can push events into places you already work — [Klaviyo inventory flows](/blog/inventory-triggered-klaviyo-flows) for marketing, Slack for team visibility, and outbound webhooks for anything custom. The value of an inventory event compounds when it can trigger a marketing flow or an operational automation, not just sit in an alert log.",
       },
       { type: "h2", text: "Pricing Transparency: What You See Should Be What You Pay" },
       {
         type: "p",
-        text: "Watch for apps that charge based on usage metrics that are hard to predict in advance — per alert sent, per subscriber tracked, or tiered by order volume in ways that aren't clearly explained upfront. A transparent, flat monthly price (Stockly, for reference, starts at $3.99/month) makes it easy to budget for and easy to justify, regardless of which app you ultimately choose. If a pricing page requires a calculator to understand, that's worth factoring into your decision.",
+        text: "Watch for apps that charge based on usage metrics that are hard to predict in advance — per alert sent, per subscriber tracked, or tiered by order volume in ways that aren't clearly explained upfront. A transparent, flat monthly price (Stockly, for reference, starts at $3.99/month on our [pricing page](/pricing)) makes it easy to budget for and easy to justify, regardless of which app you ultimately choose. If a pricing page requires a calculator to understand, that's worth factoring into your decision.",
       },
       { type: "h2", text: "Ease of Setup: Will You Actually Finish Configuring It?" },
       {
@@ -929,7 +929,7 @@ const posts: BlogPost[] = [
       { type: "h2", text: "What to Try First" },
       {
         type: "p",
-        text: "If the six criteria above matter to your store — and for most merchants managing more than a handful of SKUs, they do — Stockly is a reasonable place to start a trial. It covers real-time email, Slack, and WhatsApp alerts, per-product and per-collection thresholds, auto-hide/auto-republish, Shopify Flow triggers, Klaviyo and webhook integrations, and an analytics dashboard to track it all — at a $3.99/month entry price that makes it low-risk to test against your own catalog rather than someone else's screenshots.",
+        text: "If the six criteria above matter to your store — and for most merchants managing more than a handful of SKUs, they do — Stockly is a reasonable place to start a trial. It covers real-time email and Slack alerts, per-product and per-collection thresholds, auto-hide/auto-republish, Shopify Flow triggers, Klaviyo and webhook integrations, and [actionable stockout analytics](/blog/stock-out-history-inventory-analytics-purchasing) — at a $3.99/month entry price that makes it low-risk to test against your own catalog rather than someone else's screenshots.",
       },
       {
         type: "p",
@@ -1028,7 +1028,7 @@ const posts: BlogPost[] = [
       { type: "h2", text: "Where Stockly Fits In" },
       {
         type: "p",
-        text: "Catching an oversold situation before it happens depends on knowing about a low-stock or sold-out product the moment it happens, not after a customer has already placed an order. Stockly monitors your inventory in real time, sends instant low-stock alerts via email, Slack, or WhatsApp before a product fully sells out, and automatically hides sold-out products from your storefront the moment they hit zero — closing the exact gap that manual checks and channel sync delays leave open.",
+        text: "Catching an oversold situation before it happens depends on knowing about a low-stock or sold-out product the moment it happens, not after a customer has already placed an order. Stockly monitors your inventory in real time, sends instant low-stock alerts via [email or Slack](/blog/email-alerts-not-enough-slack-team-inventory) before a product fully sells out, and [automatically hides sold-out products](/blog/hide-sold-out-products-auto-republish) from your storefront the moment they hit zero — closing the exact gap that manual checks and channel sync delays leave open.",
       },
       { type: "h2", text: "Build the Buffer In, Don't Rely on Catching It Later" },
       {
@@ -1097,12 +1097,12 @@ const posts: BlogPost[] = [
       { type: "h3", text: "2. Pick Your Notification Channel" },
       {
         type: "p",
-        text: "Decide where you actually want to be notified: email, Slack, or WhatsApp. The right answer here isn't “whichever sounds most professional” — it's whichever one you'll actually notice. If you check WhatsApp constantly but let email pile up, choose WhatsApp. The best alert is the one you'll actually see.",
+        text: "Decide where you actually want to be notified: [email or Slack](/blog/email-alerts-not-enough-slack-team-inventory). The right answer here isn't “whichever sounds most professional” — it's whichever one you'll actually notice. If you keep Slack open all day but let email pile up, choose Slack. The best alert is the one you'll actually see.",
       },
       { type: "h3", text: "3. Turn On the Back-in-Stock Signup Form" },
       {
         type: "p",
-        text: "This is a small widget that appears on a sold-out product page, letting customers leave their email to be notified on restock. Turning this on takes a few minutes and starts capturing interest from day one — even before you have your first stockout to test it against.",
+        text: "This is a small widget that appears on a sold-out product page, letting customers leave their email to be notified on restock. Turning on [back-in-stock notifications](/blog/back-in-stock-notifications-recover-lost-sales) takes a few minutes and starts capturing interest from day one — even before you have your first stockout to test it against.",
       },
       { type: "h3", text: "What Can Wait" },
       {
@@ -1125,7 +1125,7 @@ const posts: BlogPost[] = [
       { type: "h2", text: "Getting Started" },
       {
         type: "p",
-        text: `If you've never set up anything like this before, don't overthink it. Stockly offers a free ${TRIAL_DAYS}-day trial with plans starting at $3.99/month, and the setup is built for exactly this moment — a new store owner who wants low-stock and out-of-stock alerts (by email, Slack, or WhatsApp), plus back-in-stock notifications for customers, without needing to be an inventory expert to configure it.`,
+        text: `If you've never set up anything like this before, don't overthink it. Stockly offers a free ${TRIAL_DAYS}-day trial with [plans starting at $3.99/month](/pricing), and the setup is built for exactly this moment — a new store owner who wants low-stock and out-of-stock alerts (by email or Slack), plus back-in-stock notifications for customers, without needing to be an inventory expert to configure it.`,
       },
       {
         type: "p",
@@ -1205,14 +1205,14 @@ const posts: BlogPost[] = [
         items: [
           "**8 weeks out** — Pull last year's holiday sales data (or category benchmarks), forecast expected demand for your top SKUs, and place any long-lead-time reorders now.",
           "**4 weeks out** — Finalize seasonal safety stock buffers for your bestsellers, confirm supplier lead times directly, and set up real-time low-stock alerts if you haven't already.",
-          "**1 week out** — Do a final stock check on every product going into a promotion or featured placement, and make sure your notification channel (email, Slack, or WhatsApp) is one your team is actually watching during the sale.",
+          "**1 week out** — Do a final stock check on every product going into a promotion or featured placement, and make sure your notification channel ([email or Slack](/blog/email-alerts-not-enough-slack-team-inventory)) is one your team is actually watching during the sale.",
           "**During the sale** — Monitor real-time alerts continuously, act on stock-out predictions as soon as they flag a product, and be ready to pause ads or adjust promotions the moment a bestseller starts running low.",
         ],
       },
       { type: "h2", text: "Where Stockly Fits In" },
       {
         type: "p",
-        text: "Static thresholds are a reasonable baseline the rest of the year, but they struggle to keep up with how fast sales velocity shifts during a holiday sale. Stockly's stock-out prediction feature estimates how much time a product has left based on its actual current sales pace — not just a fixed unit count — so you get a meaningful early warning even when a bestseller's sales speed changes hour to hour, alongside instant alerts across email, Slack, or WhatsApp the moment it matters.",
+        text: "Static thresholds are a reasonable baseline the rest of the year, but they struggle to keep up with how fast sales velocity shifts during a holiday sale. Stockly's [stock-out analytics and sales velocity tracking](/blog/stock-out-history-inventory-analytics-purchasing) estimates how much time a product has left based on its actual current sales pace — not just a fixed unit count — so you get a meaningful early warning even when a bestseller's sales speed changes hour to hour, alongside instant alerts across email and Slack the moment it matters.",
       },
       { type: "h2", text: "Prep Now, React Less Later" },
       {
@@ -1304,7 +1304,7 @@ const posts: BlogPost[] = [
       { type: "h2", text: "How Stockly Streamlines Global Reordering" },
       {
         type: "p",
-        text: "Stockly’s Enterprise procurement suite unites multi-currency ordering, automated inventory costing, and universal shipment tracking into a single unified workflow inside your Shopify admin:",
+        text: "Stockly’s Enterprise procurement suite unites multi-currency ordering, automated inventory costing, and universal shipment tracking into a single unified workflow inside your Shopify admin (see our [purchase orders documentation](/docs#purchase-orders) for details):",
       },
       {
         type: "ol",
@@ -1322,7 +1322,7 @@ const posts: BlogPost[] = [
           "**Always record supplier lead times**: Sourcing internationally takes anywhere from 10 to 45 days. Make sure your reorder points account for shipping lead times and customs buffers.",
           "**Lock in margin safety**: Use margin-safe ceiling calculations when converting foreign supplier prices to store base currency.",
           "**Centralize tracking numbers**: Keep carrier tracking numbers and direct tracking links accessible in your purchase order dashboard for your entire team.",
-          "**Automate your low-stock triggers**: Never wait until stock hits zero — configure velocity-based predictions that trigger reorders well before international lead times expire.",
+          "**Automate your low-stock triggers**: Never wait until stock hits zero — configure velocity-based predictions that trigger reorders well before international lead times expire. Explore our [purchase order tools and pricing](/pricing) to automate your supply chain.",
         ],
       },
     ],
