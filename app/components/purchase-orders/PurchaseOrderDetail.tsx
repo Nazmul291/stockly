@@ -441,6 +441,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
   const [scannedLineIdsOrder, setScannedLineIdsOrder] = useState<string[]>([]);
   const [lastScannedLineId, setLastScannedLineId] = useState<string | null>(null);
   const barcodeInputRef = useRef<HTMLInputElement | null>(null);
+  const idleTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   // Reorder line items so the most recently scanned item floats immediately to Row 1 (top of table)
   const sortedLineItems = useMemo(() => {
@@ -816,6 +817,45 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
       barcodeInputRef.current?.focus();
     }
   }, [isScanModeActive]);
+
+  // Idle Debounce: When user focuses or types in other input fields (e.g. Arrival quantity or notes),
+  // continuously reset/debounce the timer. If no typing or activity occurs for 4 seconds,
+  // automatically return focus back to the Barcode Scanner input!
+  useEffect(() => {
+    if (!canReceive || !isScanModeActive || activeDiscrepancyLine != null) {
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+      return;
+    }
+
+    function resetIdleTimer() {
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+      if (activeDiscrepancyLine != null) return;
+      if (document.activeElement !== barcodeInputRef.current) {
+        idleTimerRef.current = setTimeout(() => {
+          if (activeDiscrepancyLine == null && document.activeElement !== barcodeInputRef.current) {
+            barcodeInputRef.current?.focus();
+          }
+        }, 4000); // 4 seconds of idle inactivity
+      }
+    }
+
+    resetIdleTimer();
+
+    function handleActivity() {
+      resetIdleTimer();
+    }
+
+    window.addEventListener("keydown", handleActivity, { passive: true });
+    window.addEventListener("click", handleActivity, { passive: true });
+    window.addEventListener("input", handleActivity, { passive: true });
+
+    return () => {
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+      window.removeEventListener("keydown", handleActivity);
+      window.removeEventListener("click", handleActivity);
+      window.removeEventListener("input", handleActivity);
+    };
+  }, [canReceive, isScanModeActive, activeDiscrepancyLine]);
 
   useEffect(() => {
     if (!canReceive || !isScanModeActive) return;
@@ -1838,10 +1878,10 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                   borderRadius: 12,
                   border: "1px solid #bbf7d0",
                 }}
-                title="Scanner is active and ready. Keystrokes from USB barcode guns or keyboard scan automatically. Click any Arrival box below to enter custom numbers manually."
+                title="Scanner is active and ready. Click any Arrival box to enter custom numbers manually — focus automatically returns to scanner after 4s of idle inactivity or when pressing Enter."
               >
                 <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#22c55e", display: "inline-block" }} />
-                Scanner Active • Auto-Detect
+                Scanner Active • Auto-Refocus on Idle (4s)
               </span>
 
               <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -2193,8 +2233,14 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                               type="number" min={0} max={remainingToReceive(li)}
                               value={arrivalEdits[li.id] ?? String(remainingToReceive(li))}
                               onChange={(e) => handleArrivalChange(li.id, e.target.value, remainingToReceive(li))}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" && isScanModeActive) {
+                                  e.preventDefault();
+                                  barcodeInputRef.current?.focus();
+                                }
+                              }}
                               style={{ width: 65, border: "1px solid #d1d5db", borderRadius: 6, padding: "4px 6px", fontSize: 12.5, fontWeight: 600, textAlign: "right" }}
-                              title="Total arriving units sent by supplier for this line"
+                              title="Total arriving units sent by supplier for this line (Press Enter to finish and refocus scanner)"
                             />
                             <span style={{ fontSize: 11, color: "#9ca3af" }}>/ {remainingToReceive(li)}</span>
                           </div>
