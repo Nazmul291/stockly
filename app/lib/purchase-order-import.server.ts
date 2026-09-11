@@ -144,8 +144,10 @@ export async function reconcileCsvRows(
     }
 
     if (titleCandidates.length === 1) {
-      // High confidence match by title if only 1 exists
+      // High confidence match by title if only 1 exists and no explicit SKU conflict
       const cand = titleCandidates[0];
+      const isSkuConflict = Boolean(r.sku && cand.sku && r.sku.toLowerCase() !== cand.sku.toLowerCase());
+      const status: "matched" | "ambiguous" = isSkuConflict ? "ambiguous" : "matched";
       items.push({
         rowId: r.rowId,
         rawSku: r.sku,
@@ -156,13 +158,13 @@ export async function reconcileCsvRows(
         quantity: r.quantity,
         unitCost: r.unitCost ?? cand.unitCost ?? null,
         locationName: r.location,
-        status: "ambiguous",
+        status,
         matchedProduct: {
           productId: cand.productId.toString(),
           variantId: cand.variantId.toString(),
           productTitle: cand.productTitle ?? "Untitled Product",
           variantTitle: cand.variantTitle ?? null,
-          sku: cand.sku ?? null,
+          sku: r.sku || cand.sku || null,
           barcode: null,
           imageUrl: cand.imageUrl ?? null,
           currentQuantity: cand.currentQuantity,

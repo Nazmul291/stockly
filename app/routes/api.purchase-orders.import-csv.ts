@@ -73,9 +73,12 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     const matchedLines = (body.matchedLines as Array<{
       productId?: string;
       variantId: string;
+      productTitle?: string;
+      variantTitle?: string;
       quantityOrdered: number;
       unitCost?: number | null;
       sku?: string | null;
+      imageUrl?: string | null;
       locationId?: string | null;
       locationName?: string | null;
     }>) || [];
@@ -88,10 +91,14 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     for (const line of matchedLines) {
       if (line.variantId && line.quantityOrdered > 0) {
         allLines.push({
+          productId: line.productId,
           variantId: line.variantId,
+          productTitle: line.productTitle,
+          variantTitle: line.variantTitle,
           quantityOrdered: line.quantityOrdered,
           unitCost: line.unitCost ?? null,
           sku: line.sku ?? null,
+          imageUrl: line.imageUrl ?? null,
           locationId: line.locationId || destinationLocationId,
           locationName: line.locationName || destinationLocationName,
         });
@@ -114,7 +121,10 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         if (created) {
           const qty = (draft as unknown as { quantityOrdered?: number }).quantityOrdered ?? 1;
           allLines.push({
+            productId: created.productId,
             variantId: created.variantId,
+            productTitle: created.productTitle,
+            variantTitle: "Default Title",
             quantityOrdered: qty > 0 ? qty : 1,
             unitCost: created.unitCost ?? null,
             sku: created.sku,

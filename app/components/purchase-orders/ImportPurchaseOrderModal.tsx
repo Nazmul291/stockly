@@ -301,10 +301,13 @@ export function ImportPurchaseOrderModal({ suppliers, locations, onClose }: Impo
       .filter((i) => i.status === "matched" && i.matchedProduct)
       .map((i) => ({
         productId: i.matchedProduct!.productId,
+        productTitle: i.matchedProduct!.productTitle,
+        variantTitle: i.matchedProduct!.variantTitle,
         variantId: i.matchedProduct!.variantId,
         quantityOrdered: i.quantity,
         unitCost: i.matchedProduct!.unitCost ?? i.unitCost,
         sku: i.matchedProduct!.sku || i.rawSku,
+        imageUrl: i.matchedProduct!.imageUrl,
         locationId: selectedLocationId || null,
         locationName: selectedLocation?.name || null,
       }));

@@ -684,6 +684,12 @@ export type CreatePurchaseOrderLine = {
   // location concept and keeps creating one location-less line per variant.
   locationId?: string | null;
   locationName?: string | null;
+  // Optional metadata when ordering variants not yet in InventoryTracking
+  // (e.g. newly created Shopify Draft products or webhook race conditions):
+  productId?: string | null;
+  productTitle?: string | null;
+  variantTitle?: string | null;
+  imageUrl?: string | null;
 };
 
 // Persists a PurchaseOrder from merchant-approved line items — forecast
@@ -891,19 +897,99 @@ export async function createPurchaseOrder(
     }
   }
 
+  // Any variants missing from local inventoryTracking (e.g. newly created Shopify Draft products,
+  // untracked/archived items, or webhook purge race conditions):
+  const missingVariantLines = positiveLines.filter((l) => !rowsByVariantId.has(l.variantId));
+  const fallbackDetailsByVariantId = new Map<string, {
+    productId: bigint;
+    productTitle: string | null;
+    variantTitle: string | null;
+    sku: string | null;
+    imageUrl: string | null;
+    unitCost: number | null;
+  }>();
+
+  if (missingVariantLines.length > 0 && admin) {
+    try {
+      const gids = missingVariantLines.map((l) => `gid://shopify/ProductVariant/${l.variantId}`);
+      const res = await admin.graphql(
+        `query getVariantsForPO($ids: [ID!]!) {
+          nodes(ids: $ids) {
+            ... on ProductVariant {
+              id
+              title
+              sku
+              inventoryItem {
+                unitCost { amount }
+              }
+              product {
+                id
+                title
+                featuredMedia {
+                  preview {
+                    image { url }
+                  }
+                }
+              }
+            }
+          }
+        }`,
+        { variables: { ids: gids } }
+      );
+      const json: {
+        data?: {
+          nodes?: Array<{
+            id?: string;
+            title?: string | null;
+            sku?: string | null;
+            inventoryItem?: { unitCost?: { amount?: string } } | null;
+            product?: {
+              id?: string;
+              title?: string;
+              featuredMedia?: { preview?: { image?: { url?: string } } };
+            } | null;
+          } | null>;
+        };
+      } = await res.json();
+
+      for (const node of json.data?.nodes ?? []) {
+        if (!node?.id) continue;
+        const vid = node.id.replace(/\D/g, "");
+        const pid = node.product?.id ? node.product.id.replace(/\D/g, "") : "0";
+        fallbackDetailsByVariantId.set(vid, {
+          productId: BigInt(pid),
+          productTitle: node.product?.title ?? null,
+          variantTitle: node.title ?? null,
+          sku: node.sku ?? null,
+          imageUrl: node.product?.featuredMedia?.preview?.image?.url ?? null,
+          unitCost: node.inventoryItem?.unitCost?.amount ? parseFloat(node.inventoryItem.unitCost.amount) : null,
+        });
+      }
+    } catch (fetchErr) {
+      console.warn("[PurchaseOrder] Could not fetch missing variants directly from Shopify:", fetchErr);
+    }
+  }
+
   const resolvedLines = positiveLines
     .map((l) => {
       const row = rowsByVariantId.get(l.variantId);
-      if (!row) return null;
+      const fb = fallbackDetailsByVariantId.get(l.variantId);
+
+      const productId = row?.productId ?? fb?.productId ?? (l.productId ? BigInt(l.productId) : null);
+      if (!productId) {
+        console.warn(`[PurchaseOrder] Could not resolve productId for variant ${l.variantId}`);
+        return null;
+      }
+
       return {
-        productId: row.productId,
+        productId,
         variantId: BigInt(l.variantId),
-        productTitle: row.productTitle,
-        variantTitle: row.variantTitle,
-        sku: l.sku?.trim() || row.sku,
-        imageUrl: row.imageUrl ?? null,
+        productTitle: row?.productTitle ?? fb?.productTitle ?? l.productTitle ?? "Supplier Product",
+        variantTitle: row?.variantTitle ?? fb?.variantTitle ?? l.variantTitle ?? "Default Title",
+        sku: l.sku?.trim() || row?.sku || fb?.sku || null,
+        imageUrl: row?.imageUrl ?? fb?.imageUrl ?? l.imageUrl ?? null,
         quantityOrdered: l.quantityOrdered,
-        unitCost: l.unitCost ?? row.unitCost ?? null,
+        unitCost: l.unitCost ?? row?.unitCost ?? fb?.unitCost ?? null,
         locationId: l.locationId ?? null,
         locationName: l.locationName ?? null,
       };
