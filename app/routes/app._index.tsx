@@ -13,7 +13,7 @@ import { requestPlanSubscription } from "../lib/billing-request.server";
 import { enrollPromotionalAccess } from "../services/promotions.server";
 import type { PlanKey } from "../lib/billing-plans";
 import { loadDashboardData, type DashboardData } from "../lib/dashboard-data.server";
-import { useDashboardStore, type DashboardStore } from "../stores/dashboard-store";
+import { useDashboardStore, type DashboardStore, DashboardDataContext } from "../stores/dashboard-store";
 import { useWizardProgressStore } from "../stores/wizard-progress-store";
 import { SSEErrorRetry } from "../components/Skeleton";
 import { SetupChecklist } from "../components/dashboard/SetupChecklist";
@@ -44,11 +44,11 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const isReadyForDashboard = progress.termsAccepted && progress.onboardingDone && progress.hasPlan;
   const needsOnboardingData = !progress.onboardingDone;
 
-  const [settings, ownerEmail] = await Promise.all([
+  const [settings, ownerEmail, initialDashboardData] = await Promise.all([
     needsOnboardingData ? getCachedSettings(shop) : Promise.resolve(null),
     needsOnboardingData ? getCachedShopEmail(shop) : Promise.resolve(null),
+    isReadyForDashboard ? loadDashboardData(shop).catch(() => null) : Promise.resolve(null),
   ]);
-  const initialDashboardData = null; // Defer to client-side fetch via SSE stream
 
   const shopInfo = needsOnboardingData
     ? {
@@ -212,6 +212,15 @@ export default function Dashboard() {
 // this, so a merchant still on the terms/onboarding/plan steps costs
 // nothing on the dashboard-stream endpoint.
 function DashboardShell({ shop, initialData }: { shop: string; initialData?: DashboardData | null }) {
+  if (typeof window !== "undefined" && initialData && !useDashboardStore.getState().data) {
+    useDashboardStore.setState({
+      shop,
+      data: initialData,
+      lastKey: "",
+      lastFetchedAt: Date.now(),
+    });
+  }
+
   const setLoaderData = useDashboardStore((s) => s.setLoaderData);
   useEffect(() => { setLoaderData({ shop, initialData }); }, [shop, initialData, setLoaderData]);
 
@@ -221,25 +230,27 @@ function DashboardShell({ shop, initialData }: { shop: string; initialData?: Das
   const storeError = useDashboardStore((s) => s.error);
 
   return (
-    <s-page heading="Dashboard" sub-heading="Monitor your inventory and alerts">
-      {/* suppressHydrationWarning: s-button is a Shopify Polaris web
-          component that injects its own `style` attribute during server
-          rendering, outside anything declared in this JSX — React's
-          hydration diff otherwise flags that as a false-positive mismatch.
-          The generated JSX type for this custom element doesn't extend
-          React's base DOM attributes (so it doesn't know about this prop),
-          even though React honors it on any element at runtime. */}
-      {/* @ts-expect-error — suppressHydrationWarning is valid at runtime but missing from Button's generated JSX type */}
-      <s-button slot="primary-action" variant="primary" href="/app/products" suppressHydrationWarning>
-        Manage Products
-      </s-button>
+    <DashboardDataContext.Provider value={initialData ?? null}>
+      <s-page heading="Dashboard" sub-heading="Monitor your inventory and alerts">
+        {/* suppressHydrationWarning: s-button is a Shopify Polaris web
+            component that injects its own `style` attribute during server
+            rendering, outside anything declared in this JSX — React's
+            hydration diff otherwise flags that as a false-positive mismatch.
+            The generated JSX type for this custom element doesn't extend
+            React's base DOM attributes (so it doesn't know about this prop),
+            even though React honors it on any element at runtime. */}
+        {/* @ts-expect-error — suppressHydrationWarning is valid at runtime but missing from Button's generated JSX type */}
+        <s-button slot="primary-action" variant="primary" href="/app/products" suppressHydrationWarning>
+          Manage Products
+        </s-button>
 
-      {storeError ? (
-        <SSEErrorRetry message={storeError} onRetry={retry ?? (() => {})} />
-      ) : (
-        <DashboardContent />
-      )}
-    </s-page>
+        {storeError ? (
+          <SSEErrorRetry message={storeError} onRetry={retry ?? (() => {})} />
+        ) : (
+          <DashboardContent />
+        )}
+      </s-page>
+    </DashboardDataContext.Provider>
   );
 }
 

@@ -1,4 +1,5 @@
-import { create } from "zustand";
+import { create, type StoreApi, type UseBoundStore } from "zustand";
+import { createContext, useContext } from "react";
 import type { ProductsData } from "../lib/products-data.server";
 import type { ProductRow, OptimisticPatch, VariantStatusRow } from "../components/products/ProductEditModal";
 import { rollupVariantStatuses } from "../components/products/ProductEditModal";
@@ -109,7 +110,13 @@ export type ProductsStore = SSECacheSlice<ProductsData> & {
   filter: string;
   after: string | null;
   prev: string;
-  setLoaderData: (fields: { search: string; filter: string; after: string | null; prev: string }) => void;
+  setLoaderData: (fields: {
+    search: string;
+    filter: string;
+    after: string | null;
+    prev: string;
+    initialData?: ProductsData | null;
+  }) => void;
   // Applies a just-saved edit-modal patch directly onto the store's copy of
   // the product, so ProductsTable (which reads `products` straight from
   // here) reflects the change immediately — there's no separate
@@ -122,7 +129,7 @@ export type ProductsStore = SSECacheSlice<ProductsData> & {
   applyInventoryDelta: (delta: InventoryDelta) => void;
 };
 
-export const useProductsStore = create<ProductsStore>()((set, get, api) => ({
+const rawProductsStore = create<ProductsStore>()((set, get, api) => ({
   ...createSSECacheSlice<ProductsData, ProductsStore>("useProductsStore")(set, get, api),
   search: "",
   filter: "all",
@@ -130,7 +137,15 @@ export const useProductsStore = create<ProductsStore>()((set, get, api) => ({
   prev: "",
   setLoaderData: (fields) => {
     assertClientOnly("useProductsStore", "setLoaderData");
-    set(fields);
+    set((state) => ({
+      search: fields.search,
+      filter: fields.filter,
+      after: fields.after,
+      prev: fields.prev,
+      data: state.data ?? fields.initialData ?? null,
+      lastKey: state.lastKey ?? (fields.initialData ? `${fields.search}|${fields.filter}|${fields.after ?? ""}` : null),
+      lastFetchedAt: state.lastFetchedAt || (fields.initialData ? Date.now() : 0),
+    }));
   },
   applyOptimisticPatch: (productId, patch) => {
     assertClientOnly("useProductsStore", "applyOptimisticPatch");
@@ -158,6 +173,30 @@ export const useProductsStore = create<ProductsStore>()((set, get, api) => ({
     });
   },
 }));
+
+export const ProductsDataContext = createContext<ProductsData | null>(null);
+
+// Enhanced useProductsStore: during SSR or client hydration, seamlessly uses initialData
+// from ProductsDataContext so the initial server HTML renders complete product rows with zero skeleton flash.
+export const useProductsStore = (<U>(selector?: (state: ProductsStore) => U) => {
+  const ssrData = useContext(ProductsDataContext);
+  return rawProductsStore((state) => {
+    const effectiveState: ProductsStore = (!state.data && ssrData)
+      ? {
+          ...state,
+          data: ssrData,
+          lastKey: `${state.search}|${state.filter}|${state.after ?? ""}`,
+          lastFetchedAt: Date.now(),
+        }
+      : state;
+    return selector ? selector(effectiveState) : (effectiveState as unknown as U);
+  });
+}) as UseBoundStore<StoreApi<ProductsStore>>;
+
+useProductsStore.getState = rawProductsStore.getState;
+useProductsStore.setState = rawProductsStore.setState;
+useProductsStore.subscribe = rawProductsStore.subscribe;
+
 
 // Pure — no store access. The route calls this with loader data directly
 // (never the store's mirrored copy, which lags by one effect tick) to build

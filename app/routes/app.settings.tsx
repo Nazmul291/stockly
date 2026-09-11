@@ -1,15 +1,15 @@
 import { useState, useRef, useEffect } from "react";
 import type { LoaderFunctionArgs, ActionFunctionArgs, HeadersFunction } from "react-router";
-import { Form, useFetcher } from "react-router";
+import { Form, useFetcher, useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
 import { getCachedSession, invalidateShopCache, refreshShopIdentity } from "../lib/shop-cache.server";
 import { SSEErrorRetry } from "../components/Skeleton";
-import type { SettingsData } from "../lib/settings-data.server";
+import { loadSettingsData, type SettingsData } from "../lib/settings-data.server";
 import { useSSECacheStore } from "../hooks/use-sse-cache-store";
 import { canUseFeature } from "../lib/plan-limits";
-import { useSettingsStore, type SettingsStore } from "../stores/settings-store";
+import { useSettingsStore, type SettingsStore, SettingsDataContext } from "../stores/settings-store";
 import { useLiveEventsStore } from "../stores/live-events-store";
 import { PlanCard } from "../components/settings/PlanCard";
 import { StoreInformationSection } from "../components/settings/StoreInformationSection";
@@ -23,13 +23,13 @@ import { ThemeAppEmbedSection } from "../components/settings/ThemeAppEmbedSectio
 import { DangerZoneSection } from "../components/settings/DangerZoneSection";
 import { UnsavedChangesBar } from "../components/UnsavedChangesBar";
 
-// Only the auth check blocks the response — settings data loads entirely in
-// the background via api.settings-stream.ts (authenticated the same way as
-// this loader, via App Bridge's automatic session-token fetch header) and is
-// pushed to the client once ready.
+// Fast-Path SSR: Pre-fetches settings data directly in the loader so all forms,
+// switches, and toggles render pre-populated on frame 0 with zero layout shift.
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  await authenticate.admin(request);
-  return {};
+  const { session, admin } = await authenticate.admin(request);
+  const shop = session.shop;
+  const initialSettingsData = await loadSettingsData(shop, admin).catch(() => null);
+  return { initialSettingsData };
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
@@ -169,6 +169,18 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 };
 
 export default function SettingsPage() {
+  const { initialSettingsData } = useLoaderData<typeof loader>() as {
+    initialSettingsData?: SettingsData | null;
+  };
+
+  if (typeof window !== "undefined" && initialSettingsData && !useSettingsStore.getState().data) {
+    useSettingsStore.setState({
+      data: initialSettingsData,
+      lastKey: "",
+      lastFetchedAt: Date.now(),
+    });
+  }
+
   useSSECacheStore<SettingsData, SettingsStore>(useSettingsStore, "", () => `/api/settings-stream`, "settings");
 
   // Gate on the store, not a local hook result — see the rule established
@@ -177,17 +189,19 @@ export default function SettingsPage() {
   const retry = useSettingsStore((s) => s.retry);
 
   return (
-    <s-page heading="Settings" sub-heading="Configure your inventory monitoring preferences">
-      {storeError ? (
-        <SSEErrorRetry message={storeError} onRetry={retry ?? (() => {})} />
-      ) : (
-        <SettingsContent />
-      )}
+    <SettingsDataContext.Provider value={initialSettingsData ?? null}>
+      <s-page heading="Settings" sub-heading="Configure your inventory monitoring preferences">
+        {storeError ? (
+          <SSEErrorRetry message={storeError} onRetry={retry ?? (() => {})} />
+        ) : (
+          <SettingsContent />
+        )}
 
-      {/* Static, doesn't depend on loaded settings */}
-      <ThemeAppEmbedSection />
-      <DangerZoneSection />
-    </s-page>
+        {/* Static, doesn't depend on loaded settings */}
+        <ThemeAppEmbedSection />
+        <DangerZoneSection />
+      </s-page>
+    </SettingsDataContext.Provider>
   );
 }
 
