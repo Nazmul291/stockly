@@ -597,6 +597,11 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
   const missingCostCount = po.lineItems.filter((li) => li.unitCost == null).length;
   const hasValidLine = Object.values(lineEdits).some((e) => (parseInt(e.quantityOrdered) || 0) > 0);
   const lastActionIntent = actionFetcher.data?.intent;
+  const isSyncing = (busy || actionFetcher.state !== "idle") && lastActionIntent === "sync_po";
+
+  function handleSync() {
+    actionFetcher.submit({ intent: "sync_po" }, { method: "post" });
+  }
 
   const draftSubtotal = po.lineItems.reduce(
     (sum, li) => sum + (parseInt(lineEdits[li.id]?.quantityOrdered ?? "0", 10) || 0) * (parseFloat(lineEdits[li.id]?.unitCost ?? "0") || 0),
@@ -845,7 +850,45 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
           <span style={{ fontSize: 13, color: "#6b7280" }}>Ordered on {po.platformName ?? "Platform"} {new Date(po.orderedAt).toLocaleDateString()}</span>
         )}
         {po.receivedAt && <span style={{ fontSize: 13, color: "#6b7280" }}>Received {new Date(po.receivedAt).toLocaleDateString()}</span>}
-        <div style={{ marginLeft: "auto" }}>
+        <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8 }}>
+          <button
+            type="button"
+            onClick={handleSync}
+            disabled={isSyncing}
+            style={{
+              padding: "5px 12px",
+              borderRadius: 6,
+              border: "1px solid #cbd5e1",
+              background: "#fff",
+              color: "#0f172a",
+              fontSize: 12.5,
+              fontWeight: 600,
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              boxShadow: "0 1px 2px rgba(0,0,0,0.05)",
+              cursor: isSyncing ? "not-allowed" : "pointer",
+              opacity: isSyncing ? 0.7 : 1,
+            }}
+            title="Force refresh purchase order status and latest updates directly from database"
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              style={{
+                animation: isSyncing ? "spin 1s linear infinite" : undefined,
+              }}
+            >
+              <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
+            </svg>
+            {isSyncing ? "Syncing…" : "Sync"}
+          </button>
           <button
             type="button"
             onClick={handleDownloadPdf}
@@ -2553,25 +2596,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
             </button>
           )
         )}
-        <button
-          type="button"
-          onClick={handleDownloadPdf}
-          disabled={isDownloadingPdf}
-          style={{
-            ...btnStyle(isDownloadingPdf, "#fff", "#1e293b", "1px solid #cbd5e1"),
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 6,
-          }}
-          title="Download printable PDF of this purchase order"
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-            <polyline points="7 10 12 15 17 10" />
-            <line x1="12" y1="15" x2="12" y2="3" />
-          </svg>
-          {isDownloadingPdf ? "Generating PDF…" : "Download PDF"}
-        </button>
+
         {!isDraft && isPlatform && po.platformUrl && (
           <a
             href={po.platformUrl}

@@ -305,12 +305,6 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
 
   // Consolidates the old two-step draft → "Send to Supplier" → "Mark as
   // Ordered" flow into one action: saves any pending edits, flips straight
-  // to ordered, and fires the supplier email.
-  // Email is fire-and-forget: we return immediately after the DB write so
-  // the merchant doesn't stare at a spinner while Zoho SMTP connects (which
-  // can take 3–15 s). Any send failure is logged server-side; the UI shows
-  // a "Sending email…" note and the PO detail page reflects sentToSupplierAt
-  // once the background send completes.
   if (intent === "order_now") {
     if (po.status !== "draft") {
       return { success: false as const, error: "Only a draft purchase order can be ordered." };
@@ -320,16 +314,32 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       if (refreshed.length === 0 || refreshed.every((li) => li.quantityOrdered <= 0)) {
         return { success: false as const, error: "Add at least one product with a quantity greater than zero." };
       }
-      await prisma.purchaseOrder.updateMany({ where: { id, shop }, data: { status: "ordered", orderedAt: new Date() } });
+      const now = new Date();
+      await prisma.purchaseOrder.updateMany({ where: { id, shop }, data: { status: "ordered", orderedAt: now } });
       invalidateShopCache(shop);
-      // Fire-and-forget — do NOT await. Returns to the merchant immediately.
-      sendPurchaseOrderEmail(shop, id)
-        .then((r) => {
-          if (!r.success) console.warn(`[PO] Supplier email not sent for PO ${id}:`, r.error);
-          else invalidateShopCache(shop);
-        })
-        .catch((err) => console.error(`[PO] Supplier email threw for PO ${id}:`, err));
-      return { success: true as const, intent, emailSent: true, emailError: null };
+
+      // Await email dispatch so sentToSupplierAt is saved synchronously before the loader revalidates
+      let emailResult: { success: boolean; error?: string } = { success: false };
+      try {
+        emailResult = await sendPurchaseOrderEmail(shop, id);
+        if (!emailResult.success) {
+          console.warn(`[PO] Supplier email not sent for PO ${id}:`, emailResult.error);
+        }
+      } catch (err) {
+        console.error(`[PO] Supplier email threw for PO ${id}:`, err);
+        emailResult = { success: false, error: err instanceof Error ? err.message : "Failed to send email" };
+      }
+
+      invalidateShopCache(shop);
+      return {
+        success: true as const,
+        intent,
+        emailSent: emailResult.success,
+        emailError: emailResult.error ?? null,
+        message: emailResult.success
+          ? "Purchase order ordered and sent to supplier!"
+          : "Purchase order marked as ordered.",
+      };
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to place the order.";
       return { success: false as const, error: message };
@@ -359,6 +369,11 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     await prisma.purchaseOrder.updateMany({ where: { id, shop }, data: { sentToSupplierAt: new Date() } });
     invalidateShopCache(shop);
     return { success: true as const, intent };
+  }
+
+  if (intent === "sync_po") {
+    invalidateShopCache(shop);
+    return { success: true as const, intent, message: "Purchase order refreshed directly from database!" };
   }
 
   if (intent === "update_tracking") {
@@ -411,15 +426,12 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     if (!canSendToSupplier(po.status)) {
       return { success: false as const, error: "This purchase order can no longer be sent." };
     }
-    // Fire-and-forget — return immediately so the UI doesn't hang while
-    // Zoho SMTP negotiates the TLS connection (can take 3–15 s).
-    sendPurchaseOrderEmail(shop, id)
-      .then((r) => {
-        if (!r.success) console.warn(`[PO] send_to_supplier email not sent for PO ${id}:`, r.error);
-        else invalidateShopCache(shop);
-      })
-      .catch((err) => console.error(`[PO] send_to_supplier email threw for PO ${id}:`, err));
-    return { success: true as const, intent, message: "Sending email to supplier in the background…" };
+    const result = await sendPurchaseOrderEmail(shop, id);
+    invalidateShopCache(shop);
+    if (!result.success) {
+      return { success: false as const, error: result.error || "Failed to send email to supplier." };
+    }
+    return { success: true as const, intent, message: "Purchase order email sent to supplier successfully!" };
   }
 
   if (intent === "receive_items") {
