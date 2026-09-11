@@ -14,6 +14,7 @@ Stockly is an all-in-one Shopify inventory management and stockout prevention ap
 - **Real-Time Low Stock & Out-of-Stock Alerts:** Continuous inventory monitoring with custom per-product, collection, and tag thresholds.
 - **Predictive Demand Forecasting:** Sales velocity analysis calculating exact remaining days of stock and projected stockout dates.
 - **Automated Purchase Orders & Reorder Planner:** Smart reorder recommendations factoring in supplier lead times and multi-currency exchange rates.
+- **Shopify Stocky Alternative:** Modern drop-in replacement for the discontinued Shopify Stocky app, providing native purchase orders, vendor grouping, and lead-time-aware stock replenishment.
 - **Back-in-Stock Customer Recovery:** Automated storefront "Notify Me" widget and instant restock email alerts.
 - **Catalog Automation:** Automatic auto-hide of sold-out products and automatic republishing upon restock.
 - **Integrations:** Email, Slack Connect, Klaviyo, Asana, Outbound Webhooks (Zapier/Make), and native Shopify Flow triggers.

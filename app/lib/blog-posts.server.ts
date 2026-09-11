@@ -1327,6 +1327,94 @@ const posts: BlogPost[] = [
       },
     ],
   },
+  {
+    handle: "best-shopify-stocky-alternative-inventory-alerts-purchase-orders",
+    title: "The Best Shopify Stocky Alternative in 2026: Why Merchants Are Switching to Stockly",
+    description:
+      "Looking for a replacement after Shopify Stocky was discontinued? Discover why Stockly is the top alternative for purchase orders, reorder planning, and real-time low-stock alerts.",
+    publishedAt: "2026-09-02",
+    updatedAt: "2026-09-11",
+    blocks: [
+      {
+        type: "p",
+        text: "On August 31, 2026, Shopify officially discontinued **Stocky**, its long-standing inventory and purchase order app. For thousands of retail and multi-channel merchants who relied on Stocky for purchase orders, demand forecasting, and stock adjustments, the sunset left an immediate operational void.",
+      },
+      {
+        type: "p",
+        text: "Without Stocky, store owners found themselves facing a dilemma: revert to error-prone Excel spreadsheets, or pay $300+/month for bulky, enterprise-grade ERPs built for Fortune 500 warehouses rather than agile Shopify brands.",
+      },
+      {
+        type: "p",
+        text: "Enter **Stockly** — a modern, lightweight, all-in-one inventory intelligence and procurement platform engineered specifically for modern Shopify and Shopify Plus merchants. If you are searching for the best Shopify Stocky alternative, here is an in-depth breakdown of how Stockly replaces and elevates your procurement workflow.",
+      },
+      { type: "h2", text: "What Happened to Shopify Stocky?" },
+      {
+        type: "p",
+        text: "Originally built for Shopify POS Pro stores, Stocky served merchants well for years. However, its architecture began showing signs of age: sync delays between webhooks, lack of real-time multi-channel alerts (like Slack or automated webhooks), and a dated user interface that didn't leverage modern Shopify Polaris standards.",
+      },
+      {
+        type: "p",
+        text: "Rather than modernizing the legacy codebase, Shopify sunset the application on August 31, 2026. This left store operators looking for an alternative that could handle three core pillars: **demand forecasting**, **purchase order creation**, and **proactive stockout alerts**.",
+      },
+      { type: "h2", text: "Comparison Matrix: Shopify Stocky vs. Stockly" },
+      {
+        type: "table",
+        headers: ["Capability", "Shopify Stocky (Discontinued)", "Stockly (Modern Alternative)"],
+        rows: [
+          ["Real-Time Sync Engine", "Batch polling / Periodic sync", "Instant Webhook Engine (< 5s latency)"],
+          ["Proactive Stockout Alerts", "Basic email summaries only", "Instant Email, Slack Connect, WhatsApp & Webhooks"],
+          ["Demand Forecasting", "Static sales averages", "30-Day Velocity & Lead Time Prediction (~X days left)"],
+          ["Purchase Order Generation", "Manual variant entry", "1-Click Smart PO Builder from Low-Stock Rows"],
+          ["Multi-Currency Procurement", "Limited base currency conversions", "Live 160+ World Currencies & Automated Margin Guard"],
+          ["Customer Back-in-Stock", "❌ None (requires separate app)", "✅ Built-in Storefront 'Notify Me' Widget"],
+          ["Multi-Location & Warehouses", "POS Locations only", "Granular multi-warehouse & fulfillment routing"],
+          ["User Experience", "Legacy iframe", "Ultra-fast App Bridge with < 2.0s LCP and 0 CLS"],
+          ["Pricing", "Free with POS Pro (now dead)", "Transparent tiers from $3.99/mo with 14-Day Full Access"],
+        ],
+      },
+      { type: "h2", text: "Key Reasons Merchants Choose Stockly Over Other Alternatives" },
+      {
+        type: "p",
+        text: "When exploring alternatives to Stocky, most third-party tools force you to choose between two extremes: a tool that *only* sends notifications, or a bloated supply-chain system that takes 6 weeks of onboarding calls to configure.",
+      },
+      {
+        type: "p",
+        text: "Stockly bridges this gap by offering a cohesive 3-in-1 workflow designed to save 10+ hours of admin time each week:",
+      },
+      {
+        type: "ol",
+        items: [
+          "**Predictive Reorder Planner**: Instead of calculating days of inventory in a spreadsheet, Stockly analyzes your store's recent sales velocity and vendor lead times. It flags exact items that will run out before your next supplier shipment arrives.",
+          "**1-Click Purchase Order Generation**: When stock hits your threshold, turn warning rows directly into professional purchase orders. Stockly auto-fills vendor details, SKUs, suggested order quantities, and native currencies.",
+          "**Built-in Customer Restock Recovery**: When an item sells out, Stockly displays a sleek 'Notify Me' button on your storefront. Customers sign up, and the moment Shopify registers a restock, automated emails drive immediate recovery sales.",
+          "**Zero-Bloat Installation**: Stockly connects seamlessly to your Shopify catalog in under 60 seconds. There are no CSV migrations or database syncs required.",
+        ],
+      },
+      { type: "h2", text: "How to Migrate from Stocky to Stockly in Under 3 Minutes" },
+      {
+        type: "p",
+        text: "Because Stockly integrates directly with Shopify’s GraphQL API and native inventory levels, migrating from Stocky requires zero manual exports or complex setup:",
+      },
+      {
+        type: "ol",
+        items: [
+          "**Step 1: Install Stockly from the Shopify App Store**: Visit the [Stockly Shopify App Store page](https://apps.shopify.com/stock-alert-4) and click Add App.",
+          "**Step 2: Automated Catalog Sync**: Upon install, Stockly automatically syncs your products, active variants, vendors, and multi-location inventory levels within seconds.",
+          "**Step 3: Set Global Thresholds & Notifications**: Choose your safety stock threshold (e.g. 5 units) and connect your notification channels (Email, Slack, or Webhooks).",
+          "**Step 4: Activate Reorder Planning**: Assign supplier lead times and manage your purchase orders seamlessly from your new unified dashboard.",
+        ],
+      },
+      { type: "h2", text: "Conclusion: Upgrade Your Inventory Engine Today" },
+      {
+        type: "p",
+        text: "The sunset of Shopify Stocky doesn't have to disrupt your business. It is the perfect opportunity to upgrade to a faster, more modern inventory intelligence platform that actively protects your store from stockouts.",
+      },
+      {
+        type: "p",
+        text: "Get started with a **14-day unrestricted Enterprise access** on the [Shopify App Store](https://apps.shopify.com/stock-alert-4) and experience automated procurement peace of mind.",
+      },
+    ],
+  },
 ];
 
 export function getAllBlogPosts(): BlogPost[] {
