@@ -18,6 +18,7 @@ import { canReceive as canReceiveStatus, canSendToSupplier } from "../../lib/pur
 import { PurchaseOrderTimeline } from "./PurchaseOrderTimeline";
 import { PLATFORM_THEME } from "../../lib/platform-orders";
 import { LineDiscrepancyModal } from "./LineDiscrepancyModal";
+import { PrintBarcodeLabelsModal } from "./PrintBarcodeLabelsModal";
 
 function formatMoney(n: number, curr = "USD"): string {
   const sym = curr === "EUR" ? "€" : curr === "GBP" ? "£" : curr === "JPY" || curr === "CNY" ? "¥" : curr === "BDT" ? "৳" : curr === "INR" ? "₹" : "$";
@@ -373,6 +374,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
   const [rejectionEdits, setRejectionEdits] = useState<Record<string, RejectionInput>>({});
   const [activeDiscrepancyLine, setActiveDiscrepancyLine] = useState<PurchaseOrderDetailData["lineItems"][0] | null>(null);
   const [copiedClaim, setCopiedClaim] = useState(false);
+  const [isPrintLabelsModalOpen, setIsPrintLabelsModalOpen] = useState(false);
 
   function handleArrivalChange(lineId: string, val: string, max: number) {
     setArrivalEdits((prev) => ({ ...prev, [lineId]: val }));
@@ -1869,6 +1871,28 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
               <span>📷</span>
               <span>{isScanModeActive ? "Barcode Scanner Active" : "Enable Barcode Scanner Mode"}</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setIsPrintLabelsModalOpen(true)}
+              style={{
+                background: "#fff",
+                color: "#1e293b",
+                border: "1px solid #cbd5e1",
+                borderRadius: 6,
+                padding: "6px 12px",
+                fontSize: 12.5,
+                fontWeight: 600,
+                cursor: "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 5,
+                boxShadow: "0 1px 2px rgba(0,0,0,0.04)",
+              }}
+              title="Print barcode stickers and labels for warehouse inventory"
+            >
+              <span>🏷️</span>
+              <span>Print Barcode Labels</span>
+            </button>
             <span style={{ fontSize: 12, color: "#64748b" }}>
               {isScanModeActive
                 ? "USB Barcode guns & keyboard scanners supported (auto-detects Enter) • Audio feedback enabled"
@@ -3112,6 +3136,14 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
             Cancel PO
           </button>
         )}
+        <button
+          type="button"
+          onClick={() => setIsPrintLabelsModalOpen(true)}
+          style={btnStyle(false, "#fff", "#1e293b", "1px solid #cbd5e1")}
+          title="Print scannable barcode labels and stickers for warehouse items"
+        >
+          🏷️ Print Labels
+        </button>
       </div>
 
       {activeDiscrepancyLine && (
@@ -3143,6 +3175,24 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
           }}
         />
       )}
+
+      {/* Barcode Labels & Sticker Printing Modal */}
+      <PrintBarcodeLabelsModal
+        isOpen={isPrintLabelsModalOpen}
+        onClose={() => setIsPrintLabelsModalOpen(false)}
+        poNumber={po.poNumber}
+        currency={po.currency ?? "USD"}
+        lineItems={po.lineItems.map((li) => ({
+          id: li.id,
+          variantId: li.variantId,
+          productTitle: li.productTitle,
+          variantTitle: li.variantTitle,
+          sku: li.sku,
+          price: li.price,
+          quantityOrdered: li.quantityOrdered,
+          quantityReceived: li.quantityReceived,
+        }))}
+      />
     </div>
   );
 }
