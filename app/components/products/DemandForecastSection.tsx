@@ -363,7 +363,7 @@ export function DemandForecastSection({
                     alignItems: "center",
                     gap: 2,
                   }}
-                  title="Kinematic acceleration (dv/dt rate of velocity change in units/day²)"
+                  title="Sales acceleration (rate of velocity change in units/day²)"
                 >
                   {ai.acceleration > 0 ? "↗ +" : "↘ "}{ai.acceleration.toFixed(2)}/d²
                 </span>
@@ -376,7 +376,7 @@ export function DemandForecastSection({
           {statCard("Order By Date", orderByDate ? formatShortDate(orderByDate) : "—", "📅")}
         </div>
 
-        {/* Kinematic Insight & Seasonality Banner */}
+        {/* Stockly Demand Intelligence & Seasonality Banner */}
         {ai && (
           <div
             style={{
@@ -393,8 +393,8 @@ export function DemandForecastSection({
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <span style={{ fontSize: 13, fontWeight: 700, color: "#1e40af", display: "flex", alignItems: "center", gap: 6 }}>
-                  <img src="/stockly-ai-logo.png" alt="Stockly Kinematics" width="18" height="18" style={{ objectFit: "contain" }} />
-                  <span>Kinematic Demand Intelligence</span>
+                  <img src="/stockly-ai-logo.png" alt="Stockly" width="18" height="18" style={{ objectFit: "contain" }} />
+                  <span>Stockly Demand Intelligence</span>
                 </span>
                 <PatternPill pattern={ai.pattern} safetyBuffer={ai.safetyBufferDays} />
               </div>
@@ -414,14 +414,26 @@ export function DemandForecastSection({
         )}
 
         <div>
-          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8 }}>
-            <span style={{ fontSize: 13, fontWeight: 600, color: "#374151" }}>Sales &amp; Forecast Curves</span>
-            <span
-              title="Estimated stock level is reconstructed backward from today's known quantity using recent daily sales — a restock during this window won't be reflected, so treat it as an estimate, not an exact history."
-              style={{ cursor: "help", color: "#9ca3af", fontSize: 13 }}
-            >
-              ⓘ
-            </span>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <span style={{ fontSize: 13, fontWeight: 600, color: "#374151" }}>Stock Runway &amp; Depletion Forecast</span>
+              <span
+                title="Shows historical inventory levels and projects future stock runway until depletion based on daily sales velocity."
+                style={{ cursor: "help", color: "#9ca3af", fontSize: 13 }}
+              >
+                ⓘ
+              </span>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 12, fontSize: 11, color: "#64748b" }}>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#059669", display: "inline-block" }} />
+                <span>Past Stock Level</span>
+              </span>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#4f46e5", display: "inline-block" }} />
+                <span>Projected Runway</span>
+              </span>
+            </div>
           </div>
           {error ? (
             <div style={{ background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 8, padding: "12px 16px", color: "#991b1b", fontSize: 13 }}>
@@ -433,6 +445,7 @@ export function DemandForecastSection({
             <ForecastChart history={data.history} forecast={data.forecast} stockOutDate={data.stockOutDate} />
           )}
         </div>
+
       </s-section>
     </div>
   );
