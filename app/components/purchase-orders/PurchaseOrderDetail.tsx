@@ -430,6 +430,46 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
   const [barcodeInput, setBarcodeInput] = useState("");
   const [scanMessage, setScanMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
+  // PDF download state & handler using authenticated client fetch + blob
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+
+  async function handleDownloadPdf() {
+    if (isDownloadingPdf) return;
+    setIsDownloadingPdf(true);
+    try {
+      const res = await fetch(`/api/purchase-orders/${po.id}/pdf`);
+      if (!res.ok) {
+        const errText = await res.text().catch(() => "Failed to generate PDF");
+        throw new Error(errText || "Failed to generate PDF");
+      }
+      const blob = await res.blob();
+      const blobUrl = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = `PO-${po.poNumber}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(blobUrl);
+
+      if (typeof window !== "undefined" && (window as any).shopify?.toast) {
+        (window as any).shopify.toast.show("Purchase order PDF downloaded!");
+      }
+    } catch (err) {
+      console.error("[DownloadPDF] Error:", err);
+      if (typeof window !== "undefined" && (window as any).shopify?.toast) {
+        (window as any).shopify.toast.show(
+          err instanceof Error ? err.message : "Failed to download PDF",
+          { isError: true },
+        );
+      } else {
+        alert(err instanceof Error ? err.message : "Failed to download PDF");
+      }
+    } finally {
+      setIsDownloadingPdf(false);
+    }
+  }
+
   const [generatingNote, setGeneratingNote] = useState(false);
   const [suggestingTags, setSuggestingTags] = useState(false);
   const [poAiMsg, setPoAiMsg] = useState<{ type: "success" | "error" | "info"; text: string } | null>(null);
@@ -801,11 +841,10 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
         )}
         {po.receivedAt && <span style={{ fontSize: 13, color: "#6b7280" }}>Received {new Date(po.receivedAt).toLocaleDateString()}</span>}
         <div style={{ marginLeft: "auto" }}>
-          <a
-            href={`/api/purchase-orders/${po.id}/pdf`}
-            target="_blank"
-            rel="noopener noreferrer"
-            download={`PO-${po.poNumber}.pdf`}
+          <button
+            type="button"
+            onClick={handleDownloadPdf}
+            disabled={isDownloadingPdf}
             style={{
               padding: "5px 12px",
               borderRadius: 6,
@@ -814,21 +853,22 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
               color: "#0f172a",
               fontSize: 12.5,
               fontWeight: 600,
-              textDecoration: "none",
               display: "inline-flex",
               alignItems: "center",
               gap: 6,
               boxShadow: "0 1px 2px rgba(0,0,0,0.05)",
+              cursor: isDownloadingPdf ? "not-allowed" : "pointer",
+              opacity: isDownloadingPdf ? 0.7 : 1,
             }}
-            title="Download formatted PDF Purchase Order"
+            title="Download formatted PDF Purchase Order directly"
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
               <polyline points="7 10 12 15 17 10" />
               <line x1="12" y1="15" x2="12" y2="3" />
             </svg>
-            Download PDF
-          </a>
+            {isDownloadingPdf ? "Generating PDF…" : "Download PDF"}
+          </button>
         </div>
       </div>
 
@@ -2508,14 +2548,12 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
             </button>
           )
         )}
-        <a
-          href={`/api/purchase-orders/${po.id}/pdf`}
-          target="_blank"
-          rel="noopener noreferrer"
-          download={`PO-${po.poNumber}.pdf`}
+        <button
+          type="button"
+          onClick={handleDownloadPdf}
+          disabled={isDownloadingPdf}
           style={{
-            ...btnStyle(false, "#fff", "#1e293b", "1px solid #cbd5e1"),
-            textDecoration: "none",
+            ...btnStyle(isDownloadingPdf, "#fff", "#1e293b", "1px solid #cbd5e1"),
             display: "inline-flex",
             alignItems: "center",
             gap: 6,
@@ -2527,8 +2565,8 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
             <polyline points="7 10 12 15 17 10" />
             <line x1="12" y1="15" x2="12" y2="3" />
           </svg>
-          Download PDF
-        </a>
+          {isDownloadingPdf ? "Generating PDF…" : "Download PDF"}
+        </button>
         {!isDraft && isPlatform && po.platformUrl && (
           <a
             href={po.platformUrl}

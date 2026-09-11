@@ -98,7 +98,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
       status: 200,
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `inline; filename="PO-${po.poNumber}.pdf"`,
+        "Content-Disposition": `attachment; filename="PO-${po.poNumber}.pdf"`,
         "Cache-Control": "private, no-cache, no-store",
       },
     });
