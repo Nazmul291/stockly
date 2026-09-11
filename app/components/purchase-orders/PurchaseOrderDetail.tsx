@@ -763,22 +763,24 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
       return;
     }
     const rem = remainingToReceive(matchedLine);
-    const currentReceived = parseInt(receiveEdits[matchedLine.id] ?? "0", 10) || 0;
-    if (currentReceived >= rem) {
+    const currentArrival = parseInt(arrivalEdits[matchedLine.id] ?? "0", 10) || 0;
+    if (currentArrival >= rem) {
       playScanSound("error");
       setScanMessage({
         type: "error",
-        text: `Item "${matchedLine.productTitle}" is already fully received (${matchedLine.quantityReceived + currentReceived}/${matchedLine.quantityOrdered}).`,
+        text: `Item "${matchedLine.productTitle}" has already reached its arrival quantity (${currentArrival}/${rem} to receive). Click '↺ Reset to 0' to scan from scratch.`,
       });
       return;
     }
-    const nextVal = currentReceived + 1;
-    setReceiveEdits((prev) => ({ ...prev, [matchedLine.id]: String(nextVal) }));
+    const nextVal = currentArrival + 1;
     setArrivalEdits((prev) => ({ ...prev, [matchedLine.id]: String(nextVal) }));
+    const rej = rejectionEdits[matchedLine.id];
+    const autoAccept = computeAutoAccepted(nextVal, rej);
+    setReceiveEdits((prev) => ({ ...prev, [matchedLine.id]: String(autoAccept) }));
     playScanSound("success");
     setScanMessage({
       type: "success",
-      text: `+1 Received: ${matchedLine.productTitle}${matchedLine.sku ? ` (${matchedLine.sku})` : ""} [${matchedLine.quantityReceived + nextVal}/${matchedLine.quantityOrdered}]`,
+      text: `+1 Scanned: ${matchedLine.productTitle}${matchedLine.sku ? ` (${matchedLine.sku})` : ""} [Arrival: ${nextVal} / ${rem}]`,
     });
   }
 
@@ -811,7 +813,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [canReceive, isScanModeActive, po.lineItems, receiveEdits]);
+  }, [canReceive, isScanModeActive, po.lineItems, arrivalEdits, rejectionEdits]);
 
   return (
     <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: 10, padding: 18 }}>
@@ -1671,8 +1673,29 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
             <button
               type="button"
               onClick={() => {
-                setIsScanModeActive(!isScanModeActive);
-                setScanMessage(null);
+                if (!isScanModeActive) {
+                  // When activating barcode mode:
+                  // Check if arrival counts are still at their default maximum (remainingToReceive).
+                  // If so, zero them out so the merchant can immediately scan items +1!
+                  const allAtMax = po.lineItems.every(
+                    (li) => (parseInt(arrivalEdits[li.id] ?? "0", 10) || 0) === remainingToReceive(li)
+                  );
+                  if (allAtMax) {
+                    const zeroed = Object.fromEntries(po.lineItems.map((li) => [li.id, "0"]));
+                    setArrivalEdits(zeroed);
+                    setReceiveEdits(zeroed);
+                    setScanMessage({
+                      type: "success",
+                      text: "Barcode Scanner active! All counts reset to 0 — scan or enter SKU to receive +1.",
+                    });
+                  } else {
+                    setScanMessage(null);
+                  }
+                  setIsScanModeActive(true);
+                } else {
+                  setIsScanModeActive(false);
+                  setScanMessage(null);
+                }
               }}
               style={{
                 background: isScanModeActive ? "#2563eb" : "#fff",
@@ -1700,54 +1723,109 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
           </div>
 
           {isScanModeActive && (
-            <div style={{ display: "flex", alignItems: "center", gap: 6, width: "100%", maxWidth: 360 }}>
-              <input
-                id="barcode-scan-input"
-                type="text"
-                autoFocus
-                placeholder="Scan or enter SKU / Barcode…"
-                value={barcodeInput}
-                onChange={(e) => setBarcodeInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", width: "100%" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 6, width: "100%", maxWidth: 360 }}>
+                <input
+                  id="barcode-scan-input"
+                  type="text"
+                  autoFocus
+                  placeholder="Scan or enter SKU / Barcode…"
+                  value={barcodeInput}
+                  onChange={(e) => setBarcodeInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      if (barcodeInput.trim()) {
+                        handleBarcodeScan(barcodeInput.trim());
+                        setBarcodeInput("");
+                      }
+                    }
+                  }}
+                  style={{
+                    flex: 1,
+                    border: "1px solid #93c5fd",
+                    borderRadius: 6,
+                    padding: "6px 10px",
+                    fontSize: 13,
+                    fontWeight: 600,
+                    background: "#fff",
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
                     if (barcodeInput.trim()) {
                       handleBarcodeScan(barcodeInput.trim());
                       setBarcodeInput("");
                     }
-                  }
-                }}
-                style={{
-                  flex: 1,
-                  border: "1px solid #93c5fd",
-                  borderRadius: 6,
-                  padding: "6px 10px",
-                  fontSize: 13,
-                  fontWeight: 600,
-                  background: "#fff",
-                }}
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  if (barcodeInput.trim()) {
-                    handleBarcodeScan(barcodeInput.trim());
-                    setBarcodeInput("");
-                  }
-                }}
-                style={{
-                  background: "#2563eb",
-                  color: "#fff",
-                  border: "none",
-                  borderRadius: 6,
-                  padding: "6px 12px",
-                  fontSize: 12,
-                  fontWeight: 600,
-                  cursor: "pointer",
-                }}
-              >
-                Scan
-              </button>
+                  }}
+                  style={{
+                    background: "#2563eb",
+                    color: "#fff",
+                    border: "none",
+                    borderRadius: 6,
+                    padding: "6px 12px",
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  Scan
+                </button>
+              </div>
+
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const zeroed = Object.fromEntries(po.lineItems.map((li) => [li.id, "0"]));
+                    setArrivalEdits(zeroed);
+                    setReceiveEdits(zeroed);
+                    setScanMessage({ type: "success", text: "All arrival counts reset to 0. Ready to scan items one by one!" });
+                  }}
+                  style={{
+                    background: "#fff",
+                    color: "#475569",
+                    border: "1px solid #cbd5e1",
+                    borderRadius: 6,
+                    padding: "6px 10px",
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 4,
+                  }}
+                  title="Reset all arrival counts to 0 to scan from scratch"
+                >
+                  ↺ Reset Counts to 0
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const filled = Object.fromEntries(po.lineItems.map((li) => [li.id, String(remainingToReceive(li))]));
+                    setArrivalEdits(filled);
+                    setReceiveEdits(filled);
+                    setScanMessage({ type: "success", text: "All arrival counts filled with remaining quantities." });
+                  }}
+                  style={{
+                    background: "#fff",
+                    color: "#475569",
+                    border: "1px solid #cbd5e1",
+                    borderRadius: 6,
+                    padding: "6px 10px",
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 4,
+                  }}
+                  title="Fill all arrival counts with their full remaining quantities"
+                >
+                  ⚡ Fill All Remaining
+                </button>
+              </div>
             </div>
           )}
 
