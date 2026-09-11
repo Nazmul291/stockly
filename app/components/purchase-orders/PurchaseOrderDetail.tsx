@@ -880,15 +880,45 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
       }
     }
 
+    function handleGlobalClick(e: MouseEvent) {
+      if (!isScanModeActive || activeDiscrepancyLine != null) return;
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+
+      // Do not interfere if user is clicking inside an open modal/dialog
+      if (target.closest("[role='dialog']") || target.closest(".modal")) return;
+
+      const isInteractive = Boolean(
+        target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.tagName === "SELECT" ||
+        target.tagName === "BUTTON" ||
+        target.closest("button") ||
+        target.closest("input") ||
+        target.closest("textarea") ||
+        target.closest("select") ||
+        target.closest("a") ||
+        target.getAttribute("role") === "button"
+      );
+
+      // If clicked on white space, table row, card background, or non-input area:
+      // Instantly refocus the scanner, clear countdown, and dismiss overlay!
+      if (!isInteractive) {
+        refocusScannerNow();
+      }
+    }
+
     window.addEventListener("keydown", handleGlobalActivity, { passive: true });
     window.addEventListener("input", handleGlobalActivity, { passive: true });
     window.addEventListener("focusin", handleGlobalActivity, { passive: true });
+    window.addEventListener("click", handleGlobalClick, { passive: true });
 
     return () => {
       if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
       window.removeEventListener("keydown", handleGlobalActivity);
       window.removeEventListener("input", handleGlobalActivity);
       window.removeEventListener("focusin", handleGlobalActivity);
+      window.removeEventListener("click", handleGlobalClick);
     };
   }, [canReceive, isScanModeActive, activeDiscrepancyLine]);
 
