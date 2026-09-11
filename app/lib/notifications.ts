@@ -1,4 +1,4 @@
-import nodemailer from 'nodemailer';
+import { Resend } from 'resend';
 import { IncomingWebhook } from '@slack/webhook';
 import prisma from '../db.server';
 import {
@@ -26,18 +26,39 @@ import { realVariantTitle } from './variant-display';
 import { renderTemplatePreview, type PreviewTemplate } from "./email-preview.server";
 import { purchaseOrderConfirmUrl, confirmationDeadline, DEFAULT_CONFIRM_DAYS } from "./po-confirm.server";
 
-const transporter = nodemailer.createTransport({
-  host: process.env.EMAIL_HOST,
-  port: parseInt(process.env.EMAIL_PORT || '465'),
-  secure: process.env.EMAIL_SECURE === 'true',
-  auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
-  // Fail fast — don't hang forever if Zoho SMTP is slow or unreachable.
-  // connectionTimeout: how long to wait for the TCP connection to open.
-  // socketTimeout: how long to wait for each SMTP command response.
-  connectionTimeout: 10_000,
-  socketTimeout: 15_000,
-  greetingTimeout: 10_000,
-});
+// Resend HTTP API — sends over port 443 (HTTPS), immune to VPS firewall
+// blocks on SMTP ports 465/587. RESEND_API_KEY set in Coolify env vars.
+const resend = new Resend(process.env.RESEND_API_KEY);
+const FROM_ADDRESS = process.env.EMAIL_FROM || 'stockly@nazmulcodes.org';
+
+// Thin wrapper that maps nodemailer-style options to Resend's API so every
+// call site reads identically to the old transporter.sendMail() calls.
+async function sendMail(opts: {
+  from?: { name: string; address: string } | string;
+  to: string | string[];
+  replyTo?: string;
+  bcc?: string;
+  subject: string;
+  html: string;
+  text?: string;
+}): Promise<void> {
+  const fromStr =
+    typeof opts.from === 'string'
+      ? opts.from
+      : opts.from
+        ? `${opts.from.name} <${opts.from.address}>`
+        : `Stockly <${FROM_ADDRESS}>`;
+  const { error } = await resend.emails.send({
+    from: fromStr,
+    to: Array.isArray(opts.to) ? opts.to : [opts.to],
+    replyTo: opts.replyTo,
+    bcc: opts.bcc ? [opts.bcc] : undefined,
+    subject: opts.subject,
+    html: opts.html,
+    text: opts.text,
+  });
+  if (error) throw new Error(error.message);
+}
 
 interface StoreContext {
   shop: string;
@@ -233,7 +254,7 @@ function adminProductUrl(shop: string, productId: string, variantId?: string): s
 function fromAddress(settings: SettingsContext): { name: string; address: string } {
   return {
     name: settings.brandSenderName || 'Stockly',
-    address: process.env.EMAIL_USER || 'noreply@nazmulcodes.org',
+    address: FROM_ADDRESS,
   };
 }
 
@@ -327,7 +348,7 @@ export async function sendLowStockAlert(
       for (const recipient of recipients) {
         console.log(`[Notifications] Sending low stock email to ${recipient} for product ${product.title}`);
         try {
-          await transporter.sendMail({
+          await sendMail({
             from: fromAddress(settings),
             to: recipient,
             subject: template.subject,
@@ -468,7 +489,7 @@ export async function sendOutOfStockAlert(
       const succeeded: string[] = [];
       for (const recipient of recipients) {
         try {
-          await transporter.sendMail({
+          await sendMail({
             from: fromAddress(settings),
             to: recipient,
             subject: template.subject,
@@ -586,7 +607,7 @@ export async function sendTestNotification(
       const failed: string[] = [];
       for (const recipient of recipients) {
         try {
-          await transporter.sendMail({
+          await sendMail({
             from: fromAddress(settings),
             to: recipient,
             subject: `[Test] Stockly is connected — ${storeName}`,
@@ -708,7 +729,7 @@ export async function sendRestockAlert(
       const succeeded: string[] = [];
       for (const recipient of recipients) {
         try {
-          await transporter.sendMail({
+          await sendMail({
             from: fromAddress(settings),
             to: recipient,
             subject: template.subject,
@@ -835,14 +856,14 @@ export async function sendBackInStockNotifications(
       firstName: sub.firstName ?? null,
     }, brand);
     try {
-      await transporter.sendMail({
+      await sendMail({
         // Same "{Store} via Stockly" disclosure as sendPurchaseOrderEmail
         // — this is the one email in this file that reaches an actual shop
         // customer rather than the merchant or a supplier, so it's exactly
         // as exposed to a recipient-side "Unconfirmed Sender" warning when
         // the display name (the merchant's store) doesn't match the sending
         // domain (nazmulcodes.org).
-        from: { name: `${storeName} via Stockly`, address: process.env.EMAIL_USER || 'noreply@nazmulcodes.org' },
+        from: { name: `${storeName} via Stockly`, address: FROM_ADDRESS },
         to: sub.email,
         subject,
         html,
@@ -880,8 +901,8 @@ export async function sendDigestEmail(shop: string, recipients: string[], data: 
   const senderName = brand.senderName || 'Stockly';
   for (const recipient of recipients) {
     try {
-      await transporter.sendMail({
-        from: { name: senderName, address: process.env.EMAIL_USER || 'noreply@nazmulcodes.org' },
+      await sendMail({
+        from: { name: senderName, address: FROM_ADDRESS },
         to: recipient,
         subject,
         html,
@@ -903,8 +924,8 @@ export async function sendAlertBatchEmail(shop: string, recipients: string[], da
   const senderName = brand.senderName || 'Stockly';
   for (const recipient of recipients) {
     try {
-      await transporter.sendMail({
-        from: { name: senderName, address: process.env.EMAIL_USER || 'noreply@nazmulcodes.org' },
+      await sendMail({
+        from: { name: senderName, address: FROM_ADDRESS },
         to: recipient,
         subject,
         html,
@@ -1042,8 +1063,8 @@ export async function sendTemplatePreviewEmail(
   const brand = settings ? toBrand(settings) : {};
   try {
     const { subject, html } = await renderTemplatePreview(shop, template, brand);
-    await transporter.sendMail({
-      from: settings ? fromAddress(settings) : { name: 'Stockly', address: process.env.EMAIL_USER || 'noreply@nazmulcodes.org' },
+    await sendMail({
+      from: settings ? fromAddress(settings) : { name: 'Stockly', address: FROM_ADDRESS },
       to: recipients.join(', '),
       subject: `[Preview] ${subject}`,
       html,
@@ -1074,8 +1095,8 @@ export async function sendSupplierConfirmCodeEmail(
   const minutes = Math.max(1, Math.round((expiresAt.getTime() - Date.now()) / 60000));
 
   try {
-    await transporter.sendMail({
-      from: settings ? fromAddress(settings) : { name: 'Stockly', address: process.env.EMAIL_USER || 'noreply@nazmulcodes.org' },
+    await sendMail({
+      from: settings ? fromAddress(settings) : { name: 'Stockly', address: FROM_ADDRESS },
       to,
       subject: `Your confirmation code for PO-${poNumber}: ${code}`,
       html: `
@@ -1262,14 +1283,14 @@ export async function sendPurchaseOrderEmail(shop: string, purchaseOrderId: stri
   );
 
   try {
-    await transporter.sendMail({
+    await sendMail({
       // Self-discloses that this is sent on the merchant's behalf by this
       // app, rather than letting the mismatch between the display name
       // (the merchant's store) and the sending domain (nazmulcodes.org) look
       // undisclosed — Zoho and other providers flag exactly that mismatch as
       // an "Unconfirmed Sender" warning otherwise, even though SPF/DKIM/DMARC
       // all pass for this domain. Same pattern as "Acme Inc via DocuSign".
-      from: { name: `${storeName} via Stockly`, address: process.env.EMAIL_USER || 'noreply@nazmulcodes.org' },
+      from: { name: `${storeName} via Stockly`, address: FROM_ADDRESS },
       to: po.supplier.email,
       replyTo,
       bcc,
@@ -1406,8 +1427,8 @@ export async function sendDiscrepancyClaimEmail(
   `;
 
   try {
-    await transporter.sendMail({
-      from: { name: `${storeName} via Stockly`, address: process.env.EMAIL_USER || 'noreply@nazmulcodes.org' },
+    await sendMail({
+      from: { name: `${storeName} via Stockly`, address: FROM_ADDRESS },
       to: po.supplier.email,
       replyTo,
       bcc,

@@ -1,4 +1,4 @@
-import nodemailer from "nodemailer";
+import { Resend } from "resend";
 import prisma from "../db.server";
 import { getCachedShopEmail, getCachedShopName, invalidateShopCache } from "../lib/shop-cache.server";
 import { deriveShopDisplayName } from "../lib/shop-display";
@@ -16,14 +16,7 @@ import {
 } from "./promotions.server";
 import type { Plan } from "@prisma/client";
 
-function getTransporter() {
-  return nodemailer.createTransport({
-    host: process.env.EMAIL_HOST,
-    port: parseInt(process.env.EMAIL_PORT || "465", 10),
-    secure: process.env.EMAIL_SECURE === "true",
-    auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
-  });
-}
+const resend = new Resend(process.env.RESEND_API_KEY);
 
 export type TokenStatus = "ACTIVE" | "EXPIRING_SOON" | "EXPIRED" | "NO_TOKEN";
 
@@ -389,16 +382,16 @@ export async function sendTokenExpiryWarningEmail(data: {
       isExpired: data.isExpired || daysRemaining <= 0,
     });
 
-    const senderEmail = process.env.EMAIL_FROM || process.env.EMAIL_USER || "support@stockly.app";
-    const transporter = getTransporter();
+    const senderEmail = process.env.EMAIL_FROM || "stockly@nazmulcodes.org";
 
-    await transporter.sendMail({
+    const { error } = await resend.emails.send({
       from: `"Stockly Security" <${senderEmail}>`,
       to: data.ownerEmail,
       subject: template.subject,
       html: template.html,
       text: htmlToPlainText(template.html),
     });
+    if (error) throw new Error(error.message);
 
     console.log(`[TokenMonitor] Sent token expiry warning email to ${data.ownerEmail} for shop ${data.shop}`);
     return { success: true };
