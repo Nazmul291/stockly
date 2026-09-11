@@ -118,30 +118,29 @@ export function gapFillDailySales(unitsByDate: Map<string, number>, windowDays: 
   return days;
 }
 
+import {
+  computeKinematicMetrics,
+  generateKinematicDepletionCurve,
+  type KinematicMetrics,
+} from "./kinematic-forecast";
+
 export type ForecastPoint = { date: string; stockLevel: number };
 
 // Turns a day-bucketed sales history into two curves for the Demand
-// Forecast chart. Pure — no Shopify/Prisma calls — so it's unit-testable
-// with hand-built inputs.
-//
-// `history` is a reconstruction, not ground truth: there is no historical
-// stock-snapshot table, so it's derived backward from today's known
-// currentQuantity using each day's units sold — stockOnDay(d) = stock on
-// day d+1 plus whatever sold on day d+1 (walking backward, "undoing" each
-// day's sales one at a time). A restock inside the window isn't visible to
-// this math, so days before an undetected restock will read higher than
-// they actually were — the caller must label this "Estimated," not exact.
-//
-// `forecast` is a forward linear-depletion projection from today, capped at
-// `maxForecastDays` so a near-zero-velocity product doesn't produce an
-// absurdly long axis. With no usable sales rate, it degrades to a single
-// flat point at today rather than dividing by zero or guessing.
+// Forecast chart. Replaces static linear slope with a calculus-modeled
+// kinematic depletion curve (factoring acceleration dv/dt and damping).
+// Pure — no Shopify/Prisma calls — so it's unit-testable with hand-built inputs.
 export function buildForecastCurves(
   currentQuantity: number,
   avgDailySales: number | null,
   salesHistory: DailySales[],
   maxForecastDays = 60,
-): { history: ForecastPoint[]; forecast: ForecastPoint[]; stockOutDate: string | null } {
+): {
+  history: ForecastPoint[];
+  forecast: ForecastPoint[];
+  stockOutDate: string | null;
+  kinematicMetrics: KinematicMetrics;
+} {
   const history: ForecastPoint[] = [];
   if (salesHistory.length > 0) {
     const lastIndex = salesHistory.length - 1;
@@ -154,25 +153,19 @@ export function buildForecastCurves(
   }
 
   const todayDate = salesHistory.length > 0 ? salesHistory[salesHistory.length - 1].date : new Date().toISOString().slice(0, 10);
-  const today = new Date(`${todayDate}T00:00:00Z`);
 
-  const forecast: ForecastPoint[] = [];
-  let stockOutDate: string | null = null;
-  if (avgDailySales && avgDailySales > 0) {
-    for (let day = 0; day <= maxForecastDays; day++) {
-      const level = Math.max(0, currentQuantity - avgDailySales * day);
-      const d = new Date(today);
-      d.setUTCDate(d.getUTCDate() + day);
-      const date = d.toISOString().slice(0, 10);
-      forecast.push({ date, stockLevel: level });
-      if (level <= 0) {
-        stockOutDate = date;
-        break; // no need to keep projecting flat zeros
-      }
-    }
-  } else {
-    forecast.push({ date: todayDate, stockLevel: currentQuantity });
-  }
+  // Compute calculus-based kinematic metrics
+  const dailySalesUnits = salesHistory.map((s) => s.units);
+  const kinematicMetrics = computeKinematicMetrics(dailySalesUnits, currentQuantity);
 
-  return { history, forecast, stockOutDate };
+  // Generate kinematic depletion integral curve
+  const { forecast, stockOutDate } = generateKinematicDepletionCurve(
+    currentQuantity,
+    kinematicMetrics,
+    maxForecastDays,
+    todayDate,
+  );
+
+  return { history, forecast, stockOutDate, kinematicMetrics };
 }
+

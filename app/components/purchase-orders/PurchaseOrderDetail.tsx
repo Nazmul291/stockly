@@ -158,6 +158,10 @@ export type PurchaseOrderDetailData = {
   carrier?: string | null;
   totalCost: number | null;
   discountAmount?: number | null;
+  shippingCost?: number | null;
+  customsDuty?: number | null;
+  otherFees?: number | null;
+  landedCostAllocation?: string | null;
   referenceNumber: string | null;
   supplierNote: string | null;
   terms: string | null;
@@ -197,6 +201,8 @@ export type PurchaseOrderDetailData = {
     country: string | null;
     paymentTerms: string | null;
     currency: string | null;
+    minOrderQuantity?: number | null;
+    minOrderValue?: number | null;
   } | null;
   lineItems: {
     id: string;
@@ -216,6 +222,8 @@ export type PurchaseOrderDetailData = {
     quantityRejected?: number;
     rejectionNote?: string | null;
     unitCost: number | null;
+    allocatedLandedCost?: number | null;
+    landedUnitCost?: number | null;
     // Set when this line already has a fixed destination location — from the
     // product-detail page's per-location Create Purchase Order flow. When
     // set, receiving shows this as plain text instead of the picker below.
@@ -249,7 +257,14 @@ function ConfirmationBanner({
   busy: boolean;
   onUndo: () => void;
 }) {
-  if (po.status === "draft" || po.status === "cancelled") return null;
+  if (
+    po.status === "draft" ||
+    po.status === "cancelled" ||
+    po.status === "partially_received" ||
+    po.status === "received"
+  ) {
+    return null;
+  }
 
   const deadline = po.confirmationExpiresAt ? new Date(po.confirmationExpiresAt) : null;
   const fmt = (d: Date) => d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
@@ -406,6 +421,64 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
   const [isEditingTargetTotal, setIsEditingTargetTotal] = useState(false);
   const [targetTotalInput, setTargetTotalInput] = useState("");
 
+  // Landed Cost & True COGS state
+  const [shippingCost, setShippingCost] = useState<string>(po.shippingCost != null ? String(po.shippingCost) : "");
+  const [customsDuty, setCustomsDuty] = useState<string>(po.customsDuty != null ? String(po.customsDuty) : "");
+  const [otherFees, setOtherFees] = useState<string>(po.otherFees != null ? String(po.otherFees) : "");
+  const [landedCostAllocation, setLandedCostAllocation] = useState<"value" | "quantity">(
+    (po.landedCostAllocation as "value" | "quantity") || "value"
+  );
+  const [isLandedCostOpen, setIsLandedCostOpen] = useState<boolean>(
+    Boolean(po.shippingCost || po.customsDuty || po.otherFees || po.lineItems.some((li) => li.landedUnitCost))
+  );
+  // Auto-sync true Landed Cost to Shopify inventoryItem.cost on receive
+  const [syncLandedCost, setSyncLandedCost] = useState<boolean>(true);
+
+  // Barcode Scan-to-Receive state
+  const [isScanModeActive, setIsScanModeActive] = useState(false);
+  const [barcodeInput, setBarcodeInput] = useState("");
+  const [scanMessage, setScanMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  // PDF download state & handler using authenticated client fetch + blob
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+
+  async function handleDownloadPdf() {
+    if (isDownloadingPdf) return;
+    setIsDownloadingPdf(true);
+    try {
+      const res = await fetch(`/api/purchase-orders/${po.id}/pdf`);
+      if (!res.ok) {
+        const errText = await res.text().catch(() => "Failed to generate PDF");
+        throw new Error(errText || "Failed to generate PDF");
+      }
+      const blob = await res.blob();
+      const blobUrl = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = `PO-${String(po.poNumber).padStart(4, "0")}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(blobUrl);
+
+      if (typeof window !== "undefined" && (window as any).shopify?.toast) {
+        (window as any).shopify.toast.show("Purchase order PDF downloaded!");
+      }
+    } catch (err) {
+      console.error("[DownloadPDF] Error:", err);
+      if (typeof window !== "undefined" && (window as any).shopify?.toast) {
+        (window as any).shopify.toast.show(
+          err instanceof Error ? err.message : "Failed to download PDF",
+          { isError: true },
+        );
+      } else {
+        alert(err instanceof Error ? err.message : "Failed to download PDF");
+      }
+    } finally {
+      setIsDownloadingPdf(false);
+    }
+  }
+
   const [generatingNote, setGeneratingNote] = useState(false);
   const [suggestingTags, setSuggestingTags] = useState(false);
   const [poAiMsg, setPoAiMsg] = useState<{ type: "success" | "error" | "info"; text: string } | null>(null);
@@ -518,6 +591,9 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
 
   useEffect(() => {
     if (actionFetcher.state === "idle" && actionFetcher.data?.success) {
+      if (typeof window !== "undefined" && (window as any).shopify?.toast && actionFetcher.data?.message) {
+        (window as any).shopify.toast.show(actionFetcher.data.message);
+      }
       navigate(".", { replace: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -528,6 +604,11 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
   const missingCostCount = po.lineItems.filter((li) => li.unitCost == null).length;
   const hasValidLine = Object.values(lineEdits).some((e) => (parseInt(e.quantityOrdered) || 0) > 0);
   const lastActionIntent = actionFetcher.data?.intent;
+  const isSyncing = (busy || actionFetcher.state !== "idle") && lastActionIntent === "sync_po";
+
+  function handleSync() {
+    actionFetcher.submit({ intent: "sync_po" }, { method: "post" });
+  }
 
   const draftSubtotal = po.lineItems.reduce(
     (sum, li) => sum + (parseInt(lineEdits[li.id]?.quantityOrdered ?? "0", 10) || 0) * (parseFloat(lineEdits[li.id]?.unitCost ?? "0") || 0),
@@ -589,6 +670,149 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
   const receiveLocationMissing = isReceiveLocationMissing(po.lineItems, receiveEdits, receiveLocationEdits);
   const isForeignCurrency = !!(po.currency && po.shopCurrency && po.currency.toUpperCase() !== po.shopCurrency.toUpperCase());
 
+  // Landed Cost calculations & save handler
+  const parsedShipping = parseFloat(shippingCost) || 0;
+  const parsedCustoms = parseFloat(customsDuty) || 0;
+  const parsedFees = parseFloat(otherFees) || 0;
+  const totalLandedExtra = parsedShipping + parsedCustoms + parsedFees;
+
+  function handleSaveLandedCost() {
+    actionFetcher.submit(
+      {
+        intent: "update_landed_cost",
+        shippingCost,
+        customsDuty,
+        otherFees,
+        landedCostAllocation,
+      },
+      { method: "post" },
+    );
+  }
+
+  // Supplier MOQ & MOV Guardrail calculations
+  const supplierMoq = po.supplier?.minOrderQuantity ?? null;
+  const supplierMov = po.supplier?.minOrderValue ?? null;
+  const currentTotalUnits = isDraft
+    ? Object.values(lineEdits).reduce((sum, e) => sum + (parseInt(e.quantityOrdered, 10) || 0), 0)
+    : po.lineItems.reduce((sum, li) => sum + li.quantityOrdered, 0);
+
+  const isBelowMoq = supplierMoq != null && supplierMoq > 0 && currentTotalUnits < supplierMoq;
+  const isBelowMov = supplierMov != null && supplierMov > 0 && (isDraft ? draftNetTotal : (po.totalCost ?? 0)) < supplierMov;
+
+  function handleBumpToMoq() {
+    if (!supplierMoq || currentTotalUnits <= 0) return;
+    const ratio = supplierMoq / currentTotalUnits;
+    setLineEdits((prev) => {
+      const next = { ...prev };
+      let accumulated = 0;
+      const entries = Object.entries(next);
+      entries.forEach(([id, item], idx) => {
+        const cur = parseInt(item.quantityOrdered, 10) || 0;
+        let scaled: number;
+        if (idx === entries.length - 1) {
+          scaled = Math.max(cur, supplierMoq - accumulated);
+        } else {
+          scaled = Math.max(1, Math.round(cur * ratio));
+          accumulated += scaled;
+        }
+        next[id] = { ...item, quantityOrdered: String(scaled) };
+      });
+      return next;
+    });
+  }
+
+  // Audio tone synthesizer for barcode scan feedback
+  function playScanSound(type: "success" | "error") {
+    try {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      if (type === "success") {
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        gain.gain.setValueAtTime(0.2, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12);
+        osc.start(ctx.currentTime);
+        osc.stop(ctx.currentTime + 0.12);
+      } else {
+        osc.type = "square";
+        osc.frequency.setValueAtTime(220, ctx.currentTime);
+        gain.gain.setValueAtTime(0.2, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+        osc.start(ctx.currentTime);
+        osc.stop(ctx.currentTime + 0.25);
+      }
+    } catch {
+      // AudioContext unavailable
+    }
+  }
+
+  function handleBarcodeScan(code: string) {
+    const clean = code.trim().toLowerCase();
+    if (!clean) return;
+    const matchedLine = po.lineItems.find(
+      (li) => (li.sku && li.sku.trim().toLowerCase() === clean) || li.variantId.toString() === clean
+    );
+    if (!matchedLine) {
+      playScanSound("error");
+      setScanMessage({ type: "error", text: `No matching item found in this PO for barcode / SKU "${code}".` });
+      return;
+    }
+    const rem = remainingToReceive(matchedLine);
+    const currentReceived = parseInt(receiveEdits[matchedLine.id] ?? "0", 10) || 0;
+    if (currentReceived >= rem) {
+      playScanSound("error");
+      setScanMessage({
+        type: "error",
+        text: `Item "${matchedLine.productTitle}" is already fully received (${matchedLine.quantityReceived + currentReceived}/${matchedLine.quantityOrdered}).`,
+      });
+      return;
+    }
+    const nextVal = currentReceived + 1;
+    setReceiveEdits((prev) => ({ ...prev, [matchedLine.id]: String(nextVal) }));
+    setArrivalEdits((prev) => ({ ...prev, [matchedLine.id]: String(nextVal) }));
+    playScanSound("success");
+    setScanMessage({
+      type: "success",
+      text: `+1 Received: ${matchedLine.productTitle}${matchedLine.sku ? ` (${matchedLine.sku})` : ""} [${matchedLine.quantityReceived + nextVal}/${matchedLine.quantityOrdered}]`,
+    });
+  }
+
+  useEffect(() => {
+    if (!canReceive || !isScanModeActive) return;
+    let buffer = "";
+    let lastKeyTime = Date.now();
+
+    function handleKeyDown(e: KeyboardEvent) {
+      const target = e.target as HTMLElement;
+      if (target && (target.tagName === "TEXTAREA" || (target.tagName === "INPUT" && target.id !== "barcode-scan-input"))) {
+        return;
+      }
+      const now = Date.now();
+      if (now - lastKeyTime > 120) {
+        buffer = "";
+      }
+      lastKeyTime = now;
+
+      if (e.key === "Enter") {
+        if (buffer.trim().length > 1) {
+          e.preventDefault();
+          handleBarcodeScan(buffer.trim());
+          buffer = "";
+        }
+      } else if (e.key.length === 1) {
+        buffer += e.key;
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [canReceive, isScanModeActive, po.lineItems, receiveEdits]);
+
   return (
     <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: 10, padding: 18 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16, flexWrap: "wrap" }}>
@@ -633,6 +857,74 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
           <span style={{ fontSize: 13, color: "#6b7280" }}>Ordered on {po.platformName ?? "Platform"} {new Date(po.orderedAt).toLocaleDateString()}</span>
         )}
         {po.receivedAt && <span style={{ fontSize: 13, color: "#6b7280" }}>Received {new Date(po.receivedAt).toLocaleDateString()}</span>}
+        <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8 }}>
+          <button
+            type="button"
+            onClick={handleSync}
+            disabled={isSyncing}
+            style={{
+              padding: "5px 12px",
+              borderRadius: 6,
+              border: "1px solid #cbd5e1",
+              background: "#fff",
+              color: "#0f172a",
+              fontSize: 12.5,
+              fontWeight: 600,
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              boxShadow: "0 1px 2px rgba(0,0,0,0.05)",
+              cursor: isSyncing ? "not-allowed" : "pointer",
+              opacity: isSyncing ? 0.7 : 1,
+            }}
+            title="Force refresh purchase order status and latest updates directly from database"
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              style={{
+                animation: isSyncing ? "spin 1s linear infinite" : undefined,
+              }}
+            >
+              <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
+            </svg>
+            {isSyncing ? "Syncing…" : "Sync"}
+          </button>
+          <button
+            type="button"
+            onClick={handleDownloadPdf}
+            disabled={isDownloadingPdf}
+            style={{
+              padding: "5px 12px",
+              borderRadius: 6,
+              border: "1px solid #cbd5e1",
+              background: "#fff",
+              color: "#0f172a",
+              fontSize: 12.5,
+              fontWeight: 600,
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              boxShadow: "0 1px 2px rgba(0,0,0,0.05)",
+              cursor: isDownloadingPdf ? "not-allowed" : "pointer",
+              opacity: isDownloadingPdf ? 0.7 : 1,
+            }}
+            title="Download formatted PDF Purchase Order directly"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            {isDownloadingPdf ? "Generating PDF…" : "Download PDF"}
+          </button>
+        </div>
       </div>
 
       {isForeignCurrency && (
@@ -1296,6 +1588,198 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
         )}
       </div>
 
+      {/* Supplier MOQ & Minimum Order Value Guardrail Banner */}
+      {isDraft && (isBelowMoq || isBelowMov) && (
+        <div
+          style={{
+            background: "#fffbeb",
+            border: "1px solid #fde68a",
+            borderRadius: 8,
+            padding: "12px 16px",
+            marginBottom: 16,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: 12,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <span style={{ fontSize: 20 }}>⚠️</span>
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 700, color: "#92400e" }}>
+                Supplier Minimum Threshold Not Met
+              </div>
+              <div style={{ fontSize: 12, color: "#b45309", marginTop: 2 }}>
+                {isBelowMoq && (
+                  <span>
+                    MOQ is <strong>{supplierMoq} units</strong> (current: <strong>{currentTotalUnits} units</strong>).
+                  </span>
+                )}
+                {isBelowMoq && isBelowMov && <span> · </span>}
+                {isBelowMov && (
+                  <span>
+                    Minimum order value is <strong>{formatMoney(supplierMov!, po.currency ?? "USD")}</strong> (current: <strong>{formatMoney(draftNetTotal, po.currency ?? "USD")}</strong>).
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+          {isBelowMoq && (
+            <button
+              type="button"
+              onClick={handleBumpToMoq}
+              style={{
+                background: "#f59e0b",
+                color: "#fff",
+                border: "none",
+                borderRadius: 6,
+                padding: "6px 14px",
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 5,
+                boxShadow: "0 1px 2px rgba(0,0,0,0.05)",
+              }}
+              title="Scale up ordered quantities proportionally to reach supplier MOQ"
+            >
+              <span>⚡ Bump Quantities to MOQ ({supplierMoq})</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Barcode Scan-to-Receive Mode Header & Controls */}
+      {canReceive && (
+        <div
+          style={{
+            background: isScanModeActive ? "#eff6ff" : "#f8fafc",
+            border: `1px solid ${isScanModeActive ? "#bfdbfe" : "#e2e8f0"}`,
+            borderRadius: 8,
+            padding: "10px 14px",
+            marginBottom: 14,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: 10,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <button
+              type="button"
+              onClick={() => {
+                setIsScanModeActive(!isScanModeActive);
+                setScanMessage(null);
+              }}
+              style={{
+                background: isScanModeActive ? "#2563eb" : "#fff",
+                color: isScanModeActive ? "#fff" : "#1e293b",
+                border: `1px solid ${isScanModeActive ? "#2563eb" : "#cbd5e1"}`,
+                borderRadius: 6,
+                padding: "6px 12px",
+                fontSize: 12.5,
+                fontWeight: 700,
+                cursor: "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                boxShadow: "0 1px 2px rgba(0,0,0,0.05)",
+              }}
+            >
+              <span>📷</span>
+              <span>{isScanModeActive ? "Barcode Scanner Active" : "Enable Barcode Scanner Mode"}</span>
+            </button>
+            <span style={{ fontSize: 12, color: "#64748b" }}>
+              {isScanModeActive
+                ? "USB Barcode guns & keyboard scanners supported (auto-detects Enter) • Audio feedback enabled"
+                : "Scan items with USB hardware gun or manual scanner to receive +1 automatically"}
+            </span>
+          </div>
+
+          {isScanModeActive && (
+            <div style={{ display: "flex", alignItems: "center", gap: 6, width: "100%", maxWidth: 360 }}>
+              <input
+                id="barcode-scan-input"
+                type="text"
+                autoFocus
+                placeholder="Scan or enter SKU / Barcode…"
+                value={barcodeInput}
+                onChange={(e) => setBarcodeInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    if (barcodeInput.trim()) {
+                      handleBarcodeScan(barcodeInput.trim());
+                      setBarcodeInput("");
+                    }
+                  }
+                }}
+                style={{
+                  flex: 1,
+                  border: "1px solid #93c5fd",
+                  borderRadius: 6,
+                  padding: "6px 10px",
+                  fontSize: 13,
+                  fontWeight: 600,
+                  background: "#fff",
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  if (barcodeInput.trim()) {
+                    handleBarcodeScan(barcodeInput.trim());
+                    setBarcodeInput("");
+                  }
+                }}
+                style={{
+                  background: "#2563eb",
+                  color: "#fff",
+                  border: "none",
+                  borderRadius: 6,
+                  padding: "6px 12px",
+                  fontSize: 12,
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+              >
+                Scan
+              </button>
+            </div>
+          )}
+
+          {scanMessage && (
+            <div
+              style={{
+                width: "100%",
+                padding: "6px 10px",
+                borderRadius: 6,
+                fontSize: 12,
+                fontWeight: 600,
+                background: scanMessage.type === "success" ? "#dcfce7" : "#fee2e2",
+                color: scanMessage.type === "success" ? "#15803d" : "#991b1b",
+                border: `1px solid ${scanMessage.type === "success" ? "#bbf7d0" : "#fca5a5"}`,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+              }}
+            >
+              <span>{scanMessage.text}</span>
+              <button
+                type="button"
+                onClick={() => setScanMessage(null)}
+                style={{ background: "none", border: "none", cursor: "pointer", fontSize: 13, color: "inherit", fontWeight: 700 }}
+              >
+                ✕
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       <div style={{ overflowX: "auto", marginBottom: 16 }}>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
           <thead>
@@ -1310,7 +1794,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                   </span>
                 )}
               </th>
-              <th style={{ textAlign: "right", padding: "8px 12px", fontWeight: 600, color: "#374151" }}>
+              <th style={{ textAlign: "right", padding: "8px 12px", fontWeight: 600, color: "#374151", minWidth: 115 }}>
                 Unit Cost ({po.currency ?? "USD"})
                 {isForeignCurrency && (
                   <span style={{ display: "block", fontSize: 10, color: "#059669", fontWeight: 600 }}>
@@ -1395,20 +1879,70 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                         onChange={(e) => setLineEdits((prev) => ({ ...prev, [li.id]: { ...prev[li.id], unitCost: e.target.value } }))}
                         style={{ width: 85, border: "1px solid #d1d5db", borderRadius: 6, padding: "3px 8px", fontSize: 13, textAlign: "right" }}
                       />
+                      {li.landedUnitCost != null && li.landedUnitCost > 0 && (
+                        <div style={{ marginTop: 3, display: "flex", justifyContent: "flex-end" }}>
+                          <span
+                            title={`Invoice Cost: ${formatMoney(li.unitCost ?? 0, po.currency ?? "USD")} + Landed Allocation: ${formatMoney((li.allocatedLandedCost ?? 0) / li.quantityOrdered, po.currency ?? "USD")}/ea`}
+                            style={{
+                              fontSize: 10.5,
+                              fontWeight: 600,
+                              background: "#f0f9ff",
+                              color: "#0369a1",
+                              border: "1px solid #bae6fd",
+                              borderRadius: 5,
+                              padding: "2px 6px",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 3.5,
+                              whiteSpace: "nowrap",
+                              lineHeight: 1.2,
+                            }}
+                          >
+                            <span style={{ fontSize: 10, lineHeight: 1 }}>🚢</span>
+                            <span style={{ color: "#0284c7", fontWeight: 600 }}>Landed:</span>
+                            <span style={{ fontWeight: 700, color: "#0369a1" }}>{formatMoney(li.landedUnitCost, po.currency ?? "USD")}</span>
+                          </span>
+                        </div>
+                      )}
                       {isForeignCurrency && lineEdits[li.id]?.unitCost && !isNaN(parseFloat(lineEdits[li.id].unitCost)) && (
-                        <div style={{ fontSize: 11, color: "#059669", fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3 }}>
+                        <div style={{ fontSize: 11, color: "#059669", fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3, whiteSpace: "nowrap" }}>
                           <span>⇄</span>
                           <span>{formatMoney(Math.ceil(parseFloat(lineEdits[li.id].unitCost) * (po.fxRate || 1) * 100) / 100, po.shopCurrency ?? "USD")}</span>
                         </div>
                       )}
                     </div>
                   ) : (
-                    <div>
-                      <div style={{ fontSize: 13, color: "#111827", fontWeight: 500 }}>
+                    <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
+                      <div style={{ fontSize: 13, color: "#111827", fontWeight: 500, lineHeight: 1.3 }}>
                         {li.unitCost != null ? formatMoney(li.unitCost, po.currency ?? "USD") : "—"}
                       </div>
+                      {li.landedUnitCost != null && li.landedUnitCost > 0 && (
+                        <div style={{ marginTop: 3, display: "flex", justifyContent: "flex-end" }}>
+                          <span
+                            title={`Invoice Cost: ${formatMoney(li.unitCost ?? 0, po.currency ?? "USD")} + Landed Allocation: ${formatMoney((li.allocatedLandedCost ?? 0) / li.quantityOrdered, po.currency ?? "USD")}/ea`}
+                            style={{
+                              fontSize: 10.5,
+                              fontWeight: 600,
+                              background: "#f0f9ff",
+                              color: "#0369a1",
+                              border: "1px solid #bae6fd",
+                              borderRadius: 5,
+                              padding: "2px 6px",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 3.5,
+                              whiteSpace: "nowrap",
+                              lineHeight: 1.2,
+                            }}
+                          >
+                            <span style={{ fontSize: 10, lineHeight: 1 }}>🚢</span>
+                            <span style={{ color: "#0284c7", fontWeight: 600 }}>Landed:</span>
+                            <span style={{ fontWeight: 700, color: "#0369a1" }}>{formatMoney(li.landedUnitCost, po.currency ?? "USD")}</span>
+                          </span>
+                        </div>
+                      )}
                       {isForeignCurrency && li.unitCost != null && (
-                        <div style={{ fontSize: 11, color: "#059669", fontWeight: 600, marginTop: 2, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3 }}>
+                        <div style={{ fontSize: 11, color: "#059669", fontWeight: 600, marginTop: 2, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3, whiteSpace: "nowrap" }}>
                           <span>⇄</span>
                           <span>{formatMoney(Math.ceil(li.unitCost * (po.fxRate || 1) * 100) / 100, po.shopCurrency ?? "USD")}</span>
                         </div>
@@ -1771,6 +2305,211 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
         </div>
       )}
 
+      {/* Landed Cost & True COGS Calculator Card */}
+      <div
+        style={{
+          background: "#f8fafc",
+          border: "1px solid #e2e8f0",
+          borderRadius: 10,
+          padding: "16px",
+          marginTop: 14,
+          marginBottom: 20,
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            cursor: "pointer",
+          }}
+          onClick={() => setIsLandedCostOpen(!isLandedCostOpen)}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <span style={{ fontSize: 18 }}>🚢</span>
+            <div>
+              <span style={{ fontWeight: 700, fontSize: 14, color: "#0f172a" }}>
+                Landed Cost & True COGS Allocation
+              </span>
+              <span style={{ display: "block", fontSize: 12, color: "#64748b", marginTop: 2 }}>
+                Distribute freight shipping, customs duty & handling fees across items for accurate cost of goods sold.
+              </span>
+            </div>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            {totalLandedExtra > 0 && (
+              <span
+                style={{
+                  fontSize: 12,
+                  fontWeight: 700,
+                  background: "#e0f2fe",
+                  color: "#0369a1",
+                  padding: "3px 8px",
+                  borderRadius: 6,
+                  border: "1px solid #bae6fd",
+                }}
+              >
+                +{formatMoney(totalLandedExtra, po.currency ?? "USD")} Surcharge
+              </span>
+            )}
+            <span style={{ fontSize: 13, color: "#64748b", fontWeight: 700 }}>
+              {isLandedCostOpen ? "▲ Hide" : "▼ Expand"}
+            </span>
+          </div>
+        </div>
+
+        {isLandedCostOpen && (
+          <div style={{ marginTop: 14, paddingTop: 14, borderTop: "1px solid #e2e8f0" }}>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
+                gap: 12,
+                marginBottom: 14,
+              }}
+            >
+              <div>
+                <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#475569", marginBottom: 4 }}>
+                  Freight / Shipping ({po.currency ?? "USD"})
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={0.01}
+                  placeholder="0.00"
+                  value={shippingCost}
+                  onChange={(e) => setShippingCost(e.target.value)}
+                  style={{
+                    width: "100%",
+                    border: "1px solid #cbd5e1",
+                    borderRadius: 6,
+                    padding: "6px 10px",
+                    fontSize: 13,
+                    background: "#fff",
+                    boxSizing: "border-box",
+                  }}
+                />
+              </div>
+              <div>
+                <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#475569", marginBottom: 4 }}>
+                  Customs Duty & Tariffs ({po.currency ?? "USD"})
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={0.01}
+                  placeholder="0.00"
+                  value={customsDuty}
+                  onChange={(e) => setCustomsDuty(e.target.value)}
+                  style={{
+                    width: "100%",
+                    border: "1px solid #cbd5e1",
+                    borderRadius: 6,
+                    padding: "6px 10px",
+                    fontSize: 13,
+                    background: "#fff",
+                    boxSizing: "border-box",
+                  }}
+                />
+              </div>
+              <div>
+                <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#475569", marginBottom: 4 }}>
+                  Other Fees / Insurance ({po.currency ?? "USD"})
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={0.01}
+                  placeholder="0.00"
+                  value={otherFees}
+                  onChange={(e) => setOtherFees(e.target.value)}
+                  style={{
+                    width: "100%",
+                    border: "1px solid #cbd5e1",
+                    borderRadius: 6,
+                    padding: "6px 10px",
+                    fontSize: 13,
+                    background: "#fff",
+                    boxSizing: "border-box",
+                  }}
+                />
+              </div>
+              <div>
+                <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#475569", marginBottom: 4 }}>
+                  Allocation Method
+                </label>
+                <select
+                  value={landedCostAllocation}
+                  onChange={(e) => setLandedCostAllocation(e.target.value as "value" | "quantity")}
+                  style={{
+                    width: "100%",
+                    border: "1px solid #cbd5e1",
+                    borderRadius: 6,
+                    padding: "6px 10px",
+                    fontSize: 13,
+                    background: "#fff",
+                    boxSizing: "border-box",
+                  }}
+                >
+                  <option value="value">By Value (Proportional to price)</option>
+                  <option value="quantity">By Quantity (Equal fee per unit)</option>
+                </select>
+              </div>
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: 10,
+                background: "#fff",
+                border: "1px solid #e2e8f0",
+                borderRadius: 8,
+                padding: "10px 14px",
+              }}
+            >
+              <div style={{ fontSize: 12.5, color: "#334155" }}>
+                <span>
+                  Total Extra Surcharges: <strong>{formatMoney(totalLandedExtra, po.currency ?? "USD")}</strong>
+                </span>
+                <span style={{ margin: "0 8px", color: "#cbd5e1" }}>•</span>
+                <span>
+                  Method: <strong>{landedCostAllocation === "value" ? "Value Proportional" : "Quantity Equal"}</strong>
+                </span>
+              </div>
+              <button
+                type="button"
+                disabled={actionFetcher.state === "submitting"}
+                onClick={handleSaveLandedCost}
+                style={{
+                  background: "#0284c7",
+                  color: "#fff",
+                  border: "none",
+                  borderRadius: 6,
+                  padding: "7px 16px",
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  cursor: actionFetcher.state === "submitting" ? "not-allowed" : "pointer",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 6,
+                  boxShadow: "0 1px 2px rgba(0,0,0,0.05)",
+                }}
+              >
+                {actionFetcher.state === "submitting" ? "Allocating…" : "Save & Allocate Landed Cost"}
+              </button>
+            </div>
+            {actionFetcher.data?.intent === "update_landed_cost" && (
+              <div style={{ marginTop: 8, fontSize: 12, color: actionFetcher.data.success ? "#059669" : "#b91c1c", fontWeight: 600 }}>
+                {actionFetcher.data.message || (actionFetcher.data.success ? "Landed cost allocated successfully." : actionFetcher.data.error)}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
       {po.lineItems.some((li) => (li.quantityRejected ?? 0) > 0) && (
         <div
           style={{
@@ -1892,6 +2631,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
             </button>
           )
         )}
+
         {!isDraft && isPlatform && po.platformUrl && (
           <a
             href={po.platformUrl}
@@ -1950,18 +2690,52 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
           </button>
         )}
         {canReceive && (
-          <button
-            type="button" disabled={busy || receiveLocationMissing}
-            onClick={() => {
-              const receipts = buildReceiptDrafts(po.lineItems, receiveEdits, receiveLocationEdits, rejectionEdits);
-              if (receipts.length === 0) return;
-              actionFetcher.submit({ intent: "receive_items", receipts: JSON.stringify(receipts) }, { method: "post" });
-            }}
-            style={btnStyle(busy || receiveLocationMissing, "#059669", "#fff")}
-            title={receiveLocationMissing ? "Choose a location for every item you're receiving." : undefined}
-          >
-            Receive Items
-          </button>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <label
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                fontSize: 12.5,
+                fontWeight: 600,
+                color: "#1e293b",
+                cursor: "pointer",
+                userSelect: "none",
+                background: "#f1f5f9",
+                padding: "6px 10px",
+                borderRadius: 6,
+                border: "1px solid #cbd5e1",
+              }}
+              title="When checked, Stockly automatically updates Shopify's Cost per item field for each received variant to match its true Landed Cost (or invoice unit cost)."
+            >
+              <input
+                type="checkbox"
+                checked={syncLandedCost}
+                onChange={(e) => setSyncLandedCost(e.target.checked)}
+                style={{ cursor: "pointer", accentColor: "#2563eb" }}
+              />
+              <span>Sync Landed Cost to Shopify</span>
+            </label>
+            <button
+              type="button" disabled={busy || receiveLocationMissing}
+              onClick={() => {
+                const receipts = buildReceiptDrafts(po.lineItems, receiveEdits, receiveLocationEdits, rejectionEdits);
+                if (receipts.length === 0) return;
+                actionFetcher.submit(
+                  {
+                    intent: "receive_items",
+                    receipts: JSON.stringify(receipts),
+                    syncCostsToShopify: String(syncLandedCost),
+                  },
+                  { method: "post" },
+                );
+              }}
+              style={btnStyle(busy || receiveLocationMissing, "#059669", "#fff")}
+              title={receiveLocationMissing ? "Choose a location for every item you're receiving." : undefined}
+            >
+              {busy && actionFetcher.formData?.get("intent") === "receive_items" ? "Receiving…" : "Receive Items"}
+            </button>
+          </div>
         )}
         {canCancel && (
           <button

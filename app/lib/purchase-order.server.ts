@@ -573,7 +573,8 @@ export async function getSupervisedReorderGroups(
 
 async function nextPoNumber(tx: Prisma.TransactionClient, shop: string): Promise<number> {
   const max = await tx.purchaseOrder.aggregate({ where: { shop }, _max: { poNumber: true } });
-  return (max._max.poNumber ?? 0) + 1;
+  const currentMax = max._max.poNumber ?? 0;
+  return currentMax < 1000 ? 1000 : currentMax + 1;
 }
 
 export type ProductPickerRow = {
@@ -790,7 +791,7 @@ async function syncLineCostsToShopify(
   poCurrency?: string | null,
   shopName?: string,
 ): Promise<string | null> {
-  const costedLines = lineItems.filter((li) => li.unitCost != null);
+  const costedLines = lineItems.filter((li) => li.unitCost != null && li.variantId > 0n && li.productId > 0n);
   if (costedLines.length === 0) return null;
 
   try {
@@ -898,8 +899,8 @@ export async function createPurchaseOrder(
   }
 
   // Any variants missing from local inventoryTracking (e.g. newly created Shopify Draft products,
-  // untracked/archived items, or webhook purge race conditions):
-  const missingVariantLines = positiveLines.filter((l) => !rowsByVariantId.has(l.variantId));
+  // untracked/archived items, or webhook purge race conditions). Excludes custom non-Shopify lines (variantId <= 0n):
+  const missingVariantLines = positiveLines.filter((l) => !rowsByVariantId.has(l.variantId) && BigInt(l.variantId) > 0n);
   const fallbackDetailsByVariantId = new Map<string, {
     productId: bigint;
     productTitle: string | null;
@@ -972,19 +973,21 @@ export async function createPurchaseOrder(
 
   const resolvedLines = positiveLines
     .map((l) => {
+      const vid = BigInt(l.variantId);
+      const isCustom = vid <= 0n || l.productId === "0";
       const row = rowsByVariantId.get(l.variantId);
       const fb = fallbackDetailsByVariantId.get(l.variantId);
 
-      const productId = row?.productId ?? fb?.productId ?? (l.productId ? BigInt(l.productId) : null);
-      if (!productId) {
+      const productId = row?.productId ?? fb?.productId ?? (l.productId ? BigInt(l.productId) : (isCustom ? 0n : null));
+      if (productId === null && !isCustom) {
         console.warn(`[PurchaseOrder] Could not resolve productId for variant ${l.variantId}`);
         return null;
       }
 
       return {
-        productId,
-        variantId: BigInt(l.variantId),
-        productTitle: row?.productTitle ?? fb?.productTitle ?? l.productTitle ?? "Supplier Product",
+        productId: productId ?? 0n,
+        variantId: vid,
+        productTitle: row?.productTitle ?? fb?.productTitle ?? l.productTitle ?? (isCustom ? "Custom Product" : "Supplier Product"),
         variantTitle: row?.variantTitle ?? fb?.variantTitle ?? l.variantTitle ?? "Default Title",
         sku: l.sku?.trim() || row?.sku || fb?.sku || null,
         imageUrl: row?.imageUrl ?? fb?.imageUrl ?? l.imageUrl ?? null,
@@ -1410,7 +1413,8 @@ export async function receivePurchaseOrderItems(
   purchaseOrderId: string,
   receipts: PurchaseOrderReceiptItem[],
   admin: AdminApiContext,
-): Promise<{ status: PurchaseOrderStatus }> {
+  options?: { syncCostsToShopify?: boolean },
+): Promise<{ status: PurchaseOrderStatus; syncedCostsCount: number }> {
   const po = await prisma.purchaseOrder.findFirst({
     where: { id: purchaseOrderId, shop },
     include: { lineItems: true },
@@ -1490,15 +1494,17 @@ export async function receivePurchaseOrderItems(
     throw new Error("No valid quantities to receive.");
   }
 
-  // Update Shopify inventory ONLY for accepted (good) units
+  // Update Shopify inventory ONLY for accepted (good) units that are linked to Shopify
+  let syncedCostsCount = 0;
   const acceptedReceipts = validReceipts.filter((r) => r.quantityReceived > 0);
-  if (acceptedReceipts.length > 0) {
+  const shopifyReceipts = acceptedReceipts.filter((r) => r.line.productId > 0n && r.line.variantId > 0n);
+  if (shopifyReceipts.length > 0) {
     // Group accepted receipts by (variantId + targetLocationId) to avoid duplicate inventoryItemId/locationId
     const grouped = new Map<
       string,
       { line: (typeof acceptedReceipts)[0]["line"]; totalReceived: number; targetLocationId: string | null }
     >();
-    for (const { line, quantityReceived, locationId: receiptLocationId } of acceptedReceipts) {
+    for (const { line, quantityReceived, locationId: receiptLocationId } of shopifyReceipts) {
       const targetLocationId = line.locationId ?? receiptLocationId ?? null;
       const key = `${line.variantId.toString()}:::${targetLocationId ?? "default"}`;
       const existing = grouped.get(key);
@@ -1509,7 +1515,7 @@ export async function receivePurchaseOrderItems(
       }
     }
 
-    const uniqueVariantIds = Array.from(new Set(acceptedReceipts.map((r) => r.line.variantId)));
+    const uniqueVariantIds = Array.from(new Set(shopifyReceipts.map((r) => r.line.variantId)));
     const levelsByVariant = await getVariantLocationLevels(admin, uniqueVariantIds);
 
     const quantities: Array<{ inventoryItemId: string; locationId: string; quantity: number; changeFromQuantity: null }> = [];
@@ -1548,6 +1554,33 @@ export async function receivePurchaseOrderItems(
 
     const { userErrors: invErrs } = await setInventoryQuantities(admin, quantities, "received");
     if (invErrs.length > 0) throw new Error(invErrs.join(", "));
+
+    // Auto-sync true Landed Cost (or invoice unitCost) to Shopify's InventoryItem.cost
+    const shouldSyncCosts = options?.syncCostsToShopify !== false;
+    if (shouldSyncCosts) {
+      const updatedItemIds = new Set<string>();
+      for (const { line } of grouped.values()) {
+        const levels = levelsByVariant.get(line.variantId.toString()) ?? [];
+        const inventoryItemId = levels[0]?.inventoryItemId;
+        if (!inventoryItemId || updatedItemIds.has(inventoryItemId)) continue;
+
+        // Prefer calculated true Landed Cost, fallback to line unit cost
+        const effectiveCost = line.landedUnitCost ?? line.unitCost;
+        if (effectiveCost != null && effectiveCost > 0) {
+          try {
+            const { userErrors } = await updateInventoryItemCost(admin, inventoryItemId, effectiveCost);
+            if (userErrors.length > 0) {
+              console.warn(`[ReceivePO] Failed to sync cost for ${line.productTitle ?? line.sku}:`, userErrors.join(", "));
+            } else {
+              updatedItemIds.add(inventoryItemId);
+              syncedCostsCount++;
+            }
+          } catch (err) {
+            console.error(`[ReceivePO] Error syncing cost for ${line.productTitle ?? line.sku}:`, err);
+          }
+        }
+      }
+    }
   }
 
   const status = await prisma.$transaction(async (tx) => {
@@ -1573,12 +1606,23 @@ export async function receivePurchaseOrderItems(
     }
     const refreshedLines = await tx.purchaseOrderLineItem.findMany({ where: { purchaseOrderId } });
     const status = nextStatus(refreshedLines);
+    const existingPo = await tx.purchaseOrder.findUnique({
+      where: { id: purchaseOrderId },
+      select: { confirmedAt: true },
+    });
+    const shouldSetConfirmedAt =
+      !existingPo?.confirmedAt && (status === "partially_received" || status === "received");
+
     await tx.purchaseOrder.update({
       where: { id: purchaseOrderId },
-      data: { status, ...(status === "received" ? { receivedAt: new Date() } : {}) },
+      data: {
+        status,
+        ...(status === "received" ? { receivedAt: new Date() } : {}),
+        ...(shouldSetConfirmedAt ? { confirmedAt: new Date() } : {}),
+      },
     });
     return status;
   });
 
-  return { status };
+  return { status, syncedCostsCount: typeof syncedCostsCount !== "undefined" ? syncedCostsCount : 0 };
 }

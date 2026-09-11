@@ -19,6 +19,8 @@ export type SupplierInput = {
   country?: string;
   paymentTerms?: string;
   currency?: string;
+  minOrderQuantity?: string;
+  minOrderValue?: string;
 };
 
 export type SupplierMutationResult =
@@ -41,6 +43,8 @@ type ParsedSupplierData = {
   country: string | null;
   paymentTerms: string | null;
   currency: string | null;
+  minOrderQuantity: number | null;
+  minOrderValue: number | null;
 };
 
 // Trims a possibly-undefined string field down to null-if-empty — shared by
@@ -56,6 +60,8 @@ function parseSupplierInput(input: SupplierInput): { data: ParsedSupplierData } 
   const email = (input.email ?? "").trim();
   const phone = (input.phone ?? "").trim();
   const rawLeadTime = input.leadTimeDays ?? "";
+  const rawMoq = input.minOrderQuantity ?? "";
+  const rawMov = input.minOrderValue ?? "";
 
   if (!name) return { error: "Supplier name is required." };
   // Purchase orders are sent to this address (sendPurchaseOrderEmail) — a
@@ -67,6 +73,10 @@ function parseSupplierInput(input: SupplierInput): { data: ParsedSupplierData } 
 
   const leadTimeDays =
     rawLeadTime.trim() !== "" && !isNaN(parseInt(rawLeadTime)) && parseInt(rawLeadTime) > 0 ? parseInt(rawLeadTime) : null;
+  const minOrderQuantity =
+    rawMoq.trim() !== "" && !isNaN(parseInt(rawMoq, 10)) && parseInt(rawMoq, 10) > 0 ? parseInt(rawMoq, 10) : null;
+  const minOrderValue =
+    rawMov.trim() !== "" && !isNaN(parseFloat(rawMov)) && parseFloat(rawMov) > 0 ? parseFloat(rawMov) : null;
 
   return {
     data: {
@@ -87,6 +97,8 @@ function parseSupplierInput(input: SupplierInput): { data: ParsedSupplierData } 
       // Normalized to uppercase (e.g. "usd" -> "USD") so email-templates.ts
       // can key a symbol lookup off it without also normalizing there.
       currency: input.currency?.trim() ? input.currency.trim().toUpperCase() : null,
+      minOrderQuantity,
+      minOrderValue,
     },
   };
 }

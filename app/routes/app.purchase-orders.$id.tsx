@@ -11,6 +11,7 @@ import { PurchaseOrderDetail, type PurchaseOrderDetailData } from "../components
 import { canReceive as canReceiveStatus, canSendToSupplier } from "../lib/purchase-order-status";
 import { confirmationState, setConfirmedByMerchant } from "../lib/po-confirm.server";
 import { getShopBaseCurrency, getExchangeRates } from "../lib/currency-exchange.server";
+import { calculateLandedCostAllocation } from "../lib/landed-cost";
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
@@ -33,20 +34,25 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   // Shopify call entirely for those.
   const canReceive = canReceiveStatus(po.status);
   const poCurrency = po.currency || po.supplier?.currency || "USD";
+  const shopifyVariantIds = po.lineItems.filter((li) => li.variantId > 0n).map((li) => li.variantId);
   const [locationsByVariant, variantPricing, buyerName, buyerEmail, buyerAddress, shopCurrency, rates, trackingRows] = await Promise.all([
-    canReceive
-      ? getVariantLocationsForPicker(admin, po.lineItems.map((li) => li.variantId)).catch(() => new Map<string, VariantLocationLevel[]>())
+    canReceive && shopifyVariantIds.length > 0
+      ? getVariantLocationsForPicker(admin, shopifyVariantIds).catch(() => new Map<string, VariantLocationLevel[]>())
       : Promise.resolve(new Map<string, VariantLocationLevel[]>()),
-    getVariantPricing(admin, po.lineItems.map((li) => li.variantId)).catch(() => new Map()),
+    shopifyVariantIds.length > 0
+      ? getVariantPricing(admin, shopifyVariantIds).catch(() => new Map())
+      : Promise.resolve(new Map()),
     getCachedShopName(shop).catch(() => null),
     getCachedShopEmail(shop).catch(() => null),
     getCachedShopAddress(shop).catch(() => null),
     getShopBaseCurrency(admin, shop).catch(() => "USD"),
     getExchangeRates(poCurrency).catch(() => ({} as Record<string, number>)),
-    prisma.inventoryTracking.findMany({
-      where: { shop, variantId: { in: po.lineItems.map((li) => li.variantId) } },
-      select: { variantId: true, imageUrl: true },
-    }).catch(() => []),
+    shopifyVariantIds.length > 0
+      ? prisma.inventoryTracking.findMany({
+          where: { shop, variantId: { in: shopifyVariantIds } },
+          select: { variantId: true, imageUrl: true },
+        }).catch(() => [])
+      : Promise.resolve([]),
   ]);
   const fxRate = rates[shopCurrency] || 1;
   const trackingMap = new Map(trackingRows.map((r) => [r.variantId.toString(), r.imageUrl]));
@@ -67,6 +73,10 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
     carrier: po.carrier,
     totalCost: po.totalCost,
     discountAmount: po.discountAmount,
+    shippingCost: po.shippingCost,
+    customsDuty: po.customsDuty,
+    otherFees: po.otherFees,
+    landedCostAllocation: po.landedCostAllocation,
     referenceNumber: po.referenceNumber,
     supplierNote: po.supplierNote,
     terms: po.terms,
@@ -106,6 +116,8 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
       country: po.supplier.country,
       paymentTerms: po.supplier.paymentTerms,
       currency: po.supplier.currency,
+      minOrderQuantity: po.supplier.minOrderQuantity,
+      minOrderValue: po.supplier.minOrderValue,
     } : null,
     lineItems: po.lineItems.map((li) => {
       const vp = variantPricing.get(li.variantId.toString());
@@ -129,6 +141,8 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
         quantityRejected: li.quantityRejected,
         rejectionNote: li.rejectionNote,
         unitCost: li.unitCost,
+        allocatedLandedCost: li.allocatedLandedCost,
+        landedUnitCost: li.landedUnitCost,
         locationId: li.locationId,
         locationName: li.locationName,
         locations: (locationsByVariant.get(li.variantId.toString()) ?? []).map((l) => ({
@@ -234,14 +248,68 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     }
   }
 
+  if (intent === "update_landed_cost") {
+    try {
+      const rawShipping = form.get("shippingCost") as string;
+      const rawCustoms = form.get("customsDuty") as string;
+      const rawFees = form.get("otherFees") as string;
+      const allocationMethod = ((form.get("landedCostAllocation") as string) || "value") as "value" | "quantity";
+
+      const shippingCost = rawShipping && !isNaN(parseFloat(rawShipping)) ? Math.max(0, parseFloat(rawShipping)) : null;
+      const customsDuty = rawCustoms && !isNaN(parseFloat(rawCustoms)) ? Math.max(0, parseFloat(rawCustoms)) : null;
+      const otherFees = rawFees && !isNaN(parseFloat(rawFees)) ? Math.max(0, parseFloat(rawFees)) : null;
+
+      const lines = await prisma.purchaseOrderLineItem.findMany({
+        where: { purchaseOrderId: id },
+      });
+
+      const calculated = calculateLandedCostAllocation(
+        lines.map((li) => ({
+          id: li.id,
+          quantityOrdered: li.quantityOrdered,
+          unitCost: li.unitCost,
+        })),
+        { shippingCost, customsDuty, otherFees },
+        allocationMethod,
+      );
+
+      const subtotal = lines.reduce((sum, li) => sum + li.quantityOrdered * (li.unitCost ?? 0), 0);
+      const discount = po.discountAmount ?? 0;
+      const totalExtra = (shippingCost ?? 0) + (customsDuty ?? 0) + (otherFees ?? 0);
+      const totalCost = Math.max(0, subtotal - discount + totalExtra);
+
+      await prisma.$transaction([
+        prisma.purchaseOrder.update({
+          where: { id },
+          data: {
+            shippingCost,
+            customsDuty,
+            otherFees,
+            landedCostAllocation: allocationMethod,
+            totalCost,
+          },
+        }),
+        ...calculated.allocatedLines.map((al) =>
+          prisma.purchaseOrderLineItem.update({
+            where: { id: al.id },
+            data: {
+              allocatedLandedCost: al.allocatedLandedCost,
+              landedUnitCost: al.landedUnitCost,
+            },
+          }),
+        ),
+      ]);
+
+      invalidateShopCache(shop);
+      return { success: true as const, intent, message: "Landed cost allocated successfully." };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to calculate and allocate landed cost.";
+      return { success: false as const, error: message };
+    }
+  }
+
   // Consolidates the old two-step draft → "Send to Supplier" → "Mark as
   // Ordered" flow into one action: saves any pending edits, flips straight
-  // to ordered, and fires the supplier email.
-  // Email is fire-and-forget: we return immediately after the DB write so
-  // the merchant doesn't stare at a spinner while Zoho SMTP connects (which
-  // can take 3–15 s). Any send failure is logged server-side; the UI shows
-  // a "Sending email…" note and the PO detail page reflects sentToSupplierAt
-  // once the background send completes.
   if (intent === "order_now") {
     if (po.status !== "draft") {
       return { success: false as const, error: "Only a draft purchase order can be ordered." };
@@ -251,16 +319,32 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       if (refreshed.length === 0 || refreshed.every((li) => li.quantityOrdered <= 0)) {
         return { success: false as const, error: "Add at least one product with a quantity greater than zero." };
       }
-      await prisma.purchaseOrder.updateMany({ where: { id, shop }, data: { status: "ordered", orderedAt: new Date() } });
+      const now = new Date();
+      await prisma.purchaseOrder.updateMany({ where: { id, shop }, data: { status: "ordered", orderedAt: now } });
       invalidateShopCache(shop);
-      // Fire-and-forget — do NOT await. Returns to the merchant immediately.
-      sendPurchaseOrderEmail(shop, id)
-        .then((r) => {
-          if (!r.success) console.warn(`[PO] Supplier email not sent for PO ${id}:`, r.error);
-          else invalidateShopCache(shop);
-        })
-        .catch((err) => console.error(`[PO] Supplier email threw for PO ${id}:`, err));
-      return { success: true as const, intent, emailSent: true, emailError: null };
+
+      // Await email dispatch so sentToSupplierAt is saved synchronously before the loader revalidates
+      let emailResult: { success: boolean; error?: string } = { success: false };
+      try {
+        emailResult = await sendPurchaseOrderEmail(shop, id);
+        if (!emailResult.success) {
+          console.warn(`[PO] Supplier email not sent for PO ${id}:`, emailResult.error);
+        }
+      } catch (err) {
+        console.error(`[PO] Supplier email threw for PO ${id}:`, err);
+        emailResult = { success: false, error: err instanceof Error ? err.message : "Failed to send email" };
+      }
+
+      invalidateShopCache(shop);
+      return {
+        success: true as const,
+        intent,
+        emailSent: emailResult.success,
+        emailError: emailResult.error ?? null,
+        message: emailResult.success
+          ? "Purchase order ordered and sent to supplier!"
+          : "Purchase order marked as ordered.",
+      };
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to place the order.";
       return { success: false as const, error: message };
@@ -290,6 +374,11 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     await prisma.purchaseOrder.updateMany({ where: { id, shop }, data: { sentToSupplierAt: new Date() } });
     invalidateShopCache(shop);
     return { success: true as const, intent };
+  }
+
+  if (intent === "sync_po") {
+    invalidateShopCache(shop);
+    return { success: true as const, intent, message: "Purchase order refreshed directly from database!" };
   }
 
   if (intent === "update_tracking") {
@@ -342,15 +431,12 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     if (!canSendToSupplier(po.status)) {
       return { success: false as const, error: "This purchase order can no longer be sent." };
     }
-    // Fire-and-forget — return immediately so the UI doesn't hang while
-    // Zoho SMTP negotiates the TLS connection (can take 3–15 s).
-    sendPurchaseOrderEmail(shop, id)
-      .then((r) => {
-        if (!r.success) console.warn(`[PO] send_to_supplier email not sent for PO ${id}:`, r.error);
-        else invalidateShopCache(shop);
-      })
-      .catch((err) => console.error(`[PO] send_to_supplier email threw for PO ${id}:`, err));
-    return { success: true as const, intent, message: "Sending email to supplier in the background…" };
+    const result = await sendPurchaseOrderEmail(shop, id);
+    invalidateShopCache(shop);
+    if (!result.success) {
+      return { success: false as const, error: result.error || "Failed to send email to supplier." };
+    }
+    return { success: true as const, intent, message: "Purchase order email sent to supplier successfully!" };
   }
 
   if (intent === "receive_items") {
@@ -359,9 +445,17 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     }
     try {
       const receipts = JSON.parse((form.get("receipts") as string) ?? "[]") as { lineItemId: string; quantityReceived: number; locationId?: string }[];
-      await receivePurchaseOrderItems(shop, id, receipts, admin);
+      const syncCostsToShopify = form.get("syncCostsToShopify") !== "false";
+      const result = await receivePurchaseOrderItems(shop, id, receipts, admin, { syncCostsToShopify });
       invalidateShopCache(shop);
-      return { success: true as const, intent };
+      return {
+        success: true as const,
+        intent,
+        syncedCostsCount: result.syncedCostsCount ?? 0,
+        message: result.syncedCostsCount && result.syncedCostsCount > 0
+          ? `Received items & synced true Landed Cost for ${result.syncedCostsCount} item(s) to Shopify!`
+          : "Items received successfully.",
+      };
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to receive items.";
       return { success: false as const, error: message };

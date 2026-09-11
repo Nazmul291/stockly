@@ -15,7 +15,9 @@ type AIPrediction = {
   predictedStockoutDays: number;
   recommendedReorderQty: number;
   insight: string;
+  acceleration?: number;
 };
+
 
 type SeasonalityInfo = {
   isSeasonal: boolean;
@@ -347,13 +349,34 @@ export function DemandForecastSection({
     <div id="demand-forecast" style={{ scrollMarginTop: 16 }}>
       <s-section heading="Demand Forecast">
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
-          {statCard("Sales Velocity", <SalesVelocityBadge unitsPerDay={ai?.dynamicVelocity ?? avgDailySales} />, "⚡")}
+          {statCard(
+            "Sales Velocity",
+            <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              <SalesVelocityBadge unitsPerDay={ai?.dynamicVelocity ?? avgDailySales} />
+              {ai?.acceleration !== undefined && Math.abs(ai.acceleration) >= 0.05 && (
+                <span
+                  style={{
+                    fontSize: 10.5,
+                    fontWeight: 600,
+                    color: ai.acceleration > 0 ? "#15803d" : "#b91c1c",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 2,
+                  }}
+                  title="Sales acceleration (rate of velocity change in units/day²)"
+                >
+                  {ai.acceleration > 0 ? "↗ +" : "↘ "}{ai.acceleration.toFixed(2)}/d²
+                </span>
+              )}
+            </div>,
+            "⚡",
+          )}
           {statCard("Days of Stock Left", <StockOutBadge days={ai?.predictedStockoutDays ?? stockOutDays} />, "⏳")}
           {statCard("Reorder Target", `${ai?.recommendedReorderQty ?? recommendedQuantity} unit${(ai?.recommendedReorderQty ?? recommendedQuantity) === 1 ? "" : "s"}`, "🎯")}
           {statCard("Order By Date", orderByDate ? formatShortDate(orderByDate) : "—", "📅")}
         </div>
 
-        {/* AI Insight & Seasonality Banner */}
+        {/* Stockly Demand Intelligence & Seasonality Banner */}
         {ai && (
           <div
             style={{
@@ -370,11 +393,12 @@ export function DemandForecastSection({
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <span style={{ fontSize: 13, fontWeight: 700, color: "#1e40af", display: "flex", alignItems: "center", gap: 6 }}>
-                  <img src="/stockly-ai-logo.png" alt="Stockly AI" width="18" height="18" style={{ objectFit: "contain" }} />
-                  <span>AI Demand Intelligence</span>
+                  <img src="/stockly-ai-logo.png" alt="Stockly" width="18" height="18" style={{ objectFit: "contain" }} />
+                  <span>Stockly Demand Intelligence</span>
                 </span>
                 <PatternPill pattern={ai.pattern} safetyBuffer={ai.safetyBufferDays} />
               </div>
+
 
               {seasonality?.isSeasonal && (
                 <span style={{ fontSize: 11, fontWeight: 600, padding: "2px 8px", borderRadius: 12, background: "#f0fdf4", color: "#166534", border: "1px solid #bbf7d0" }}>
@@ -390,14 +414,26 @@ export function DemandForecastSection({
         )}
 
         <div>
-          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8 }}>
-            <span style={{ fontSize: 13, fontWeight: 600, color: "#374151" }}>Sales &amp; Forecast Curves</span>
-            <span
-              title="Estimated stock level is reconstructed backward from today's known quantity using recent daily sales — a restock during this window won't be reflected, so treat it as an estimate, not an exact history."
-              style={{ cursor: "help", color: "#9ca3af", fontSize: 13 }}
-            >
-              ⓘ
-            </span>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <span style={{ fontSize: 13, fontWeight: 600, color: "#374151" }}>Stock Runway &amp; Depletion Forecast</span>
+              <span
+                title="Shows historical inventory levels and projects future stock runway until depletion based on daily sales velocity."
+                style={{ cursor: "help", color: "#9ca3af", fontSize: 13 }}
+              >
+                ⓘ
+              </span>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 12, fontSize: 11, color: "#64748b" }}>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#059669", display: "inline-block" }} />
+                <span>Past Stock Level</span>
+              </span>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#4f46e5", display: "inline-block" }} />
+                <span>Projected Runway</span>
+              </span>
+            </div>
           </div>
           {error ? (
             <div style={{ background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 8, padding: "12px 16px", color: "#991b1b", fontSize: 13 }}>
@@ -409,6 +445,7 @@ export function DemandForecastSection({
             <ForecastChart history={data.history} forecast={data.forecast} stockOutDate={data.stockOutDate} />
           )}
         </div>
+
       </s-section>
     </div>
   );

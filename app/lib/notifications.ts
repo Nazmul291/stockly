@@ -25,6 +25,7 @@ import { getValidAsanaAccessToken, createAsanaTask, createAsanaSubtask, AsanaApi
 import { realVariantTitle } from './variant-display';
 import { renderTemplatePreview, type PreviewTemplate } from "./email-preview.server";
 import { purchaseOrderConfirmUrl, confirmationDeadline, DEFAULT_CONFIRM_DAYS } from "./po-confirm.server";
+import { generatePurchaseOrderPdf } from "./purchase-order-pdf.server";
 
 // Resend HTTP API — sends over port 443 (HTTPS), immune to VPS firewall
 // blocks on SMTP ports 465/587. RESEND_API_KEY set in Coolify env vars.
@@ -41,6 +42,10 @@ async function sendMail(opts: {
   subject: string;
   html: string;
   text?: string;
+  attachments?: Array<{
+    filename: string;
+    content: Buffer | string;
+  }>;
 }): Promise<void> {
   const fromStr =
     typeof opts.from === 'string'
@@ -56,6 +61,7 @@ async function sendMail(opts: {
     subject: opts.subject,
     html: opts.html,
     text: opts.text,
+    attachments: opts.attachments,
   });
   if (error) throw new Error(error.message);
 }
@@ -1271,6 +1277,61 @@ export async function sendPurchaseOrderEmail(shop: string, purchaseOrderId: stri
     brand,
   );
 
+  let attachments: Array<{ filename: string; content: Buffer }> | undefined;
+  try {
+    const pdfBuffer = await generatePurchaseOrderPdf({
+      poNumber: po.poNumber,
+      referenceNumber: po.referenceNumber,
+      status: po.status,
+      orderType: po.orderType ?? "direct",
+      currency: po.currency || po.supplier.currency || "USD",
+      createdAt: po.createdAt,
+      expectedDeliveryAt: po.expectedDeliveryAt,
+      terms: po.terms || po.supplier.paymentTerms,
+      supplierNote: po.supplierNote,
+      totalCost: po.totalCost ?? 0,
+      discountAmount: po.discountAmount,
+      shippingCost: po.shippingCost,
+      taxAmount: po.taxAmount,
+      store: {
+        name: storeName,
+        email: replyTo,
+        address: shopIdentity.address,
+        phone: (shopIdentity.address as any)?.phone || null,
+        brandSenderName: settings?.brandSenderName,
+      },
+      supplier: po.supplier,
+      shipTo: {
+        name: po.shipToName,
+        contactName: po.shipToContactName,
+        phone: po.shipToPhone,
+        address1: po.shipToAddress1,
+        address2: po.shipToAddress2,
+        city: po.shipToCity,
+        province: po.shipToProvince,
+        zip: po.shipToZip,
+        country: po.shipToCountry,
+      },
+      lineItems: po.lineItems.map((li) => ({
+        productTitle: li.productTitle,
+        variantTitle: li.variantTitle,
+        sku: li.sku,
+        quantityOrdered: li.quantityOrdered,
+        unitCost: li.unitCost,
+        locationName: li.locationName,
+      })),
+    });
+
+    attachments = [
+      {
+        filename: `PO-${String(po.poNumber).padStart(4, "0")}.pdf`,
+        content: pdfBuffer,
+      },
+    ];
+  } catch (pdfErr) {
+    console.warn(`[Notifications] Could not generate PDF attachment for PO #${po.poNumber}:`, pdfErr);
+  }
+
   try {
     await sendMail({
       // Self-discloses that this is sent on the merchant's behalf by this
@@ -1286,6 +1347,7 @@ export async function sendPurchaseOrderEmail(shop: string, purchaseOrderId: stri
       subject,
       html,
       text: htmlToPlainText(html),
+      attachments,
     });
     console.log(`[Notifications] PO #${po.poNumber} sent to ${po.supplier.email} for ${shop}${bcc ? ` (bcc: ${bcc})` : ''}`);
     await prisma.purchaseOrder.update({

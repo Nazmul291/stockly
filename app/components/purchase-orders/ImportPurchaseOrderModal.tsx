@@ -312,23 +312,36 @@ export function ImportPurchaseOrderModal({ suppliers, locations, onClose }: Impo
         locationName: selectedLocation?.name || null,
       }));
 
+    const unmatchedItems = resolvedItems.filter((i) => i.status !== "matched");
+
     const unmatchedDrafts = autoCreateDrafts
-      ? resolvedItems
-          .filter((i) => i.status !== "matched")
-          .map((i) => ({
-            rowId: i.rowId,
-            title: i.rawTitle || i.rawSku || "Supplier Product",
-            sku: i.rawSku || `SKU-${Date.now().toString().slice(-6)}`,
-            barcode: i.rawBarcode || undefined,
-            quantityOrdered: i.quantity,
-            unitCost: i.unitCost,
-            vendor: i.rawVendor || undefined,
-            tags: i.rawTags || undefined,
-          }))
+      ? unmatchedItems.map((i) => ({
+          rowId: i.rowId,
+          title: i.rawTitle || i.rawSku || "Supplier Product",
+          sku: i.rawSku || `SKU-${Date.now().toString().slice(-6)}`,
+          barcode: i.rawBarcode || undefined,
+          quantityOrdered: i.quantity,
+          unitCost: i.unitCost,
+          vendor: i.rawVendor || undefined,
+          tags: i.rawTags || undefined,
+        }))
       : [];
 
-    if (matchedLines.length === 0 && unmatchedDrafts.length === 0) {
-      setErrorMessage("No valid lines to import. Enable Draft creation or match items.");
+    const customLines = !autoCreateDrafts
+      ? unmatchedItems.map((i) => ({
+          rowId: i.rowId,
+          productTitle: i.rawTitle || i.rawSku || "Custom Product",
+          variantTitle: "Default Title",
+          sku: i.rawSku || null,
+          quantityOrdered: i.quantity,
+          unitCost: i.unitCost,
+          locationId: selectedLocationId || null,
+          locationName: selectedLocation?.name || null,
+        }))
+      : [];
+
+    if (matchedLines.length === 0 && unmatchedDrafts.length === 0 && customLines.length === 0) {
+      setErrorMessage("No valid lines to import.");
       setIsSubmitting(false);
       return;
     }
@@ -344,6 +357,7 @@ export function ImportPurchaseOrderModal({ suppliers, locations, onClose }: Impo
           destinationLocationName: selectedLocation?.name,
           matchedLines,
           unmatchedDrafts,
+          customLines,
           referenceNumber,
           supplierNote,
           currency: selectedSupplier?.currency || undefined,
@@ -1056,8 +1070,8 @@ export function ImportPurchaseOrderModal({ suppliers, locations, onClose }: Impo
               {orderStats.unmatchedCount > 0 && (
                 <div
                   style={{
-                    background: "#f8fafc",
-                    border: "1.5px solid #3b82f6",
+                    background: autoCreateDrafts ? "#f8fafc" : "#faf5ff",
+                    border: `1.5px solid ${autoCreateDrafts ? "#3b82f6" : "#a855f7"}`,
                     borderRadius: 10,
                     padding: "12px 16px",
                     marginBottom: 18,
@@ -1081,7 +1095,9 @@ export function ImportPurchaseOrderModal({ suppliers, locations, onClose }: Impo
                       Auto-create {orderStats.unmatchedCount} unmatched item(s) as Draft Products in Shopify (Recommended)
                     </label>
                     <p style={{ margin: "4px 0 0", fontSize: 12, color: "#475569", lineHeight: 1.4 }}>
-                      Shopify will generate official product and variant IDs with <code>status: DRAFT</code> and enable inventory tracking at &ldquo;{selectedLocation?.name}&rdquo;. When your supplier shipment arrives, stock receiving will sync to Shopify flawlessly.
+                      {autoCreateDrafts
+                        ? `Shopify will generate official product and variant IDs with status: DRAFT and enable inventory tracking at “${selectedLocation?.name}”. When your supplier shipment arrives, stock receiving will sync to Shopify flawlessly.`
+                        : `Unchecked: These items will be added directly to the Purchase Order as Custom / Non-Shopify items without creating products or cluttering your Shopify catalog.`}
                     </p>
                   </div>
                 </div>
@@ -1113,8 +1129,8 @@ export function ImportPurchaseOrderModal({ suppliers, locations, onClose }: Impo
                                 Create as Draft
                               </span>
                             ) : (
-                              <span style={{ fontSize: 11, background: "#fee2e2", color: "#b91c1c", padding: "2px 6px", borderRadius: 4, fontWeight: 600 }}>
-                                Unmatched
+                              <span style={{ fontSize: 11, background: "#ede9fe", color: "#6d28d9", padding: "2px 6px", borderRadius: 4, fontWeight: 600 }}>
+                                Custom Item
                               </span>
                             )}
                           </td>
@@ -1158,8 +1174,8 @@ export function ImportPurchaseOrderModal({ suppliers, locations, onClose }: Impo
                                 </select>
                               </div>
                             ) : (
-                              <span style={{ color: "#94a3b8", fontStyle: "italic", fontSize: 12 }}>
-                                Will be created as Shopify Draft
+                              <span style={{ color: autoCreateDrafts ? "#94a3b8" : "#7c3aed", fontStyle: "italic", fontSize: 12 }}>
+                                {autoCreateDrafts ? "Will be created as Shopify Draft" : "Custom Line (Non-Shopify Item)"}
                               </span>
                             )}
                           </td>
@@ -1208,9 +1224,11 @@ export function ImportPurchaseOrderModal({ suppliers, locations, onClose }: Impo
                     <strong style={{ color: "#16a34a", fontSize: 14 }}>${orderStats.totalCost.toFixed(2)}</strong>
                   </div>
                   <div>
-                    <span style={{ color: "#64748b" }}>Draft Products to Create:</span>{" "}
-                    <strong style={{ color: orderStats.unmatchedCount > 0 ? "#2563eb" : "#0f172a" }}>
-                      {autoCreateDrafts ? orderStats.unmatchedCount : 0}
+                    <span style={{ color: "#64748b" }}>
+                      {autoCreateDrafts ? "Draft Products to Create:" : "Custom Items (Non-Shopify):"}
+                    </span>{" "}
+                    <strong style={{ color: autoCreateDrafts ? "#2563eb" : "#7c3aed" }}>
+                      {orderStats.unmatchedCount}
                     </strong>
                   </div>
                 </div>
@@ -1321,16 +1339,16 @@ export function ImportPurchaseOrderModal({ suppliers, locations, onClose }: Impo
               <button
                 type="button"
                 onClick={() => setStep("confirm")}
-                disabled={orderStats.matchedCount === 0 && !autoCreateDrafts}
+                disabled={orderStats.totalItems === 0}
                 style={{
-                  background: orderStats.matchedCount === 0 && !autoCreateDrafts ? "#94a3b8" : "#2563eb",
+                  background: orderStats.totalItems === 0 ? "#94a3b8" : "#2563eb",
                   border: "none",
                   padding: "8px 20px",
                   borderRadius: 8,
                   fontSize: 13,
                   fontWeight: 600,
                   color: "#ffffff",
-                  cursor: orderStats.matchedCount === 0 && !autoCreateDrafts ? "not-allowed" : "pointer",
+                  cursor: orderStats.totalItems === 0 ? "not-allowed" : "pointer",
                 }}
               >
                 Continue to Confirm →
