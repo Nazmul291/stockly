@@ -46,6 +46,11 @@ export const FAQ_ITEMS: FaqItem[] = [
     answer:
       "All plans (Basic, Pro, and Enterprise) come with a full-featured 7-day free trial. You can test all alerts, automations, and integrations risk-free. No credit card is required to install and test on development stores.",
   },
+  {
+    question: "Is Stockly a good replacement for the discontinued Shopify Stocky app?",
+    answer:
+      "Yes! With Shopify officially discontinuing Stocky in August 2026, Stockly is the premier modern alternative. Stockly replaces Stocky's legacy purchase orders and reorder planning with an ultra-fast modern interface, real-time inventory webhooks, sales velocity forecasts, and instant Slack and email restock alerts.",
+  },
 ];
 
 export function LandingFaq() {

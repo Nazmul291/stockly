@@ -64,7 +64,7 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
     { name: "twitter:title", content: TITLE },
     { name: "twitter:description", content: DESCRIPTION },
     { name: "twitter:image", content: ogImageUrl },
-    { name: "keywords", content: "shopify low stock alert, back in stock, purchase order, restock notifications, sales velocity, inventory management" },
+    { name: "keywords", content: "shopify low stock alert, shopify stocky alternative, stocky replacement, back in stock, purchase order, restock notifications, sales velocity, inventory management" },
   ];
 };
 
