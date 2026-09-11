@@ -65,7 +65,7 @@ export default function TermsOfService() {
 
             <h2>1. Description of Service</h2>
             <p>
-              Stockly provides inventory level monitoring, multi-channel stock notifications (Email, Slack, with WhatsApp coming soon),
+              Stockly provides inventory level monitoring, multi-channel stock notifications (Email, Slack, and Webhooks),
               automated purchase order drafting, supplier relationship management, inventory transfers, shipment tracking,
               sales velocity estimation, and demand forecasting tools for Shopify merchants. Features vary depending on your selected subscription plan
               (Basic, Professional, Enterprise, or promotional access).

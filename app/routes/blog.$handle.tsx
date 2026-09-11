@@ -1,5 +1,5 @@
 import type { HeadersFunction, LoaderFunctionArgs, MetaFunction } from "react-router";
-import { useLoaderData } from "react-router";
+import { redirect, useLoaderData } from "react-router";
 
 import { BlogContent } from "../components/blog/BlogContent";
 import { getBlogPost, readingMinutes } from "../lib/blog-posts.server";
@@ -12,6 +12,10 @@ export const headers: HeadersFunction = () => ({
 });
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
+  if (params.handle === "email-alerts-not-enough-slack-whatsapp-inventory") {
+    return redirect("/blog/email-alerts-not-enough-slack-team-inventory", { status: 301 });
+  }
+
   const appUrl = process.env.SHOPIFY_APP_URL || new URL(request.url).origin;
   const post = getBlogPost(params.handle ?? "");
 
