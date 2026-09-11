@@ -315,7 +315,11 @@ export function CreatePurchaseOrderModal({
   const [pickerOpen, setPickerOpen] = useState(false);
 
   const [detectingUrl, setDetectingUrl] = useState(false);
-  const [pendingPlatformUrlData, setPendingPlatformUrlData] = useState<{ cleanUrl: string; platformName: string | null } | null>(null);
+  const [pendingPlatformUrlData, setPendingPlatformUrlData] = useState<{
+    selectedUrl: string;
+    selectedPlatformName: string | null;
+    candidates: Array<{ url: string; platformName: string | null }>;
+  } | null>(null);
 
   const [detectingSupplier, setDetectingSupplier] = useState(false);
   const [supplierDetectMsg, setSupplierDetectMsg] = useState<{ type: "success" | "error" | "info"; text: string } | null>(null);
@@ -399,15 +403,36 @@ export function CreatePurchaseOrderModal({
         return;
       }
 
-      const extractedUrl = data.supplier?.platformUrl || data.supplier?.website || "";
-      if (extractedUrl) {
-        setPendingPlatformUrlData({
-          cleanUrl: extractedUrl,
+      const candidates: Array<{ url: string; platformName: string | null }> = [];
+      if (Array.isArray(data.supplier?.candidateUrls) && data.supplier.candidateUrls.length > 0) {
+        for (const c of data.supplier.candidateUrls) {
+          if (c?.url && !candidates.some((x) => x.url === c.url)) {
+            candidates.push({
+              url: c.url,
+              platformName: c.platformName || null,
+            });
+          }
+        }
+      } else if (data.supplier?.platformUrl || data.supplier?.website) {
+        const u = data.supplier?.platformUrl || data.supplier?.website;
+        candidates.push({
+          url: u,
           platformName: data.supplier?.platformName || null,
+        });
+      }
+
+      if (candidates.length > 0) {
+        setPendingPlatformUrlData({
+          selectedUrl: candidates[0].url,
+          selectedPlatformName: candidates[0].platformName,
+          candidates,
         });
         setAiDetectMsg({
           type: "info",
-          text: `✨ Detected ${data.supplier?.platformName || "Platform"} link. Review and accept below to apply.`,
+          text:
+            candidates.length > 1
+              ? `✨ Detected ${candidates.length} sourcing links. Select your preferred link below to apply.`
+              : `✨ Detected ${candidates[0].platformName || "Platform"} link. Review and accept below to apply.`,
         });
       } else if (data.supplier?.name) {
         setAiDetectMsg({
@@ -1306,27 +1331,29 @@ export function CreatePurchaseOrderModal({
                       background: "linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%)",
                       border: "1px solid #93c5fd",
                       borderRadius: 8,
-                      padding: "10px 14px",
-                      marginBottom: 10,
-                      boxShadow: "0 1px 3px rgba(0,0,0,0.03)",
+                      padding: "12px 14px",
+                      marginBottom: 12,
+                      boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
                     }}
                   >
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, flexWrap: "wrap", gap: 6 }}>
                       <span style={{ fontSize: 12, fontWeight: 700, color: "#1e40af", display: "flex", alignItems: "center", gap: 5 }}>
                         <img src="/stockly-ai-logo.png" alt="AI" style={{ width: 13, height: 13, objectFit: "contain" }} />
-                        Detected Sourcing Link ({pendingPlatformUrlData.platformName || "Platform"})
+                        {pendingPlatformUrlData.candidates.length > 1
+                          ? `Detected ${pendingPlatformUrlData.candidates.length} Sourcing Links — Select One to Apply:`
+                          : `Detected Sourcing Link (${pendingPlatformUrlData.selectedPlatformName || "Platform"})`}
                       </span>
                       <div style={{ display: "flex", gap: 6 }}>
                         <button
                           type="button"
                           onClick={() => {
-                            handlePlatformUrlChange(pendingPlatformUrlData.cleanUrl);
-                            if (pendingPlatformUrlData.platformName) {
-                              setPlatformName(pendingPlatformUrlData.platformName);
+                            handlePlatformUrlChange(pendingPlatformUrlData.selectedUrl);
+                            if (pendingPlatformUrlData.selectedPlatformName) {
+                              setPlatformName(pendingPlatformUrlData.selectedPlatformName);
                             }
                             setAiDetectMsg({
                               type: "success",
-                              text: `✓ Applied ${pendingPlatformUrlData.platformName || "Platform"} product URL.`,
+                              text: `✓ Applied ${pendingPlatformUrlData.selectedPlatformName || "Platform"} product URL.`,
                             });
                             setPendingPlatformUrlData(null);
                           }}
@@ -1361,9 +1388,76 @@ export function CreatePurchaseOrderModal({
                         </button>
                       </div>
                     </div>
-                    <div style={{ fontSize: 12, color: "#1e293b", background: "#fff", padding: "6px 10px", borderRadius: 6, border: "1px solid #bfdbfe", wordBreak: "break-all" }}>
-                      {pendingPlatformUrlData.cleanUrl}
-                    </div>
+
+                    {pendingPlatformUrlData.candidates.length > 1 ? (
+                      <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 190, overflowY: "auto", paddingRight: 2 }}>
+                        {pendingPlatformUrlData.candidates.map((cand, idx) => {
+                          const isSelected = cand.url === pendingPlatformUrlData.selectedUrl;
+                          const theme =
+                            cand.platformName && (PLATFORM_THEME as Record<string, { bg: string; color: string; border: string }>)[cand.platformName]
+                              ? (PLATFORM_THEME as Record<string, { bg: string; color: string; border: string }>)[cand.platformName]
+                              : PLATFORM_THEME.Other;
+                          return (
+                            <label
+                              key={cand.url + idx}
+                              onClick={() =>
+                                setPendingPlatformUrlData((prev) =>
+                                  prev ? { ...prev, selectedUrl: cand.url, selectedPlatformName: cand.platformName } : null,
+                                )
+                              }
+                              style={{
+                                display: "flex",
+                                alignItems: "flex-start",
+                                gap: 8,
+                                padding: "8px 10px",
+                                background: isSelected ? "#eff6ff" : "#fff",
+                                border: `1.5px solid ${isSelected ? "#2563eb" : "#e2e8f0"}`,
+                                borderRadius: 6,
+                                cursor: "pointer",
+                                transition: "all 0.15s ease",
+                                boxShadow: isSelected ? "0 1px 3px rgba(37,99,235,0.12)" : "none",
+                              }}
+                            >
+                              <input
+                                type="radio"
+                                name="selectedCandidateUrl"
+                                checked={isSelected}
+                                onChange={() =>
+                                  setPendingPlatformUrlData((prev) =>
+                                    prev ? { ...prev, selectedUrl: cand.url, selectedPlatformName: cand.platformName } : null,
+                                  )
+                                }
+                                style={{ marginTop: 2, accentColor: "#2563eb", cursor: "pointer" }}
+                              />
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 2 }}>
+                                  <span
+                                    style={{
+                                      fontSize: 11,
+                                      fontWeight: 700,
+                                      color: theme.color,
+                                      background: theme.bg,
+                                      border: `1px solid ${theme.border}`,
+                                      padding: "1px 6px",
+                                      borderRadius: 4,
+                                    }}
+                                  >
+                                    {cand.platformName || "Website"}
+                                  </span>
+                                </div>
+                                <div style={{ fontSize: 12, color: isSelected ? "#1e40af" : "#475569", wordBreak: "break-all", lineHeight: 1.35 }}>
+                                  {cand.url}
+                                </div>
+                              </div>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div style={{ fontSize: 12, color: "#1e293b", background: "#fff", padding: "8px 10px", borderRadius: 6, border: "1px solid #bfdbfe", wordBreak: "break-all" }}>
+                        {pendingPlatformUrlData.selectedUrl}
+                      </div>
+                    )}
                   </div>
                 )}
 
