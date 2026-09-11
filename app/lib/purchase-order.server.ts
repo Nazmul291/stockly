@@ -1603,9 +1603,20 @@ export async function receivePurchaseOrderItems(
     }
     const refreshedLines = await tx.purchaseOrderLineItem.findMany({ where: { purchaseOrderId } });
     const status = nextStatus(refreshedLines);
+    const existingPo = await tx.purchaseOrder.findUnique({
+      where: { id: purchaseOrderId },
+      select: { confirmedAt: true },
+    });
+    const shouldSetConfirmedAt =
+      !existingPo?.confirmedAt && (status === "partially_received" || status === "received");
+
     await tx.purchaseOrder.update({
       where: { id: purchaseOrderId },
-      data: { status, ...(status === "received" ? { receivedAt: new Date() } : {}) },
+      data: {
+        status,
+        ...(status === "received" ? { receivedAt: new Date() } : {}),
+        ...(shouldSetConfirmedAt ? { confirmedAt: new Date() } : {}),
+      },
     });
     return status;
   });

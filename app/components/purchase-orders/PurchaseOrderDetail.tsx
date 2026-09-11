@@ -257,7 +257,14 @@ function ConfirmationBanner({
   busy: boolean;
   onUndo: () => void;
 }) {
-  if (po.status === "draft" || po.status === "cancelled") return null;
+  if (
+    po.status === "draft" ||
+    po.status === "cancelled" ||
+    po.status === "partially_received" ||
+    po.status === "received"
+  ) {
+    return null;
+  }
 
   const deadline = po.confirmationExpiresAt ? new Date(po.confirmationExpiresAt) : null;
   const fmt = (d: Date) => d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });

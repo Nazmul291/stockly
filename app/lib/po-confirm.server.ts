@@ -74,10 +74,18 @@ export type ConfirmationState = "confirmed" | "awaiting" | "expired" | "not_sent
 // Derived, never stored: a status column would need a cron to stay honest and
 // would be wrong for the window between expiry and the next run.
 export function confirmationState(po: {
+  status?: string;
   confirmedAt: Date | null;
   confirmationExpiresAt: Date | null;
 }, now = new Date()): ConfirmationState {
-  if (po.confirmedAt) return "confirmed";
+  if (
+    po.confirmedAt ||
+    po.status === "confirmed" ||
+    po.status === "partially_received" ||
+    po.status === "received"
+  ) {
+    return "confirmed";
+  }
   if (!po.confirmationExpiresAt) return "not_sent";
   return po.confirmationExpiresAt.getTime() < now.getTime() ? "expired" : "awaiting";
 }
