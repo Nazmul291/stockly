@@ -5,7 +5,7 @@ import { Resend } from "resend";
 // Uses Resend HTTP API (port 443) instead of SMTP — immune to VPS firewall
 // blocks on ports 465/587 that are common on cloud servers.
 const resend = new Resend(process.env.RESEND_API_KEY);
-const FROM = `Support Chat <info@nazmulcodes.org>`;
+const FROM = `Support Chat <noreply@nazmulcodes.org>`;
 
 export async function sendNewChatNotification(opts: {
   shopId: string;

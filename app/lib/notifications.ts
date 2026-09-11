@@ -29,7 +29,7 @@ import { purchaseOrderConfirmUrl, confirmationDeadline, DEFAULT_CONFIRM_DAYS } f
 // Resend HTTP API — sends over port 443 (HTTPS), immune to VPS firewall
 // blocks on SMTP ports 465/587. RESEND_API_KEY set in Coolify env vars.
 const resend = new Resend(process.env.RESEND_API_KEY);
-const FROM_ADDRESS = `info@nazmulcodes.org`;
+const FROM_ADDRESS = process.env.EMAIL_FROM || 'noreply@nazmulcodes.org';
 
 // Thin wrapper that maps nodemailer-style options to Resend's API so every
 // call site reads identically to the old transporter.sendMail() calls.
@@ -254,7 +254,7 @@ function adminProductUrl(shop: string, productId: string, variantId?: string): s
 function fromAddress(settings: SettingsContext): { name: string; address: string } {
   return {
     name: settings.brandSenderName || 'Stockly',
-    address: process.env.EMAIL_USER || 'noreply@nazmulcodes.org',
+    address: FROM_ADDRESS,
   };
 }
 
@@ -863,7 +863,7 @@ export async function sendBackInStockNotifications(
         // as exposed to a recipient-side "Unconfirmed Sender" warning when
         // the display name (the merchant's store) doesn't match the sending
         // domain (nazmulcodes.org).
-        from: { name: `${storeName} via Stockly`, address: process.env.EMAIL_USER || 'noreply@nazmulcodes.org' },
+        from: { name: `${storeName} via Stockly`, address: FROM_ADDRESS },
         to: sub.email,
         subject,
         html,
@@ -902,7 +902,7 @@ export async function sendDigestEmail(shop: string, recipients: string[], data: 
   for (const recipient of recipients) {
     try {
       await sendMail({
-        from: { name: senderName, address: process.env.EMAIL_USER || 'noreply@nazmulcodes.org' },
+        from: { name: senderName, address: FROM_ADDRESS },
         to: recipient,
         subject,
         html,
@@ -925,7 +925,7 @@ export async function sendAlertBatchEmail(shop: string, recipients: string[], da
   for (const recipient of recipients) {
     try {
       await sendMail({
-        from: { name: senderName, address: process.env.EMAIL_USER || 'noreply@nazmulcodes.org' },
+        from: { name: senderName, address: FROM_ADDRESS },
         to: recipient,
         subject,
         html,
@@ -1064,7 +1064,7 @@ export async function sendTemplatePreviewEmail(
   try {
     const { subject, html } = await renderTemplatePreview(shop, template, brand);
     await sendMail({
-      from: settings ? fromAddress(settings) : { name: 'Stockly', address: process.env.EMAIL_USER || 'noreply@nazmulcodes.org' },
+      from: settings ? fromAddress(settings) : { name: 'Stockly', address: FROM_ADDRESS },
       to: recipients.join(', '),
       subject: `[Preview] ${subject}`,
       html,
@@ -1096,7 +1096,7 @@ export async function sendSupplierConfirmCodeEmail(
 
   try {
     await sendMail({
-      from: settings ? fromAddress(settings) : { name: 'Stockly', address: process.env.EMAIL_USER || 'noreply@nazmulcodes.org' },
+      from: settings ? fromAddress(settings) : { name: 'Stockly', address: FROM_ADDRESS },
       to,
       subject: `Your confirmation code for PO-${poNumber}: ${code}`,
       html: `
@@ -1290,7 +1290,7 @@ export async function sendPurchaseOrderEmail(shop: string, purchaseOrderId: stri
       // undisclosed — Zoho and other providers flag exactly that mismatch as
       // an "Unconfirmed Sender" warning otherwise, even though SPF/DKIM/DMARC
       // all pass for this domain. Same pattern as "Acme Inc via DocuSign".
-      from: { name: `${storeName} via Stockly`, address: process.env.EMAIL_USER || 'noreply@nazmulcodes.org' },
+      from: { name: `${storeName} via Stockly`, address: FROM_ADDRESS },
       to: po.supplier.email,
       replyTo,
       bcc,
@@ -1428,7 +1428,7 @@ export async function sendDiscrepancyClaimEmail(
 
   try {
     await sendMail({
-      from: { name: `${storeName} via Stockly`, address: process.env.EMAIL_USER || 'noreply@nazmulcodes.org' },
+      from: { name: `${storeName} via Stockly`, address: FROM_ADDRESS },
       to: po.supplier.email,
       replyTo,
       bcc,
