@@ -440,8 +440,10 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
   const [scanMessage, setScanMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [scannedLineIdsOrder, setScannedLineIdsOrder] = useState<string[]>([]);
   const [lastScannedLineId, setLastScannedLineId] = useState<string | null>(null);
+  const [isScannerPaused, setIsScannerPaused] = useState(false);
+  const [idleSecondsLeft, setIdleSecondsLeft] = useState<number | null>(null);
   const barcodeInputRef = useRef<HTMLInputElement | null>(null);
-  const idleTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const countdownIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
   // Reorder line items so the most recently scanned item floats immediately to Row 1 (top of table)
   const sortedLineItems = useMemo(() => {
@@ -811,49 +813,82 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
     });
   }
 
-  // Only auto-focus when scanner mode is explicitly enabled (NEVER when typing in other inputs!)
+  // Instantly refocus scanner, clear countdown, and dismiss overlay
+  function refocusScannerNow() {
+    if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
+    countdownIntervalRef.current = null;
+    setIdleSecondsLeft(null);
+    setIsScannerPaused(false);
+    barcodeInputRef.current?.focus();
+  }
+
+  // Start or reset the 5-second countdown watchdog with live visual overlay
+  function startOrResetIdleCountdown(durationSec = 5) {
+    if (!canReceive || !isScanModeActive || activeDiscrepancyLine != null) return;
+
+    if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
+
+    setIsScannerPaused(true);
+    setIdleSecondsLeft(durationSec);
+
+    let remaining = durationSec;
+    countdownIntervalRef.current = setInterval(() => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
+        countdownIntervalRef.current = null;
+        setIdleSecondsLeft(null);
+        setIsScannerPaused(false);
+        if (activeDiscrepancyLine == null) {
+          barcodeInputRef.current?.focus();
+        }
+      } else {
+        setIdleSecondsLeft(remaining);
+      }
+    }, 1000);
+  }
+
+  // Only auto-focus when scanner mode is explicitly enabled
   useEffect(() => {
     if (isScanModeActive) {
       barcodeInputRef.current?.focus();
     }
   }, [isScanModeActive]);
 
-  // Idle Debounce: When user focuses or types in other input fields (e.g. Arrival quantity or notes),
-  // continuously reset/debounce the timer. If no typing or activity occurs for 4 seconds,
-  // automatically return focus back to the Barcode Scanner input!
+  // Activity Watchdog: Listen for clicks/typing outside barcode scanner input
   useEffect(() => {
     if (!canReceive || !isScanModeActive || activeDiscrepancyLine != null) {
-      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+      if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
+      setIsScannerPaused(false);
+      setIdleSecondsLeft(null);
       return;
     }
 
-    function resetIdleTimer() {
-      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
-      if (activeDiscrepancyLine != null) return;
-      if (document.activeElement !== barcodeInputRef.current) {
-        idleTimerRef.current = setTimeout(() => {
-          if (activeDiscrepancyLine == null && document.activeElement !== barcodeInputRef.current) {
-            barcodeInputRef.current?.focus();
-          }
-        }, 4000); // 4 seconds of idle inactivity
+    function handleGlobalActivity() {
+      const activeEl = document.activeElement;
+      // If focused directly inside barcode scanner input, scanner is active & unpaused!
+      if (activeEl === barcodeInputRef.current) {
+        if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
+        setIsScannerPaused(false);
+        setIdleSecondsLeft(null);
+        return;
+      }
+
+      // If user is focused elsewhere (Arrival box, note, dropdown), start/reset 5s countdown
+      if (activeDiscrepancyLine == null) {
+        startOrResetIdleCountdown(5);
       }
     }
 
-    resetIdleTimer();
-
-    function handleActivity() {
-      resetIdleTimer();
-    }
-
-    window.addEventListener("keydown", handleActivity, { passive: true });
-    window.addEventListener("click", handleActivity, { passive: true });
-    window.addEventListener("input", handleActivity, { passive: true });
+    window.addEventListener("keydown", handleGlobalActivity, { passive: true });
+    window.addEventListener("input", handleGlobalActivity, { passive: true });
+    window.addEventListener("focusin", handleGlobalActivity, { passive: true });
 
     return () => {
-      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
-      window.removeEventListener("keydown", handleActivity);
-      window.removeEventListener("click", handleActivity);
-      window.removeEventListener("input", handleActivity);
+      if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
+      window.removeEventListener("keydown", handleGlobalActivity);
+      window.removeEventListener("input", handleGlobalActivity);
+      window.removeEventListener("focusin", handleGlobalActivity);
     };
   }, [canReceive, isScanModeActive, activeDiscrepancyLine]);
 
@@ -1813,7 +1848,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
 
           {isScanModeActive && (
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", width: "100%" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 6, width: "100%", maxWidth: 360 }}>
+              <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 6, width: "100%", maxWidth: 360 }}>
                 <input
                   ref={barcodeInputRef}
                   id="barcode-scan-input"
@@ -1822,6 +1857,11 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                   placeholder="Scan or enter SKU / Barcode…"
                   value={barcodeInput}
                   onChange={(e) => setBarcodeInput(e.target.value)}
+                  onFocus={() => {
+                    if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
+                    setIsScannerPaused(false);
+                    setIdleSecondsLeft(null);
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
                       e.preventDefault();
@@ -1863,6 +1903,62 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                 >
                   Scan
                 </button>
+
+                {/* Paused Overlay with live countdown & instant Refocus button */}
+                {isScannerPaused && idleSecondsLeft !== null && (
+                  <div
+                    onClick={refocusScannerNow}
+                    style={{
+                      position: "absolute",
+                      inset: 0,
+                      background: "rgba(241, 245, 249, 0.94)",
+                      backdropFilter: "blur(2px)",
+                      borderRadius: 6,
+                      border: "1px dashed #60a5fa",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      padding: "0 8px",
+                      zIndex: 10,
+                      cursor: "pointer",
+                      boxShadow: "0 1px 4px rgba(0,0,0,0.06)",
+                    }}
+                    title="Click anywhere to instantly refocus scanner"
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                      <span style={{ fontSize: 13, lineHeight: 1 }}>⏳</span>
+                      <span style={{ fontSize: 11.5, fontWeight: 600, color: "#1e3a8a" }}>
+                        Refocus in <span style={{ fontWeight: 800, color: "#2563eb", fontSize: 12.5 }}>{idleSecondsLeft}s</span>
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        refocusScannerNow();
+                      }}
+                      style={{
+                        background: "#2563eb",
+                        color: "#fff",
+                        border: "none",
+                        borderRadius: 5,
+                        padding: "3px 8px",
+                        fontSize: 11,
+                        fontWeight: 700,
+                        cursor: "pointer",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 3,
+                        boxShadow: "0 1px 2px rgba(37, 99, 235, 0.3)",
+                      }}
+                      title="Click to instantly activate and refocus scanner now"
+                    >
+                      <span>⚡</span>
+                      <span>Refocus Now</span>
+                    </button>
+                  </div>
+                )}
               </div>
 
               <span
@@ -1871,17 +1967,27 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                   alignItems: "center",
                   gap: 5,
                   fontSize: 11.5,
-                  color: "#15803d",
+                  color: isScannerPaused ? "#92400e" : "#15803d",
                   fontWeight: 600,
-                  background: "#f0fdf4",
+                  background: isScannerPaused ? "#fef3c7" : "#f0fdf4",
                   padding: "3px 8px",
                   borderRadius: 12,
-                  border: "1px solid #bbf7d0",
+                  border: isScannerPaused ? "1px solid #fde68a" : "1px solid #bbf7d0",
+                  transition: "all 0.2s ease",
                 }}
-                title="Scanner is active and ready. Click any Arrival box to enter custom numbers manually — focus automatically returns to scanner after 4s of idle inactivity or when pressing Enter."
               >
-                <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#22c55e", display: "inline-block" }} />
-                Scanner Active • Auto-Refocus on Idle (4s)
+                <span
+                  style={{
+                    width: 6,
+                    height: 6,
+                    borderRadius: "50%",
+                    background: isScannerPaused ? "#f59e0b" : "#22c55e",
+                    display: "inline-block",
+                  }}
+                />
+                {isScannerPaused
+                  ? `Manual Edit (Auto-refocus ${idleSecondsLeft ?? 5}s)`
+                  : "Scanner Active • Focused"}
               </span>
 
               <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -2236,7 +2342,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                               onKeyDown={(e) => {
                                 if (e.key === "Enter" && isScanModeActive) {
                                   e.preventDefault();
-                                  barcodeInputRef.current?.focus();
+                                  refocusScannerNow();
                                 }
                               }}
                               style={{ width: 65, border: "1px solid #d1d5db", borderRadius: 6, padding: "4px 6px", fontSize: 12.5, fontWeight: 600, textAlign: "right" }}
