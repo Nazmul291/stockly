@@ -5,9 +5,9 @@ import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
 import { SSEErrorRetry } from "../components/Skeleton";
-import type { AlertsData } from "../lib/alert-history-data.server";
+import { loadAlerts, type AlertsData } from "../lib/alert-history-data.server";
 import { useSSECacheStore } from "../hooks/use-sse-cache-store";
-import { useAlertHistoryStore, type AlertHistoryStore } from "../stores/alert-history-store";
+import { useAlertHistoryStore, type AlertHistoryStore, AlertHistoryDataContext } from "../stores/alert-history-store";
 import { AlertHistoryToolbar } from "../components/alert-history/AlertHistoryToolbar";
 import { AlertsTable } from "../components/alert-history/AlertsTable";
 
@@ -19,14 +19,20 @@ import { AlertsTable } from "../components/alert-history/AlertsTable";
 // see app._index.tsx's loader comment for why a plain exported function can't
 // stay in a route file.
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  await authenticate.admin(request);
+  const { session } = await authenticate.admin(request);
+  const shop = session.shop;
   const url = new URL(request.url);
 
   const page = Math.max(1, parseInt(url.searchParams.get("page") ?? "1") || 1);
   const typeFilter = url.searchParams.get("type") ?? "all";
   const productSearch = url.searchParams.get("product") ?? "";
 
-  return { page, typeFilter, productSearch };
+  const isDefaultView = page === 1 && typeFilter === "all" && !productSearch;
+  const initialAlertsData = isDefaultView
+    ? await loadAlerts({ shop, page, typeFilter, productSearch }).catch(() => null)
+    : null;
+
+  return { page, typeFilter, productSearch, initialAlertsData };
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
@@ -50,10 +56,25 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 };
 
 export default function AlertHistoryPage() {
-  const { typeFilter, productSearch, page } = useLoaderData<typeof loader>();
+  const { typeFilter, productSearch, page, initialAlertsData } = useLoaderData<typeof loader>() as {
+    typeFilter: string; productSearch: string; page: number; initialAlertsData?: AlertsData | null;
+  };
+
+  if (typeof window !== "undefined" && initialAlertsData && !useAlertHistoryStore.getState().data) {
+    useAlertHistoryStore.setState({
+      page,
+      typeFilter,
+      productSearch,
+      data: initialAlertsData,
+      lastKey: `${page}|${typeFilter}|${productSearch}`,
+      lastFetchedAt: Date.now(),
+    });
+  }
 
   const setLoaderData = useAlertHistoryStore((s) => s.setLoaderData);
-  useEffect(() => { setLoaderData({ page, typeFilter, productSearch }); }, [page, typeFilter, productSearch, setLoaderData]);
+  useEffect(() => {
+    setLoaderData({ page, typeFilter, productSearch, initialData: initialAlertsData });
+  }, [page, typeFilter, productSearch, initialAlertsData, setLoaderData]);
 
   useSSECacheStore<AlertsData, AlertHistoryStore>(
     useAlertHistoryStore,
@@ -66,20 +87,22 @@ export default function AlertHistoryPage() {
   const retry = useAlertHistoryStore((s) => s.retry);
 
   return (
-    <s-page heading="Alert History" sub-heading="Track every low-stock and back-in-stock alert">
-      {/* @ts-expect-error — suppressHydrationWarning is valid at runtime but missing from Button's generated JSX type */}
-      <s-button slot="primary-action" variant="primary" href="/app" suppressHydrationWarning>Back to Dashboard</s-button>
+    <AlertHistoryDataContext.Provider value={initialAlertsData ?? null}>
+      <s-page heading="Alert History" sub-heading="Track every low-stock and back-in-stock alert">
+        {/* @ts-expect-error — suppressHydrationWarning is valid at runtime but missing from Button's generated JSX type */}
+        <s-button slot="primary-action" variant="primary" href="/app" suppressHydrationWarning>Back to Dashboard</s-button>
 
-      <s-section heading="">
-        <AlertHistoryToolbar />
+        <s-section heading="">
+          <AlertHistoryToolbar />
 
-        {storeError ? (
-          <SSEErrorRetry message={storeError} onRetry={retry ?? (() => {})} />
-        ) : (
-          <AlertsTable />
-        )}
-      </s-section>
-    </s-page>
+          {storeError ? (
+            <SSEErrorRetry message={storeError} onRetry={retry ?? (() => {})} />
+          ) : (
+            <AlertsTable />
+          )}
+        </s-section>
+      </s-page>
+    </AlertHistoryDataContext.Provider>
   );
 }
 

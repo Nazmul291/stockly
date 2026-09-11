@@ -22,8 +22,8 @@ import { ProductsBulkActionBar } from "../components/products/ProductsBulkAction
 import { ProductsPagination } from "../components/products/ProductsPagination";
 import { CreatePurchaseOrderModal } from "../components/purchase-orders/CreatePurchaseOrderModal";
 import { getShopLocations } from "../lib/purchase-order.server";
-import type { ProductsData } from "../lib/products-data.server";
-import { useProductsStore, type ProductsStore } from "../stores/products-store";
+import { loadProductsData, type ProductsData } from "../lib/products-data.server";
+import { useProductsStore, type ProductsStore, ProductsDataContext } from "../stores/products-store";
 import type { InventoryStatus } from "@prisma/client";
 
 type AdminClient = Awaited<ReturnType<typeof authenticate.admin>>["admin"];
@@ -201,10 +201,14 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const prev = url.searchParams.get("prev") ?? "";
   const filter = url.searchParams.get("filter") ?? "all";
 
-  // This is the actual page render — the Shopify product fetch + DB lookups
-  // run in the background via api.products-stream.ts and stream back to the
-  // client once ready, instead of blocking this document response on them.
-  return { search, filter, after, prev };
+  // Fast-Path SSR: For default view (initial landing), pre-fetch products data directly
+  // so the products table renders on frame 0 with zero skeleton shift.
+  const isDefaultView = !search && !after && filter === "all";
+  const initialProductsData = isDefaultView
+    ? await loadProductsData({ admin, shop, search, after, filter }).catch(() => null)
+    : null;
+
+  return { search, filter, after, prev, initialProductsData };
 };
 
 
@@ -533,11 +537,26 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 };
 
 export default function ProductsPage() {
-  const { search, filter, after, prev } = useLoaderData<typeof loader>() as {
-    search: string; filter: string; after: string | null; prev: string;
+  const { search, filter, after, prev, initialProductsData } = useLoaderData<typeof loader>() as {
+    search: string; filter: string; after: string | null; prev: string; initialProductsData?: ProductsData | null;
   };
+
+  if (typeof window !== "undefined" && initialProductsData && !useProductsStore.getState().data) {
+    useProductsStore.setState({
+      search,
+      filter,
+      after,
+      prev,
+      data: initialProductsData,
+      lastKey: `${search}|${filter}|${after ?? ""}`,
+      lastFetchedAt: Date.now(),
+    });
+  }
+
   const setLoaderData = useProductsStore((s) => s.setLoaderData);
-  useEffect(() => { setLoaderData({ search, filter, after, prev }); }, [search, filter, after, prev, setLoaderData]);
+  useEffect(() => {
+    setLoaderData({ search, filter, after, prev, initialData: initialProductsData });
+  }, [search, filter, after, prev, initialProductsData, setLoaderData]);
 
   useSSECacheStore<ProductsData, ProductsStore>(
     useProductsStore,
@@ -552,13 +571,15 @@ export default function ProductsPage() {
   const retry = useProductsStore((s) => s.retry);
 
   return (
-    <s-page heading="Products" sub-heading="Monitor and manage your tracked inventory">
-      {storeError ? (
-        <SSEErrorRetry message={storeError} onRetry={retry ?? (() => {})} />
-      ) : (
-        <ProductsPageContent />
-      )}
-    </s-page>
+    <ProductsDataContext.Provider value={initialProductsData ?? null}>
+      <s-page heading="Products" sub-heading="Monitor and manage your tracked inventory">
+        {storeError ? (
+          <SSEErrorRetry message={storeError} onRetry={retry ?? (() => {})} />
+        ) : (
+          <ProductsPageContent />
+        )}
+      </s-page>
+    </ProductsDataContext.Provider>
   );
 }
 
