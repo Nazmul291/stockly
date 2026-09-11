@@ -29,6 +29,8 @@ export function SupplierFormModal({ supplier, onClose }: { supplier: SupplierRow
   const [paymentTerms, setPaymentTerms] = useState(supplier?.paymentTerms ?? "");
   const [currency, setCurrency] = useState(supplier?.currency ?? "");
   const [leadTimeDays, setLeadTimeDays] = useState(supplier?.leadTimeDays != null ? String(supplier.leadTimeDays) : "");
+  const [minOrderQuantity, setMinOrderQuantity] = useState(supplier?.minOrderQuantity != null ? String(supplier.minOrderQuantity) : "");
+  const [minOrderValue, setMinOrderValue] = useState(supplier?.minOrderValue != null ? String(supplier.minOrderValue) : "");
   const [notes, setNotes] = useState(supplier?.notes ?? "");
 
   const closedRef = useRef(false);
@@ -159,6 +161,40 @@ export function SupplierFormModal({ supplier, onClose }: { supplier: SupplierRow
               <p style={{ margin: "4px 0 0", fontSize: 12, color: "#9ca3af" }}>
                 How long this supplier takes to fulfill an order. Leave blank to use your store&apos;s default lead time.
               </p>
+            </div>
+
+            <div style={{ display: "flex", gap: 12, marginBottom: 14 }}>
+              <div style={{ flex: 1 }}>
+                <label style={fieldLabelStyle}>Minimum Order Qty (MOQ)</label>
+                <input
+                  type="number"
+                  name="minOrderQuantity"
+                  min={1}
+                  value={minOrderQuantity}
+                  onChange={(e) => setMinOrderQuantity(e.target.value)}
+                  placeholder="e.g. 50"
+                  style={inputStyle}
+                />
+                <p style={{ margin: "4px 0 0", fontSize: 12, color: "#9ca3af" }}>
+                  Min total units per purchase order.
+                </p>
+              </div>
+              <div style={{ flex: 1 }}>
+                <label style={fieldLabelStyle}>Minimum Order Amount ($)</label>
+                <input
+                  type="number"
+                  name="minOrderValue"
+                  min={0}
+                  step={0.01}
+                  value={minOrderValue}
+                  onChange={(e) => setMinOrderValue(e.target.value)}
+                  placeholder="e.g. 500.00"
+                  style={inputStyle}
+                />
+                <p style={{ margin: "4px 0 0", fontSize: 12, color: "#9ca3af" }}>
+                  Min total spend threshold.
+                </p>
+              </div>
             </div>
 
             <div style={{ marginBottom: 20 }}>

@@ -11,6 +11,7 @@ import { PurchaseOrderDetail, type PurchaseOrderDetailData } from "../components
 import { canReceive as canReceiveStatus, canSendToSupplier } from "../lib/purchase-order-status";
 import { confirmationState, setConfirmedByMerchant } from "../lib/po-confirm.server";
 import { getShopBaseCurrency, getExchangeRates } from "../lib/currency-exchange.server";
+import { calculateLandedCostAllocation } from "../lib/landed-cost";
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
@@ -67,6 +68,10 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
     carrier: po.carrier,
     totalCost: po.totalCost,
     discountAmount: po.discountAmount,
+    shippingCost: po.shippingCost,
+    customsDuty: po.customsDuty,
+    otherFees: po.otherFees,
+    landedCostAllocation: po.landedCostAllocation,
     referenceNumber: po.referenceNumber,
     supplierNote: po.supplierNote,
     terms: po.terms,
@@ -106,6 +111,8 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
       country: po.supplier.country,
       paymentTerms: po.supplier.paymentTerms,
       currency: po.supplier.currency,
+      minOrderQuantity: po.supplier.minOrderQuantity,
+      minOrderValue: po.supplier.minOrderValue,
     } : null,
     lineItems: po.lineItems.map((li) => {
       const vp = variantPricing.get(li.variantId.toString());
@@ -129,6 +136,8 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
         quantityRejected: li.quantityRejected,
         rejectionNote: li.rejectionNote,
         unitCost: li.unitCost,
+        allocatedLandedCost: li.allocatedLandedCost,
+        landedUnitCost: li.landedUnitCost,
         locationId: li.locationId,
         locationName: li.locationName,
         locations: (locationsByVariant.get(li.variantId.toString()) ?? []).map((l) => ({
@@ -230,6 +239,66 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       return { success: true as const, intent };
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to update line items.";
+      return { success: false as const, error: message };
+    }
+  }
+
+  if (intent === "update_landed_cost") {
+    try {
+      const rawShipping = form.get("shippingCost") as string;
+      const rawCustoms = form.get("customsDuty") as string;
+      const rawFees = form.get("otherFees") as string;
+      const allocationMethod = ((form.get("landedCostAllocation") as string) || "value") as "value" | "quantity";
+
+      const shippingCost = rawShipping && !isNaN(parseFloat(rawShipping)) ? Math.max(0, parseFloat(rawShipping)) : null;
+      const customsDuty = rawCustoms && !isNaN(parseFloat(rawCustoms)) ? Math.max(0, parseFloat(rawCustoms)) : null;
+      const otherFees = rawFees && !isNaN(parseFloat(rawFees)) ? Math.max(0, parseFloat(rawFees)) : null;
+
+      const lines = await prisma.purchaseOrderLineItem.findMany({
+        where: { purchaseOrderId: id },
+      });
+
+      const calculated = calculateLandedCostAllocation(
+        lines.map((li) => ({
+          id: li.id,
+          quantityOrdered: li.quantityOrdered,
+          unitCost: li.unitCost,
+        })),
+        { shippingCost, customsDuty, otherFees },
+        allocationMethod,
+      );
+
+      const subtotal = lines.reduce((sum, li) => sum + li.quantityOrdered * (li.unitCost ?? 0), 0);
+      const discount = po.discountAmount ?? 0;
+      const totalExtra = (shippingCost ?? 0) + (customsDuty ?? 0) + (otherFees ?? 0);
+      const totalCost = Math.max(0, subtotal - discount + totalExtra);
+
+      await prisma.$transaction([
+        prisma.purchaseOrder.update({
+          where: { id },
+          data: {
+            shippingCost,
+            customsDuty,
+            otherFees,
+            landedCostAllocation: allocationMethod,
+            totalCost,
+          },
+        }),
+        ...calculated.allocatedLines.map((al) =>
+          prisma.purchaseOrderLineItem.update({
+            where: { id: al.id },
+            data: {
+              allocatedLandedCost: al.allocatedLandedCost,
+              landedUnitCost: al.landedUnitCost,
+            },
+          }),
+        ),
+      ]);
+
+      invalidateShopCache(shop);
+      return { success: true as const, intent, message: "Landed cost allocated successfully." };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to calculate and allocate landed cost.";
       return { success: false as const, error: message };
     }
   }

@@ -53,6 +53,8 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     country: s.country,
     paymentTerms: s.paymentTerms,
     currency: s.currency,
+    minOrderQuantity: s.minOrderQuantity,
+    minOrderValue: s.minOrderValue,
     productCount: countBySupplier.get(s.id) ?? 0,
   }));
 
@@ -88,6 +90,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     country: (form.get("country") as string) ?? "",
     paymentTerms: (form.get("paymentTerms") as string) ?? "",
     currency: (form.get("currency") as string) ?? "",
+    minOrderQuantity: (form.get("minOrderQuantity") as string) ?? "",
+    minOrderValue: (form.get("minOrderValue") as string) ?? "",
   };
 
   if (intent === "create_supplier") {

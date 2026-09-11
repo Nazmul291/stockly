@@ -17,6 +17,8 @@ export type SupplierRow = {
   country: string | null;
   paymentTerms: string | null;
   currency: string | null;
+  minOrderQuantity?: number | null;
+  minOrderValue?: number | null;
   productCount: number;
 };
 
@@ -52,7 +54,23 @@ export function SupplierList({ suppliers, onEdit }: { suppliers: SupplierRow[]; 
         <tbody>
           {suppliers.map((s) => (
             <tr key={s.id} style={{ borderBottom: "1px solid #f3f4f6" }}>
-              <td style={{ padding: "10px 12px", fontWeight: 500 }}>{s.name}</td>
+              <td style={{ padding: "10px 12px", fontWeight: 500 }}>
+                <div>{s.name}</div>
+                {(s.minOrderQuantity != null || s.minOrderValue != null) && (
+                  <div style={{ marginTop: 2, display: "flex", gap: 4, flexWrap: "wrap" }}>
+                    {s.minOrderQuantity != null && (
+                      <span style={{ fontSize: 11, background: "#fef3c7", color: "#92400e", padding: "1px 5px", borderRadius: 4, fontWeight: 600 }}>
+                        MOQ: {s.minOrderQuantity}
+                      </span>
+                    )}
+                    {s.minOrderValue != null && (
+                      <span style={{ fontSize: 11, background: "#dbeafe", color: "#1e40af", padding: "1px 5px", borderRadius: 4, fontWeight: 600 }}>
+                        Min: ${s.minOrderValue}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </td>
               <td style={{ padding: "10px 12px", color: "#374151" }}>{s.contactName ?? "—"}</td>
               <td style={{ padding: "10px 12px", color: "#374151" }}>{s.email ?? "—"}</td>
               <td style={{ padding: "10px 12px", color: "#374151" }}>{s.phone ?? "—"}</td>

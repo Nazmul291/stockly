@@ -448,6 +448,8 @@ model Supplier {
   // unset — see email-templates.ts — since every existing PurchaseOrder
   // predates this field and has no currency of its own to fall back to.
   currency     String?  @db.VarChar(10)
+  minOrderQuantity Int?     @map("min_order_quantity")
+  minOrderValue    Float?   @map("min_order_value")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -488,6 +490,9 @@ model PurchaseOrder {
   shippingCost          Float?              @map("shipping_cost")
   taxRate               Float?              @map("tax_rate")
   taxAmount             Float?              @map("tax_amount")
+  customsDuty           Float?              @map("customs_duty")
+  otherFees             Float?              @map("other_fees")
+  landedCostAllocation  String?             @default("value") @map("landed_cost_allocation") @db.VarChar(20)
 
   // Where the goods should be delivered. Snapshotted onto the PO rather than
   // referenced, so editing a saved address later can never rewrite what a
@@ -563,6 +568,8 @@ model PurchaseOrderLineItem {
   quantityRejected  Int      @default(0) @map("quantity_rejected")
   rejectionNote     String?  @map("rejection_note") @db.VarChar(2000)
   unitCost         Float?   @map("unit_cost")
+  allocatedLandedCost Float?  @map("allocated_landed_cost")
+  landedUnitCost   Float?   @map("landed_unit_cost")
   // Snapshotted at creation so the PO email keeps showing the product as it
   // was ordered, even if the image is later changed or the product deleted.
   imageUrl         String?  @map("image_url") @db.VarChar(1000)
