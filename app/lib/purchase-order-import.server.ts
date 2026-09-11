@@ -10,6 +10,8 @@ export type RawCsvRowInput = {
   quantity?: number;
   unitCost?: number;
   location?: string;
+  vendor?: string;
+  tags?: string;
 };
 
 export type ReconciledItem = {
@@ -17,6 +19,8 @@ export type ReconciledItem = {
   rawSku: string;
   rawBarcode: string;
   rawTitle: string;
+  rawVendor?: string | null;
+  rawTags?: string | null;
   quantity: number;
   unitCost: number | null;
   locationName: string | null;
@@ -68,6 +72,8 @@ export async function reconcileCsvRows(
     quantity: Math.max(1, Math.round(r.quantity ?? 1)),
     unitCost: typeof r.unitCost === "number" && !Number.isNaN(r.unitCost) && r.unitCost >= 0 ? r.unitCost : null,
     location: (r.location ?? "").trim() || null,
+    vendor: (r.vendor ?? "").trim() || null,
+    tags: (r.tags ?? "").trim() || null,
   }));
 
   // Collect unique non-empty SKUs and Barcodes for fast batch querying
@@ -101,6 +107,8 @@ export async function reconcileCsvRows(
         rawSku: r.sku,
         rawBarcode: r.barcode,
         rawTitle: r.title,
+        rawVendor: r.vendor,
+        rawTags: r.tags,
         quantity: r.quantity,
         unitCost: r.unitCost ?? directSkuMatch.unitCost ?? null,
         locationName: r.location,
@@ -143,6 +151,8 @@ export async function reconcileCsvRows(
         rawSku: r.sku,
         rawBarcode: r.barcode,
         rawTitle: r.title,
+        rawVendor: r.vendor,
+        rawTags: r.tags,
         quantity: r.quantity,
         unitCost: r.unitCost ?? cand.unitCost ?? null,
         locationName: r.location,
@@ -174,6 +184,8 @@ export async function reconcileCsvRows(
         rawSku: r.sku,
         rawBarcode: r.barcode,
         rawTitle: r.title,
+        rawVendor: r.vendor,
+        rawTags: r.tags,
         quantity: r.quantity,
         unitCost: r.unitCost,
         locationName: r.location,
@@ -194,6 +206,8 @@ export async function reconcileCsvRows(
         rawSku: r.sku,
         rawBarcode: r.barcode,
         rawTitle: r.title,
+        rawVendor: r.vendor,
+        rawTags: r.tags,
         quantity: r.quantity,
         unitCost: r.unitCost,
         locationName: r.location,
@@ -262,6 +276,8 @@ export type DraftProductInput = {
   sku: string;
   barcode?: string;
   unitCost?: number | null;
+  vendor?: string | null;
+  tags?: string | null;
 };
 
 export type CreatedDraftProductResult = {
@@ -276,7 +292,7 @@ export type CreatedDraftProductResult = {
 
 /**
  * Creates Draft products in Shopify for items in the CSV that do not exist yet.
- * Sets status to DRAFT, assigns SKU, cost, and tracking.
+ * Sets status to DRAFT, assigns SKU, cost, vendor, tags, and tracking.
  * Automatically saves new records in local InventoryTracking so createPurchaseOrder
  * finds them instantly and receiving works with zero friction.
  */
@@ -300,6 +316,8 @@ export async function createDraftProductsForUnmatched(
           product: {
             title: productTitle,
             status: "DRAFT",
+            vendor: item.vendor?.trim() || undefined,
+            tags: item.tags ? item.tags.split(",").map((t) => t.trim()).filter(Boolean) : undefined,
           },
         },
       });
@@ -405,12 +423,16 @@ export async function createDraftProductsForUnmatched(
           sku,
           currentQuantity: 0,
           unitCost: item.unitCost ?? null,
+          vendor: item.vendor?.trim() || null,
+          tags: item.tags?.trim() || null,
           monitoringEnabled: true,
         },
         update: {
           productTitle,
           sku,
           unitCost: item.unitCost ?? null,
+          vendor: item.vendor?.trim() || undefined,
+          tags: item.tags?.trim() || undefined,
         },
       });
 

@@ -41,6 +41,8 @@ export function ImportPurchaseOrderModal({ suppliers, locations, onClose }: Impo
     quantity: null,
     unitCost: null,
     location: null,
+    vendor: null,
+    tags: null,
   });
 
   // Reconciliation state
@@ -116,6 +118,8 @@ export function ImportPurchaseOrderModal({ suppliers, locations, onClose }: Impo
       quantity: parseNumericValue(fieldMapping.quantity ? row[fieldMapping.quantity] : "1", 1),
       unitCost: fieldMapping.unitCost ? parseNumericValue(row[fieldMapping.unitCost], 0) : undefined,
       location: fieldMapping.location ? row[fieldMapping.location] : undefined,
+      vendor: fieldMapping.vendor ? row[fieldMapping.vendor] : undefined,
+      tags: fieldMapping.tags ? row[fieldMapping.tags] : undefined,
     }));
 
     try {
@@ -225,6 +229,8 @@ export function ImportPurchaseOrderModal({ suppliers, locations, onClose }: Impo
             barcode: i.rawBarcode || undefined,
             quantityOrdered: i.quantity,
             unitCost: i.unitCost,
+            vendor: i.rawVendor || undefined,
+            tags: i.rawTags || undefined,
           }))
       : [];
 
@@ -663,6 +669,40 @@ export function ImportPurchaseOrderModal({ suppliers, locations, onClose }: Impo
                         ))}
                       </select>
                     </div>
+
+                    <div>
+                      <label htmlFor="importVendorSelect" style={{ fontSize: 12, fontWeight: 600, color: "#475569", display: "block", marginBottom: 4 }}>
+                        Vendor / Brand (Optional)
+                      </label>
+                      <select
+                        id="importVendorSelect"
+                        value={fieldMapping.vendor || ""}
+                        onChange={(e) => setFieldMapping((m) => ({ ...m, vendor: e.target.value || null }))}
+                        style={{ width: "100%", padding: "6px 8px", borderRadius: 6, border: "1px solid #cbd5e1", fontSize: 12 }}
+                      >
+                        <option value="">-- None / Auto --</option>
+                        {csvResult.headers.map((h) => (
+                          <option key={h} value={h}>{h}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label htmlFor="importTagsSelect" style={{ fontSize: 12, fontWeight: 600, color: "#475569", display: "block", marginBottom: 4 }}>
+                        Tags / Category (Optional)
+                      </label>
+                      <select
+                        id="importTagsSelect"
+                        value={fieldMapping.tags || ""}
+                        onChange={(e) => setFieldMapping((m) => ({ ...m, tags: e.target.value || null }))}
+                        style={{ width: "100%", padding: "6px 8px", borderRadius: 6, border: "1px solid #cbd5e1", fontSize: 12 }}
+                      >
+                        <option value="">-- None --</option>
+                        {csvResult.headers.map((h) => (
+                          <option key={h} value={h}>{h}</option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
 
                   {/* Sample Preview Table */}
@@ -786,6 +826,13 @@ export function ImportPurchaseOrderModal({ suppliers, locations, onClose }: Impo
                           <td style={{ padding: "8px 12px" }}>
                             <div style={{ fontWeight: 600, color: "#0f172a" }}>{item.rawSku || "—"}</div>
                             <div style={{ fontSize: 11.5, color: "#64748b" }}>{item.rawTitle || "No title in CSV"}</div>
+                            {(item.rawVendor || item.rawTags) && (
+                              <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>
+                                {item.rawVendor ? `Vendor: ${item.rawVendor}` : ""}
+                                {item.rawVendor && item.rawTags ? " • " : ""}
+                                {item.rawTags ? `Tags: ${item.rawTags}` : ""}
+                              </div>
+                            )}
                           </td>
                           <td style={{ padding: "8px 12px" }}>
                             {item.matchedProduct ? (

@@ -19,6 +19,8 @@ export type CsvFieldMapping = {
   quantity: string | null;
   unitCost: string | null;
   location: string | null;
+  vendor?: string | null;
+  tags?: string | null;
 };
 
 export function parseCsvString(csvText: string): CsvParseResult {
@@ -146,6 +148,8 @@ export function autoDetectFieldMappings(headers: string[]): CsvFieldMapping {
     quantity: findMatch(["quantity", "qty", "orderqty", "units", "count", "orderquantity", "ordered"]),
     unitCost: findMatch(["unitcost", "cost", "price", "suppliercost", "supplierprice", "rate", "costperitem"]),
     location: findMatch(["location", "locationname", "destination", "warehouse", "shipto"]),
+    vendor: findMatch(["vendor", "brand", "manufacturer", "supplier"]),
+    tags: findMatch(["tags", "tag", "category", "collection"]),
   };
 }
 
