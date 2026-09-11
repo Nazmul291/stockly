@@ -577,6 +577,43 @@ export function ImportPurchaseOrderModal({ suppliers, locations, onClose }: Impo
                 </div>
               </div>
 
+              {/* Sample Template Download Bar */}
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  background: "#f0fdf4",
+                  border: "1px solid #bbf7d0",
+                  borderRadius: 8,
+                  padding: "8px 14px",
+                  marginBottom: 20,
+                  fontSize: 12,
+                  color: "#166534",
+                  flexWrap: "wrap",
+                  gap: 8,
+                }}
+              >
+                <span>💡 Need a ready-made supplier template?</span>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <a
+                    href="/sample-purchase-order-template.csv"
+                    download="sample-purchase-order-template.csv"
+                    style={{ color: "#15803d", fontWeight: 600, textDecoration: "underline", cursor: "pointer" }}
+                  >
+                    📥 Standard PO Template (.csv)
+                  </a>
+                  <span style={{ color: "#86efac" }}>|</span>
+                  <a
+                    href="/sample-alibaba-supplier-packing-list.csv"
+                    download="sample-alibaba-supplier-packing-list.csv"
+                    style={{ color: "#15803d", fontWeight: 600, textDecoration: "underline", cursor: "pointer" }}
+                  >
+                    📥 Alibaba Packing List (.csv)
+                  </a>
+                </div>
+              </div>
+
               {/* Column Mapping Section (If CSV loaded) */}
               {csvResult && (
                 <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 10, padding: 16 }}>
