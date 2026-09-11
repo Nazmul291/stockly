@@ -51,7 +51,7 @@ async function sendMail(opts: {
   const { error } = await resend.emails.send({
     from: fromStr,
     to: Array.isArray(opts.to) ? opts.to : [opts.to],
-    reply_to: opts.replyTo,
+    replyTo: opts.replyTo,
     bcc: opts.bcc ? [opts.bcc] : undefined,
     subject: opts.subject,
     html: opts.html,
