@@ -63,6 +63,7 @@ export type ReconciliationResult = {
 export async function reconcileCsvRows(
   shop: string,
   rows: RawCsvRowInput[],
+  admin?: AdminApiContext,
 ): Promise<ReconciliationResult> {
   const cleanRows = rows.map((r, idx) => ({
     rowId: r.rowId || `row_${idx + 1}`,
@@ -95,10 +96,136 @@ export async function reconcileCsvRows(
     }
   }
 
+  type ShopifyMatchedVariant = {
+    productId: string;
+    variantId: string;
+    productTitle: string;
+    variantTitle: string | null;
+    sku: string | null;
+    barcode: string | null;
+    imageUrl: string | null;
+    currentQuantity: number;
+    unitCost: number | null;
+    productStatus: string;
+  };
+
+  const shopifyVariantsBySku = new Map<string, ShopifyMatchedVariant>();
+  const shopifyVariantsByBarcode = new Map<string, ShopifyMatchedVariant>();
+
+  // If admin context is provided, fetch missing items directly from Shopify GraphQL (including DRAFT products)
+  const remainingRows = cleanRows.filter((r) => {
+    const skuKey = r.sku ? r.sku.toLowerCase() : "";
+    return !skuKey || !skuMap.has(skuKey);
+  });
+
+  if (admin && remainingRows.length > 0) {
+    const missingSkus = Array.from(new Set(remainingRows.map((r) => r.sku).filter(Boolean)));
+    const missingBarcodes = Array.from(new Set(remainingRows.map((r) => r.barcode).filter(Boolean)));
+
+    const CHUNK_SIZE = 25;
+    const allSearchItems: Array<{ type: "sku" | "barcode"; value: string }> = [
+      ...missingSkus.map((s) => ({ type: "sku" as const, value: s })),
+      ...missingBarcodes.map((b) => ({ type: "barcode" as const, value: b })),
+    ];
+
+    for (let i = 0; i < allSearchItems.length; i += CHUNK_SIZE) {
+      const chunk = allSearchItems.slice(i, i + CHUNK_SIZE);
+      const queryClauses = chunk.map((item) => `${item.type}:"${item.value.replace(/["\\]/g, "")}"`);
+      const queryString = queryClauses.join(" OR ");
+
+      try {
+        const res = await admin.graphql(
+          `query getVariantsForReconciliation($query: String!) {
+            productVariants(first: 50, query: $query) {
+              edges {
+                node {
+                  id
+                  title
+                  sku
+                  barcode
+                  inventoryQuantity
+                  inventoryItem {
+                    unitCost { amount }
+                  }
+                  product {
+                    id
+                    title
+                    status
+                    featuredMedia {
+                      preview {
+                        image { url }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }`,
+          { variables: { query: queryString } },
+        );
+
+        const json: {
+          data?: {
+            productVariants?: {
+              edges?: Array<{
+                node?: {
+                  id?: string;
+                  title?: string | null;
+                  sku?: string | null;
+                  barcode?: string | null;
+                  inventoryQuantity?: number | null;
+                  inventoryItem?: { unitCost?: { amount?: string } } | null;
+                  product?: {
+                    id?: string;
+                    title?: string;
+                    status?: string;
+                    featuredMedia?: { preview?: { image?: { url?: string } } };
+                  } | null;
+                } | null;
+              }>;
+            };
+          };
+        } = await res.json();
+
+        for (const edge of json.data?.productVariants?.edges ?? []) {
+          const node = edge?.node;
+          if (!node?.id || !node.product?.id) continue;
+          const rawVariantId = node.id.replace(/\D/g, "");
+          const rawProductId = node.product.id.replace(/\D/g, "");
+          const costAmount = node.inventoryItem?.unitCost?.amount;
+          const unitCost = costAmount && !isNaN(parseFloat(costAmount)) ? parseFloat(costAmount) : null;
+
+          const matchObj: ShopifyMatchedVariant = {
+            productId: rawProductId,
+            variantId: rawVariantId,
+            productTitle: node.product.title ?? "Untitled Product",
+            variantTitle: node.title ?? null,
+            sku: node.sku ?? null,
+            barcode: node.barcode ?? null,
+            imageUrl: node.product.featuredMedia?.preview?.image?.url ?? null,
+            currentQuantity: node.inventoryQuantity ?? 0,
+            unitCost,
+            productStatus: node.product.status ?? "ACTIVE",
+          };
+
+          if (node.sku) {
+            shopifyVariantsBySku.set(node.sku.toLowerCase(), matchObj);
+          }
+          if (node.barcode) {
+            shopifyVariantsByBarcode.set(node.barcode.toLowerCase(), matchObj);
+          }
+        }
+      } catch (err) {
+        console.warn("[PO Import] Failed to fetch Shopify variants for reconciliation:", err);
+      }
+    }
+  }
+
   const items: ReconciledItem[] = [];
 
   for (const r of cleanRows) {
     const skuKey = r.sku ? r.sku.toLowerCase() : "";
+    const barcodeKey = r.barcode ? r.barcode.toLowerCase() : "";
     const directSkuMatch = skuKey ? skuMap.get(skuKey) : undefined;
 
     if (directSkuMatch) {
@@ -123,6 +250,37 @@ export async function reconcileCsvRows(
           imageUrl: directSkuMatch.imageUrl ?? null,
           currentQuantity: directSkuMatch.currentQuantity,
           unitCost: directSkuMatch.unitCost ?? null,
+        },
+      });
+      continue;
+    }
+
+    // Match from Shopify GraphQL (includes DRAFT products and products not yet in local tracking table)
+    const shopifyMatch = (skuKey ? shopifyVariantsBySku.get(skuKey) : undefined)
+      ?? (barcodeKey ? shopifyVariantsByBarcode.get(barcodeKey) : undefined);
+
+    if (shopifyMatch) {
+      items.push({
+        rowId: r.rowId,
+        rawSku: r.sku,
+        rawBarcode: r.barcode,
+        rawTitle: r.title,
+        rawVendor: r.vendor,
+        rawTags: r.tags,
+        quantity: r.quantity,
+        unitCost: r.unitCost ?? shopifyMatch.unitCost ?? null,
+        locationName: r.location,
+        status: "matched",
+        matchedProduct: {
+          productId: shopifyMatch.productId,
+          variantId: shopifyMatch.variantId,
+          productTitle: shopifyMatch.productTitle,
+          variantTitle: shopifyMatch.variantTitle,
+          sku: shopifyMatch.sku,
+          barcode: shopifyMatch.barcode,
+          imageUrl: shopifyMatch.imageUrl,
+          currentQuantity: shopifyMatch.currentQuantity,
+          unitCost: shopifyMatch.unitCost,
         },
       });
       continue;

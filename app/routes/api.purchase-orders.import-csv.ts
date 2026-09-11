@@ -53,7 +53,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     }
 
     try {
-      const reconciliation = await reconcileCsvRows(shop, rows);
+      const reconciliation = await reconcileCsvRows(shop, rows, admin);
       return Response.json({ success: true, ...reconciliation });
     } catch (err) {
       console.error("[PO Import] Error during reconciliation:", err);
