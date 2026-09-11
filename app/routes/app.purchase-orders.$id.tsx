@@ -34,20 +34,25 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   // Shopify call entirely for those.
   const canReceive = canReceiveStatus(po.status);
   const poCurrency = po.currency || po.supplier?.currency || "USD";
+  const shopifyVariantIds = po.lineItems.filter((li) => li.variantId > 0n).map((li) => li.variantId);
   const [locationsByVariant, variantPricing, buyerName, buyerEmail, buyerAddress, shopCurrency, rates, trackingRows] = await Promise.all([
-    canReceive
-      ? getVariantLocationsForPicker(admin, po.lineItems.map((li) => li.variantId)).catch(() => new Map<string, VariantLocationLevel[]>())
+    canReceive && shopifyVariantIds.length > 0
+      ? getVariantLocationsForPicker(admin, shopifyVariantIds).catch(() => new Map<string, VariantLocationLevel[]>())
       : Promise.resolve(new Map<string, VariantLocationLevel[]>()),
-    getVariantPricing(admin, po.lineItems.map((li) => li.variantId)).catch(() => new Map()),
+    shopifyVariantIds.length > 0
+      ? getVariantPricing(admin, shopifyVariantIds).catch(() => new Map())
+      : Promise.resolve(new Map()),
     getCachedShopName(shop).catch(() => null),
     getCachedShopEmail(shop).catch(() => null),
     getCachedShopAddress(shop).catch(() => null),
     getShopBaseCurrency(admin, shop).catch(() => "USD"),
     getExchangeRates(poCurrency).catch(() => ({} as Record<string, number>)),
-    prisma.inventoryTracking.findMany({
-      where: { shop, variantId: { in: po.lineItems.map((li) => li.variantId) } },
-      select: { variantId: true, imageUrl: true },
-    }).catch(() => []),
+    shopifyVariantIds.length > 0
+      ? prisma.inventoryTracking.findMany({
+          where: { shop, variantId: { in: shopifyVariantIds } },
+          select: { variantId: true, imageUrl: true },
+        }).catch(() => [])
+      : Promise.resolve([]),
   ]);
   const fxRate = rates[shopCurrency] || 1;
   const trackingMap = new Map(trackingRows.map((r) => [r.variantId.toString(), r.imageUrl]));

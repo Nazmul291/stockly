@@ -84,6 +84,16 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     }>) || [];
 
     const unmatchedDrafts = (body.unmatchedDrafts as DraftProductInput[]) || [];
+    const customLines = (body.customLines as Array<{
+      rowId?: string;
+      productTitle?: string;
+      variantTitle?: string;
+      sku?: string | null;
+      quantityOrdered: number;
+      unitCost?: number | null;
+      locationId?: string | null;
+      locationName?: string | null;
+    }>) || [];
 
     const allLines: CreatePurchaseOrderLine[] = [];
 
@@ -139,10 +149,32 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       }
     }
 
+    // Add custom / non-Shopify lines directly to the PO without creating Shopify products
+    if (customLines.length > 0) {
+      const baseTime = Date.now();
+      for (let i = 0; i < customLines.length; i++) {
+        const cl = customLines[i];
+        const qty = cl.quantityOrdered > 0 ? cl.quantityOrdered : 1;
+        // Generate a unique negative BigInt variant ID (safe for 64-bit integer)
+        const syntheticVariantId = `-${baseTime}${String(i).padStart(3, "0")}`;
+        allLines.push({
+          productId: "0",
+          variantId: syntheticVariantId,
+          productTitle: cl.productTitle || "Custom Product",
+          variantTitle: cl.variantTitle || "Default Title",
+          quantityOrdered: qty,
+          unitCost: cl.unitCost ?? null,
+          sku: cl.sku ?? null,
+          locationId: cl.locationId || destinationLocationId,
+          locationName: cl.locationName || destinationLocationName,
+        });
+      }
+    }
+
     if (allLines.length === 0) {
       return Response.json({
         success: false,
-        error: "No valid product lines to add to purchase order. Please match items or enable draft creation.",
+        error: "No valid product lines to add to purchase order.",
       });
     }
 

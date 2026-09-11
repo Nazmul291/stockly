@@ -791,7 +791,7 @@ async function syncLineCostsToShopify(
   poCurrency?: string | null,
   shopName?: string,
 ): Promise<string | null> {
-  const costedLines = lineItems.filter((li) => li.unitCost != null);
+  const costedLines = lineItems.filter((li) => li.unitCost != null && li.variantId > 0n && li.productId > 0n);
   if (costedLines.length === 0) return null;
 
   try {
@@ -899,8 +899,8 @@ export async function createPurchaseOrder(
   }
 
   // Any variants missing from local inventoryTracking (e.g. newly created Shopify Draft products,
-  // untracked/archived items, or webhook purge race conditions):
-  const missingVariantLines = positiveLines.filter((l) => !rowsByVariantId.has(l.variantId));
+  // untracked/archived items, or webhook purge race conditions). Excludes custom non-Shopify lines (variantId <= 0n):
+  const missingVariantLines = positiveLines.filter((l) => !rowsByVariantId.has(l.variantId) && BigInt(l.variantId) > 0n);
   const fallbackDetailsByVariantId = new Map<string, {
     productId: bigint;
     productTitle: string | null;
@@ -973,19 +973,21 @@ export async function createPurchaseOrder(
 
   const resolvedLines = positiveLines
     .map((l) => {
+      const vid = BigInt(l.variantId);
+      const isCustom = vid <= 0n || l.productId === "0";
       const row = rowsByVariantId.get(l.variantId);
       const fb = fallbackDetailsByVariantId.get(l.variantId);
 
-      const productId = row?.productId ?? fb?.productId ?? (l.productId ? BigInt(l.productId) : null);
-      if (!productId) {
+      const productId = row?.productId ?? fb?.productId ?? (l.productId ? BigInt(l.productId) : (isCustom ? 0n : null));
+      if (productId === null && !isCustom) {
         console.warn(`[PurchaseOrder] Could not resolve productId for variant ${l.variantId}`);
         return null;
       }
 
       return {
-        productId,
-        variantId: BigInt(l.variantId),
-        productTitle: row?.productTitle ?? fb?.productTitle ?? l.productTitle ?? "Supplier Product",
+        productId: productId ?? 0n,
+        variantId: vid,
+        productTitle: row?.productTitle ?? fb?.productTitle ?? l.productTitle ?? (isCustom ? "Custom Product" : "Supplier Product"),
         variantTitle: row?.variantTitle ?? fb?.variantTitle ?? l.variantTitle ?? "Default Title",
         sku: l.sku?.trim() || row?.sku || fb?.sku || null,
         imageUrl: row?.imageUrl ?? fb?.imageUrl ?? l.imageUrl ?? null,
@@ -1492,16 +1494,17 @@ export async function receivePurchaseOrderItems(
     throw new Error("No valid quantities to receive.");
   }
 
-  // Update Shopify inventory ONLY for accepted (good) units
+  // Update Shopify inventory ONLY for accepted (good) units that are linked to Shopify
   let syncedCostsCount = 0;
   const acceptedReceipts = validReceipts.filter((r) => r.quantityReceived > 0);
-  if (acceptedReceipts.length > 0) {
+  const shopifyReceipts = acceptedReceipts.filter((r) => r.line.productId > 0n && r.line.variantId > 0n);
+  if (shopifyReceipts.length > 0) {
     // Group accepted receipts by (variantId + targetLocationId) to avoid duplicate inventoryItemId/locationId
     const grouped = new Map<
       string,
       { line: (typeof acceptedReceipts)[0]["line"]; totalReceived: number; targetLocationId: string | null }
     >();
-    for (const { line, quantityReceived, locationId: receiptLocationId } of acceptedReceipts) {
+    for (const { line, quantityReceived, locationId: receiptLocationId } of shopifyReceipts) {
       const targetLocationId = line.locationId ?? receiptLocationId ?? null;
       const key = `${line.variantId.toString()}:::${targetLocationId ?? "default"}`;
       const existing = grouped.get(key);
@@ -1512,7 +1515,7 @@ export async function receivePurchaseOrderItems(
       }
     }
 
-    const uniqueVariantIds = Array.from(new Set(acceptedReceipts.map((r) => r.line.variantId)));
+    const uniqueVariantIds = Array.from(new Set(shopifyReceipts.map((r) => r.line.variantId)));
     const levelsByVariant = await getVariantLocationLevels(admin, uniqueVariantIds);
 
     const quantities: Array<{ inventoryItemId: string; locationId: string; quantity: number; changeFromQuantity: null }> = [];
