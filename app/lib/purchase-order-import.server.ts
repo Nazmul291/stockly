@@ -357,15 +357,16 @@ export async function createDraftProductsForUnmatched(
       }
 
       // 2. Update variant with SKU, barcode, cost & inventory tracking
+      // Note: In Shopify GraphQL 2024-04+, `sku` belongs in `inventoryItem.sku`, while `barcode` is directly on `ProductVariantsBulkInput`.
       const updateRes = await admin.graphql(PRODUCT_VARIANTS_BULK_UPDATE_MUTATION, {
         variables: {
           productId: product.id,
           variants: [
             {
               id: defaultVariant.id,
-              sku,
               barcode: item.barcode?.trim() || undefined,
               inventoryItem: {
+                sku,
                 cost: typeof item.unitCost === "number" && item.unitCost > 0 ? item.unitCost.toFixed(2) : undefined,
                 tracked: true,
               },
