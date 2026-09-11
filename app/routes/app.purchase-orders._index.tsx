@@ -9,6 +9,7 @@ import { canUseFeature } from "../lib/plan-limits";
 import { getShopLocations } from "../lib/purchase-order.server";
 import { PurchaseOrderList, type PurchaseOrderRow } from "../components/purchase-orders/PurchaseOrderList";
 import { CreatePurchaseOrderModal } from "../components/purchase-orders/CreatePurchaseOrderModal";
+import { ImportPurchaseOrderModal } from "../components/purchase-orders/ImportPurchaseOrderModal";
 import { SuppliersUpsellCard } from "../components/suppliers/SuppliersUpsellCard";
 import { PO_STATUSES } from "../lib/purchase-order-status";
 
@@ -94,9 +95,11 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   return { success: false as const, error: "Unknown action." };
 };
 
+
 export default function PurchaseOrdersPage() {
   const data = useLoaderData<typeof loader>();
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
 
   if (!("canManage" in data) || !data.canManage) {
     return (
@@ -108,6 +111,11 @@ export default function PurchaseOrdersPage() {
 
   return (
     <s-page heading="Purchase Orders" sub-heading="Create and track purchase orders for your suppliers">
+      {/* @ts-expect-error — secondary-actions slot is supported by s-page */}
+      <s-button slot="secondary-actions" onClick={() => setShowImportModal(true)} suppressHydrationWarning>
+        Import from CSV
+      </s-button>
+
       {/* @ts-expect-error — suppressHydrationWarning is valid at runtime but missing from Button's generated JSX type */}
       <s-button slot="primary-action" variant="primary" onClick={() => setShowCreateModal(true)} suppressHydrationWarning>
         Create Purchase Order
@@ -118,8 +126,10 @@ export default function PurchaseOrdersPage() {
       </s-section>
 
       {showCreateModal && <CreatePurchaseOrderModal suppliers={data.suppliers} locations={data.locations} onClose={() => setShowCreateModal(false)} />}
+      {showImportModal && <ImportPurchaseOrderModal suppliers={data.suppliers} locations={data.locations} onClose={() => setShowImportModal(false)} />}
     </s-page>
   );
 }
 
 export const headers: HeadersFunction = (headersArgs) => boundary.headers(headersArgs);
+
