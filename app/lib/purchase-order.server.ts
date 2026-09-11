@@ -1411,7 +1411,8 @@ export async function receivePurchaseOrderItems(
   purchaseOrderId: string,
   receipts: PurchaseOrderReceiptItem[],
   admin: AdminApiContext,
-): Promise<{ status: PurchaseOrderStatus }> {
+  options?: { syncCostsToShopify?: boolean },
+): Promise<{ status: PurchaseOrderStatus; syncedCostsCount: number }> {
   const po = await prisma.purchaseOrder.findFirst({
     where: { id: purchaseOrderId, shop },
     include: { lineItems: true },
@@ -1492,6 +1493,7 @@ export async function receivePurchaseOrderItems(
   }
 
   // Update Shopify inventory ONLY for accepted (good) units
+  let syncedCostsCount = 0;
   const acceptedReceipts = validReceipts.filter((r) => r.quantityReceived > 0);
   if (acceptedReceipts.length > 0) {
     // Group accepted receipts by (variantId + targetLocationId) to avoid duplicate inventoryItemId/locationId
@@ -1549,6 +1551,33 @@ export async function receivePurchaseOrderItems(
 
     const { userErrors: invErrs } = await setInventoryQuantities(admin, quantities, "received");
     if (invErrs.length > 0) throw new Error(invErrs.join(", "));
+
+    // Auto-sync true Landed Cost (or invoice unitCost) to Shopify's InventoryItem.cost
+    const shouldSyncCosts = options?.syncCostsToShopify !== false;
+    if (shouldSyncCosts) {
+      const updatedItemIds = new Set<string>();
+      for (const { line } of grouped.values()) {
+        const levels = levelsByVariant.get(line.variantId.toString()) ?? [];
+        const inventoryItemId = levels[0]?.inventoryItemId;
+        if (!inventoryItemId || updatedItemIds.has(inventoryItemId)) continue;
+
+        // Prefer calculated true Landed Cost, fallback to line unit cost
+        const effectiveCost = line.landedUnitCost ?? line.unitCost;
+        if (effectiveCost != null && effectiveCost > 0) {
+          try {
+            const { userErrors } = await updateInventoryItemCost(admin, inventoryItemId, effectiveCost);
+            if (userErrors.length > 0) {
+              console.warn(`[ReceivePO] Failed to sync cost for ${line.productTitle ?? line.sku}:`, userErrors.join(", "));
+            } else {
+              updatedItemIds.add(inventoryItemId);
+              syncedCostsCount++;
+            }
+          } catch (err) {
+            console.error(`[ReceivePO] Error syncing cost for ${line.productTitle ?? line.sku}:`, err);
+          }
+        }
+      }
+    }
   }
 
   const status = await prisma.$transaction(async (tx) => {
@@ -1581,5 +1610,5 @@ export async function receivePurchaseOrderItems(
     return status;
   });
 
-  return { status };
+  return { status, syncedCostsCount: typeof syncedCostsCount !== "undefined" ? syncedCostsCount : 0 };
 }

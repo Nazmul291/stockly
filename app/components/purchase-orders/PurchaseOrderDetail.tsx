@@ -424,6 +424,8 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
   const [isLandedCostOpen, setIsLandedCostOpen] = useState<boolean>(
     Boolean(po.shippingCost || po.customsDuty || po.otherFees || po.lineItems.some((li) => li.landedUnitCost))
   );
+  // Auto-sync true Landed Cost to Shopify inventoryItem.cost on receive
+  const [syncLandedCost, setSyncLandedCost] = useState<boolean>(true);
 
   // Barcode Scan-to-Receive state
   const [isScanModeActive, setIsScanModeActive] = useState(false);
@@ -582,6 +584,9 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
 
   useEffect(() => {
     if (actionFetcher.state === "idle" && actionFetcher.data?.success) {
+      if (typeof window !== "undefined" && (window as any).shopify?.toast && actionFetcher.data?.message) {
+        (window as any).shopify.toast.show(actionFetcher.data.message);
+      }
       navigate(".", { replace: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2625,18 +2630,52 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
           </button>
         )}
         {canReceive && (
-          <button
-            type="button" disabled={busy || receiveLocationMissing}
-            onClick={() => {
-              const receipts = buildReceiptDrafts(po.lineItems, receiveEdits, receiveLocationEdits, rejectionEdits);
-              if (receipts.length === 0) return;
-              actionFetcher.submit({ intent: "receive_items", receipts: JSON.stringify(receipts) }, { method: "post" });
-            }}
-            style={btnStyle(busy || receiveLocationMissing, "#059669", "#fff")}
-            title={receiveLocationMissing ? "Choose a location for every item you're receiving." : undefined}
-          >
-            Receive Items
-          </button>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <label
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                fontSize: 12.5,
+                fontWeight: 600,
+                color: "#1e293b",
+                cursor: "pointer",
+                userSelect: "none",
+                background: "#f1f5f9",
+                padding: "6px 10px",
+                borderRadius: 6,
+                border: "1px solid #cbd5e1",
+              }}
+              title="When checked, Stockly automatically updates Shopify's Cost per item field for each received variant to match its true Landed Cost (or invoice unit cost)."
+            >
+              <input
+                type="checkbox"
+                checked={syncLandedCost}
+                onChange={(e) => setSyncLandedCost(e.target.checked)}
+                style={{ cursor: "pointer", accentColor: "#2563eb" }}
+              />
+              <span>Sync Landed Cost to Shopify</span>
+            </label>
+            <button
+              type="button" disabled={busy || receiveLocationMissing}
+              onClick={() => {
+                const receipts = buildReceiptDrafts(po.lineItems, receiveEdits, receiveLocationEdits, rejectionEdits);
+                if (receipts.length === 0) return;
+                actionFetcher.submit(
+                  {
+                    intent: "receive_items",
+                    receipts: JSON.stringify(receipts),
+                    syncCostsToShopify: String(syncLandedCost),
+                  },
+                  { method: "post" },
+                );
+              }}
+              style={btnStyle(busy || receiveLocationMissing, "#059669", "#fff")}
+              title={receiveLocationMissing ? "Choose a location for every item you're receiving." : undefined}
+            >
+              {busy && actionFetcher.formData?.get("intent") === "receive_items" ? "Receiving…" : "Receive Items"}
+            </button>
+          </div>
         )}
         {canCancel && (
           <button

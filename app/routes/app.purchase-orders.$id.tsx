@@ -428,9 +428,17 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     }
     try {
       const receipts = JSON.parse((form.get("receipts") as string) ?? "[]") as { lineItemId: string; quantityReceived: number; locationId?: string }[];
-      await receivePurchaseOrderItems(shop, id, receipts, admin);
+      const syncCostsToShopify = form.get("syncCostsToShopify") !== "false";
+      const result = await receivePurchaseOrderItems(shop, id, receipts, admin, { syncCostsToShopify });
       invalidateShopCache(shop);
-      return { success: true as const, intent };
+      return {
+        success: true as const,
+        intent,
+        syncedCostsCount: result.syncedCostsCount ?? 0,
+        message: result.syncedCostsCount && result.syncedCostsCount > 0
+          ? `Received items & synced true Landed Cost for ${result.syncedCostsCount} item(s) to Shopify!`
+          : "Items received successfully.",
+      };
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to receive items.";
       return { success: false as const, error: message };
