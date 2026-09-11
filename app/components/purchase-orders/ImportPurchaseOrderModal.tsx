@@ -9,6 +9,10 @@ import {
   type CsvFieldMapping,
 } from "../../lib/csv-parser";
 import type { ReconciliationResult } from "../../lib/purchase-order-import.server";
+import { usePurchaseOrderActionsStore } from "../../stores/purchase-order-actions-store";
+import { PAYMENT_TERMS_OPTIONS, CURRENCY_OPTIONS } from "../../lib/supplier-options";
+
+const NEW_SUPPLIER = "__new__";
 
 type SupplierOption = { id: string; name: string; paymentTerms?: string | null; currency?: string | null };
 type LocationOption = { id: string; name: string };
@@ -56,15 +60,101 @@ export function ImportPurchaseOrderModal({ suppliers, locations, onClose }: Impo
   const [referenceNumber, setReferenceNumber] = useState("");
   const [supplierNote, setSupplierNote] = useState("Imported from CSV");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const { createSupplier: submitCreateSupplier, creatingSupplier, supplierError: storeSupplierError } = usePurchaseOrderActionsStore();
+
+  const [supplierList, setSupplierList] = useState<SupplierOption[]>(suppliers);
+  const [showNewSupplierForm, setShowNewSupplierForm] = useState(suppliers.length === 0);
+
+  // New supplier fields
+  const [newSupplierName, setNewSupplierName] = useState("");
+  const [newSupplierContactName, setNewSupplierContactName] = useState("");
+  const [newSupplierEmail, setNewSupplierEmail] = useState("");
+  const [newSupplierPhone, setNewSupplierPhone] = useState("");
+  const [newSupplierWebsite, setNewSupplierWebsite] = useState("");
+  const [newSupplierAddress1, setNewSupplierAddress1] = useState("");
+  const [newSupplierAddress2, setNewSupplierAddress2] = useState("");
+  const [newSupplierCity, setNewSupplierCity] = useState("");
+  const [newSupplierProvince, setNewSupplierProvince] = useState("");
+  const [newSupplierZip, setNewSupplierZip] = useState("");
+  const [newSupplierCountry, setNewSupplierCountry] = useState("");
+  const [newSupplierPaymentTerms, setNewSupplierPaymentTerms] = useState("");
+  const [newSupplierCurrency, setNewSupplierCurrency] = useState("");
+  const [newSupplierLeadTime, setNewSupplierLeadTime] = useState("");
+  const [supplierError, setSupplierError] = useState<string | null>(null);
 
   const selectedSupplier = useMemo(
-    () => suppliers.find((s) => s.id === selectedSupplierId),
-    [suppliers, selectedSupplierId]
+    () => supplierList.find((s) => s.id === selectedSupplierId),
+    [supplierList, selectedSupplierId]
   );
   const selectedLocation = useMemo(
     () => locations.find((l) => l.id === selectedLocationId),
     [locations, selectedLocationId]
   );
+
+  function handleSupplierChange(value: string) {
+    if (value === NEW_SUPPLIER) {
+      setShowNewSupplierForm(true);
+      return;
+    }
+    setSelectedSupplierId(value);
+    setShowNewSupplierForm(false);
+  }
+
+  function resetNewSupplierForm() {
+    setNewSupplierName("");
+    setNewSupplierContactName("");
+    setNewSupplierEmail("");
+    setNewSupplierPhone("");
+    setNewSupplierWebsite("");
+    setNewSupplierAddress1("");
+    setNewSupplierAddress2("");
+    setNewSupplierCity("");
+    setNewSupplierProvince("");
+    setNewSupplierZip("");
+    setNewSupplierCountry("");
+    setNewSupplierPaymentTerms("");
+    setNewSupplierCurrency("");
+    setNewSupplierLeadTime("");
+    setSupplierError(null);
+  }
+
+  async function handleCreateNewSupplier() {
+    if (!newSupplierName.trim() || !newSupplierEmail.trim() || !newSupplierPhone.trim()) {
+      setSupplierError("Company name, email, and phone are required.");
+      return;
+    }
+    setSupplierError(null);
+    const result = await submitCreateSupplier({
+      name: newSupplierName,
+      contactName: newSupplierContactName,
+      email: newSupplierEmail,
+      phone: newSupplierPhone,
+      website: newSupplierWebsite,
+      address1: newSupplierAddress1,
+      address2: newSupplierAddress2,
+      city: newSupplierCity,
+      province: newSupplierProvince,
+      zip: newSupplierZip,
+      country: newSupplierCountry,
+      paymentTerms: newSupplierPaymentTerms,
+      currency: newSupplierCurrency,
+      leadTimeDays: newSupplierLeadTime,
+    });
+    if (!result.success) {
+      setSupplierError(result.error || storeSupplierError || "Failed to create supplier.");
+      return;
+    }
+    const created: SupplierOption = {
+      id: result.supplier.id,
+      name: result.supplier.name,
+      paymentTerms: newSupplierPaymentTerms.trim() || null,
+      currency: newSupplierCurrency || null,
+    };
+    setSupplierList((prev) => [...prev, created]);
+    setSelectedSupplierId(result.supplier.id);
+    setShowNewSupplierForm(false);
+    resetNewSupplierForm();
+  }
 
   // Handle file drop / upload
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -489,15 +579,35 @@ export function ImportPurchaseOrderModal({ suppliers, locations, onClose }: Impo
           {step === "upload" && (
             <div>
               {/* Supplier & Location Row */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: showNewSupplierForm ? 12 : 20 }}>
                 <div>
-                  <label htmlFor="importSupplierSelect" style={{ display: "block", fontSize: 12.5, fontWeight: 600, color: "#334155", marginBottom: 6 }}>
-                    Supplier <span style={{ color: "#ef4444" }}>*</span>
-                  </label>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                    <label htmlFor="importSupplierSelect" style={{ fontSize: 12.5, fontWeight: 600, color: "#334155", margin: 0 }}>
+                      Supplier <span style={{ color: "#ef4444" }}>*</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowNewSupplierForm((prev) => !prev);
+                        setSupplierError(null);
+                      }}
+                      style={{
+                        background: "none",
+                        border: "none",
+                        color: "#2563eb",
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: "pointer",
+                        padding: 0,
+                      }}
+                    >
+                      {showNewSupplierForm ? "← Select existing" : "+ New Supplier"}
+                    </button>
+                  </div>
                   <select
                     id="importSupplierSelect"
-                    value={selectedSupplierId}
-                    onChange={(e) => setSelectedSupplierId(e.target.value)}
+                    value={showNewSupplierForm ? NEW_SUPPLIER : selectedSupplierId}
+                    onChange={(e) => handleSupplierChange(e.target.value)}
                     style={{
                       width: "100%",
                       padding: "8px 12px",
@@ -508,11 +618,12 @@ export function ImportPurchaseOrderModal({ suppliers, locations, onClose }: Impo
                     }}
                   >
                     <option value="" disabled>Select Supplier</option>
-                    {suppliers.map((s) => (
+                    {supplierList.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name} {s.currency ? `(${s.currency})` : ""}
                       </option>
                     ))}
+                    <option value={NEW_SUPPLIER}>+ New Supplier…</option>
                   </select>
                 </div>
 
@@ -541,6 +652,150 @@ export function ImportPurchaseOrderModal({ suppliers, locations, onClose }: Impo
                   </select>
                 </div>
               </div>
+
+              {/* Inline New Supplier Form */}
+              {showNewSupplierForm && (
+                <div style={{ marginBottom: 20, padding: 14, background: "#f8fafc", borderRadius: 10, border: "1.5px solid #bfdbfe" }}>
+                  {(supplierError || storeSupplierError) && (
+                    <p style={{ margin: "0 0 10px", fontSize: 12, color: "#b91c1c", fontWeight: 500 }}>
+                      ⚠️ {supplierError || storeSupplierError}
+                    </p>
+                  )}
+                  <p style={{ margin: "0 0 10px", fontSize: 12.5, fontWeight: 700, color: "#0f172a" }}>
+                    New Supplier Details
+                  </p>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                    <input
+                      type="text"
+                      placeholder="Company / Supplier Name *"
+                      value={newSupplierName}
+                      onChange={(e) => setNewSupplierName(e.target.value)}
+                      style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "7px 10px", fontSize: 12.5, boxSizing: "border-box" }}
+                    />
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                      <input
+                        type="text"
+                        placeholder="Contact Person Name"
+                        value={newSupplierContactName}
+                        onChange={(e) => setNewSupplierContactName(e.target.value)}
+                        style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "7px 10px", fontSize: 12.5, boxSizing: "border-box" }}
+                      />
+                      <input
+                        type="email"
+                        placeholder="Email Address *"
+                        value={newSupplierEmail}
+                        onChange={(e) => setNewSupplierEmail(e.target.value)}
+                        style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "7px 10px", fontSize: 12.5, boxSizing: "border-box" }}
+                      />
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                      <input
+                        type="tel"
+                        placeholder="Phone Number *"
+                        value={newSupplierPhone}
+                        onChange={(e) => setNewSupplierPhone(e.target.value)}
+                        style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "7px 10px", fontSize: 12.5, boxSizing: "border-box" }}
+                      />
+                      <input
+                        type="url"
+                        placeholder="Website / Store URL"
+                        value={newSupplierWebsite}
+                        onChange={(e) => setNewSupplierWebsite(e.target.value)}
+                        style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "7px 10px", fontSize: 12.5, boxSizing: "border-box" }}
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      placeholder="Street Address line 1"
+                      value={newSupplierAddress1}
+                      onChange={(e) => setNewSupplierAddress1(e.target.value)}
+                      style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "7px 10px", fontSize: 12.5, boxSizing: "border-box" }}
+                    />
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
+                      <input
+                        type="text"
+                        placeholder="City"
+                        value={newSupplierCity}
+                        onChange={(e) => setNewSupplierCity(e.target.value)}
+                        style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "7px 10px", fontSize: 12.5, boxSizing: "border-box" }}
+                      />
+                      <input
+                        type="text"
+                        placeholder="State / Province"
+                        value={newSupplierProvince}
+                        onChange={(e) => setNewSupplierProvince(e.target.value)}
+                        style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "7px 10px", fontSize: 12.5, boxSizing: "border-box" }}
+                      />
+                      <input
+                        type="text"
+                        placeholder="ZIP / Postal Code"
+                        value={newSupplierZip}
+                        onChange={(e) => setNewSupplierZip(e.target.value)}
+                        style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "7px 10px", fontSize: 12.5, boxSizing: "border-box" }}
+                      />
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
+                      <select
+                        value={newSupplierPaymentTerms}
+                        onChange={(e) => setNewSupplierPaymentTerms(e.target.value)}
+                        style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "7px 10px", fontSize: 12.5, boxSizing: "border-box" }}
+                      >
+                        <option value="">Payment Terms…</option>
+                        {PAYMENT_TERMS_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>{opt.label}</option>
+                        ))}
+                      </select>
+                      <select
+                        value={newSupplierCurrency}
+                        onChange={(e) => setNewSupplierCurrency(e.target.value)}
+                        style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "7px 10px", fontSize: 12.5, boxSizing: "border-box" }}
+                      >
+                        <option value="">Currency…</option>
+                        {CURRENCY_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>{opt.label}</option>
+                        ))}
+                      </select>
+                      <input
+                        type="number"
+                        min={0}
+                        placeholder="Lead Time (days)"
+                        value={newSupplierLeadTime}
+                        onChange={(e) => setNewSupplierLeadTime(e.target.value)}
+                        style={{ width: "100%", border: "1px solid #cbd5e1", borderRadius: 6, padding: "7px 10px", fontSize: 12.5, boxSizing: "border-box" }}
+                      />
+                    </div>
+                    <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 6 }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowNewSupplierForm(false);
+                          resetNewSupplierForm();
+                        }}
+                        style={{ padding: "6px 14px", borderRadius: 6, border: "1px solid #cbd5e1", background: "#fff", color: "#475569", cursor: "pointer", fontSize: 12 }}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleCreateNewSupplier}
+                        disabled={!newSupplierName.trim() || !newSupplierEmail.trim() || !newSupplierPhone.trim() || creatingSupplier}
+                        style={{
+                          padding: "6px 16px",
+                          borderRadius: 6,
+                          border: "none",
+                          background: !newSupplierName.trim() || !newSupplierEmail.trim() || !newSupplierPhone.trim() || creatingSupplier ? "#94a3b8" : "#0f172a",
+                          color: "#fff",
+                          cursor: !newSupplierName.trim() || !newSupplierEmail.trim() || !newSupplierPhone.trim() || creatingSupplier ? "not-allowed" : "pointer",
+                          fontSize: 12,
+                          fontWeight: 600,
+                        }}
+                      >
+                        {creatingSupplier ? "Saving Supplier…" : "Save & Select Supplier"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* File Upload Dropzone */}
               <div
