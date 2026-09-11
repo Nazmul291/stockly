@@ -777,39 +777,48 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
       return;
     }
     const rem = remainingToReceive(matchedLine);
-    const currentArrival = parseInt(arrivalEdits[matchedLine.id] ?? "0", 10) || 0;
-    if (currentArrival >= rem) {
-      playScanSound("error");
-      setScanMessage({
-        type: "error",
-        text: `Item "${matchedLine.productTitle}" has already reached its arrival quantity (${currentArrival}/${rem} to receive). Click '↺ Reset to 0' to scan from scratch.`,
+
+    setArrivalEdits((prevArrival) => {
+      const currentArrival = parseInt(prevArrival[matchedLine.id] ?? "0", 10) || 0;
+      if (currentArrival >= rem) {
+        playScanSound("error");
+        setScanMessage({
+          type: "error",
+          text: `Item "${matchedLine.productTitle}" has already reached its arrival quantity (${currentArrival}/${rem} to receive). Click '↺ Reset to 0' to scan from scratch.`,
+        });
+        return prevArrival;
+      }
+      const nextVal = currentArrival + 1;
+
+      setReceiveEdits((prevReceive) => {
+        const rej = rejectionEdits[matchedLine.id];
+        const autoAccept = computeAutoAccepted(nextVal, rej);
+        return { ...prevReceive, [matchedLine.id]: String(autoAccept) };
       });
-      return;
-    }
-    const nextVal = currentArrival + 1;
-    setArrivalEdits((prev) => ({ ...prev, [matchedLine.id]: String(nextVal) }));
-    const rej = rejectionEdits[matchedLine.id];
-    const autoAccept = computeAutoAccepted(nextVal, rej);
-    setReceiveEdits((prev) => ({ ...prev, [matchedLine.id]: String(autoAccept) }));
 
-    // Float scanned item to Row 1 (top of table) & highlight it
-    setLastScannedLineId(matchedLine.id);
-    setScannedLineIdsOrder((prev) => [matchedLine.id, ...prev.filter((id) => id !== matchedLine.id)]);
+      // Float scanned item to Row 1 (top of table) & highlight it
+      setLastScannedLineId(matchedLine.id);
+      setScannedLineIdsOrder((prev) => [matchedLine.id, ...prev.filter((id) => id !== matchedLine.id)]);
 
-    playScanSound("success");
-    setScanMessage({
-      type: "success",
-      text: `+1 Scanned: ${matchedLine.productTitle}${matchedLine.sku ? ` (${matchedLine.sku})` : ""} [Arrival: ${nextVal} / ${rem}]`,
+      playScanSound("success");
+      setScanMessage({
+        type: "success",
+        text: `+1 Scanned: ${matchedLine.productTitle}${matchedLine.sku ? ` (${matchedLine.sku})` : ""} [Arrival: ${nextVal} / ${rem}]`,
+      });
+
+      return { ...prevArrival, [matchedLine.id]: String(nextVal) };
     });
   }
 
+  // Only auto-focus when scanner mode is explicitly enabled (NEVER when typing in other inputs!)
+  useEffect(() => {
+    if (isScanModeActive) {
+      barcodeInputRef.current?.focus();
+    }
+  }, [isScanModeActive]);
+
   useEffect(() => {
     if (!canReceive || !isScanModeActive) return;
-
-    // Focus barcode input once when scanner mode is activated
-    const focusTimer = setTimeout(() => {
-      barcodeInputRef.current?.focus();
-    }, 60);
 
     let buffer = "";
     let lastKeyTime = Date.now();
@@ -852,11 +861,8 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
     }
 
     window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      clearTimeout(focusTimer);
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [canReceive, isScanModeActive, po.lineItems, arrivalEdits, rejectionEdits]);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [canReceive, isScanModeActive, po.lineItems]);
 
   return (
     <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: 10, padding: 18 }}>
