@@ -1794,7 +1794,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                   </span>
                 )}
               </th>
-              <th style={{ textAlign: "right", padding: "8px 12px", fontWeight: 600, color: "#374151" }}>
+              <th style={{ textAlign: "right", padding: "8px 12px", fontWeight: 600, color: "#374151", minWidth: 115 }}>
                 Unit Cost ({po.currency ?? "USD"})
                 {isForeignCurrency && (
                   <span style={{ display: "block", fontSize: 10, color: "#059669", fontWeight: 600 }}>
@@ -1879,42 +1879,70 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                         onChange={(e) => setLineEdits((prev) => ({ ...prev, [li.id]: { ...prev[li.id], unitCost: e.target.value } }))}
                         style={{ width: 85, border: "1px solid #d1d5db", borderRadius: 6, padding: "3px 8px", fontSize: 13, textAlign: "right" }}
                       />
+                      {li.landedUnitCost != null && li.landedUnitCost > 0 && (
+                        <div style={{ marginTop: 3, display: "flex", justifyContent: "flex-end" }}>
+                          <span
+                            title={`Invoice Cost: ${formatMoney(li.unitCost ?? 0, po.currency ?? "USD")} + Landed Allocation: ${formatMoney((li.allocatedLandedCost ?? 0) / li.quantityOrdered, po.currency ?? "USD")}/ea`}
+                            style={{
+                              fontSize: 10.5,
+                              fontWeight: 600,
+                              background: "#f0f9ff",
+                              color: "#0369a1",
+                              border: "1px solid #bae6fd",
+                              borderRadius: 5,
+                              padding: "2px 6px",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 3.5,
+                              whiteSpace: "nowrap",
+                              lineHeight: 1.2,
+                            }}
+                          >
+                            <span style={{ fontSize: 10, lineHeight: 1 }}>🚢</span>
+                            <span style={{ color: "#0284c7", fontWeight: 600 }}>Landed:</span>
+                            <span style={{ fontWeight: 700, color: "#0369a1" }}>{formatMoney(li.landedUnitCost, po.currency ?? "USD")}</span>
+                          </span>
+                        </div>
+                      )}
                       {isForeignCurrency && lineEdits[li.id]?.unitCost && !isNaN(parseFloat(lineEdits[li.id].unitCost)) && (
-                        <div style={{ fontSize: 11, color: "#059669", fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3 }}>
+                        <div style={{ fontSize: 11, color: "#059669", fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3, whiteSpace: "nowrap" }}>
                           <span>⇄</span>
                           <span>{formatMoney(Math.ceil(parseFloat(lineEdits[li.id].unitCost) * (po.fxRate || 1) * 100) / 100, po.shopCurrency ?? "USD")}</span>
                         </div>
                       )}
                     </div>
                   ) : (
-                    <div>
-                      <div style={{ fontSize: 13, color: "#111827", fontWeight: 500 }}>
+                    <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
+                      <div style={{ fontSize: 13, color: "#111827", fontWeight: 500, lineHeight: 1.3 }}>
                         {li.unitCost != null ? formatMoney(li.unitCost, po.currency ?? "USD") : "—"}
                       </div>
                       {li.landedUnitCost != null && li.landedUnitCost > 0 && (
-                        <div style={{ marginTop: 3 }}>
+                        <div style={{ marginTop: 3, display: "flex", justifyContent: "flex-end" }}>
                           <span
                             title={`Invoice Cost: ${formatMoney(li.unitCost ?? 0, po.currency ?? "USD")} + Landed Allocation: ${formatMoney((li.allocatedLandedCost ?? 0) / li.quantityOrdered, po.currency ?? "USD")}/ea`}
                             style={{
                               fontSize: 10.5,
-                              fontWeight: 700,
-                              background: "#e0f2fe",
+                              fontWeight: 600,
+                              background: "#f0f9ff",
                               color: "#0369a1",
                               border: "1px solid #bae6fd",
-                              borderRadius: 4,
-                              padding: "1px 5px",
+                              borderRadius: 5,
+                              padding: "2px 6px",
                               display: "inline-flex",
                               alignItems: "center",
-                              gap: 3,
+                              gap: 3.5,
+                              whiteSpace: "nowrap",
+                              lineHeight: 1.2,
                             }}
                           >
-                            <span>🚢 Landed:</span>
-                            <span>{formatMoney(li.landedUnitCost, po.currency ?? "USD")}</span>
+                            <span style={{ fontSize: 10, lineHeight: 1 }}>🚢</span>
+                            <span style={{ color: "#0284c7", fontWeight: 600 }}>Landed:</span>
+                            <span style={{ fontWeight: 700, color: "#0369a1" }}>{formatMoney(li.landedUnitCost, po.currency ?? "USD")}</span>
                           </span>
                         </div>
                       )}
                       {isForeignCurrency && li.unitCost != null && (
-                        <div style={{ fontSize: 11, color: "#059669", fontWeight: 600, marginTop: 2, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3 }}>
+                        <div style={{ fontSize: 11, color: "#059669", fontWeight: 600, marginTop: 2, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3, whiteSpace: "nowrap" }}>
                           <span>⇄</span>
                           <span>{formatMoney(Math.ceil(li.unitCost * (po.fxRate || 1) * 100) / 100, po.shopCurrency ?? "USD")}</span>
                         </div>
