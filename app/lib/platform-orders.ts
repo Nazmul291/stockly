@@ -53,9 +53,60 @@ const TRACKING_QUERY_PARAMS = new Set([
   "_t", "timestamp", "session_id", "sid",
 ]);
 
+// File extensions that represent media or documents rather than product pages
+export const IGNORED_MEDIA_DOC_EXTENSIONS = new Set([
+  // Images
+  "jpg", "jpeg", "png", "gif", "webp", "svg", "bmp", "ico", "tiff", "avif",
+  // Video / Audio
+  "mp4", "mov", "avi", "webm", "mkv", "wmv", "m4v", "flv", "mp3", "wav", "ogg", "aac",
+  // Documents / Archives / Assets
+  "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "csv", "txt", "rtf",
+  "zip", "rar", "7z", "tar", "gz", "json", "xml", "js", "css",
+]);
+
+/**
+ * Returns true if a URL points to a static media file, video, or document instead of an e-commerce product page.
+ */
+export function isMediaOrDocumentUrl(rawUrl: string): boolean {
+  if (!rawUrl || typeof rawUrl !== "string") return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+
+  try {
+    const formatted = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    const url = new URL(formatted);
+    const pathname = url.pathname.toLowerCase();
+
+    // 1. Check file extension at end of path (before query params)
+    const lastSlash = pathname.lastIndexOf("/");
+    const filename = lastSlash !== -1 ? pathname.slice(lastSlash + 1) : pathname;
+    const lastDot = filename.lastIndexOf(".");
+    if (lastDot !== -1) {
+      const ext = filename.slice(lastDot + 1).split(/[?#]/)[0].toLowerCase();
+      if (IGNORED_MEDIA_DOC_EXTENSIONS.has(ext)) {
+        return true;
+      }
+    }
+
+    // 2. Check known static asset / image CDNs
+    const host = url.hostname.toLowerCase();
+    if (host.includes("cdn.shopify.com") && (pathname.includes("/files/") || pathname.includes("/products/"))) {
+      return true;
+    }
+    if (host.includes("alicdn.com") || host.includes("images-amazon.com") || host.includes("m.media-amazon.com")) {
+      return true;
+    }
+
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Parses, cleans, and canonicalizes an e-commerce platform product URL.
  * Automatically removes tracking, session, and affiliate query parameters.
+ * Rejects media, video, or document URLs.
  */
 export function cleanPlatformUrl(rawUrl: string): {
   cleanUrl: string;
@@ -67,6 +118,11 @@ export function cleanPlatformUrl(rawUrl: string): {
     return { cleanUrl: "", detectedPlatform: null, platformLabel: "" };
   }
 
+  // Reject static media files, videos, and document downloads
+  if (isMediaOrDocumentUrl(trimmed)) {
+    return { cleanUrl: "", detectedPlatform: null, platformLabel: "" };
+  }
+
   let formatted = trimmed;
   if (!/^https?:\/\//i.test(formatted)) {
     formatted = `https://${formatted}`;
@@ -75,6 +131,11 @@ export function cleanPlatformUrl(rawUrl: string): {
   try {
     const url = new URL(formatted);
     const host = url.hostname.toLowerCase();
+
+    // Reject internal browser / script schemes
+    if (!["http:", "https:"].includes(url.protocol.toLowerCase())) {
+      return { cleanUrl: "", detectedPlatform: null, platformLabel: "" };
+    }
 
     // 1. Detect platform from hostname
     let detectedPlatform: PlatformOption | null = null;

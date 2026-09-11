@@ -2,6 +2,12 @@ import type { AdminApiContext } from "@shopify/shopify-app-react-router/server";
 import { generateJSONResponse, geminiEnabled } from "./gemini.server";
 import { cleanPlatformUrl, type PlatformOption } from "./platform-orders";
 
+export type CandidatePlatformUrl = {
+  url: string;
+  platformName?: string | null;
+  label?: string;
+};
+
 export type ExtractedSupplierData = {
   name: string;
   email?: string | null;
@@ -11,6 +17,7 @@ export type ExtractedSupplierData = {
   website?: string | null;
   platformUrl?: string | null;
   platformName?: string | null;
+  candidateUrls?: CandidatePlatformUrl[];
   paymentTerms?: string | null;
   notes?: string | null;
 };
@@ -52,14 +59,14 @@ type ProductMetafieldsQueryResponse = {
   errors?: Array<{ message: string }>;
 };
 
-const PRODUCT_ALL_METAFIELDS_QUERY = `
+const PRODUCT_ALL_METAFIELDS_QUERY = `#graphql
   query getProductMetafields($id: ID!) {
     product(id: $id) {
       id
       title
       vendor
       descriptionHtml
-      metafields(first: 60) {
+      metafields(first: 50) {
         edges {
           node {
             id
@@ -83,7 +90,9 @@ Rules:
 1. Examine all provided metafields (namespace, key, value, description) as well as the product's title, default vendor, and description.
 2. Look for explicit or implicit supplier & sourcing data:
    - Sourcing Platform Product URL or link (e.g. from keys like 'product', 'product_url', 'source_url', 'supplier_url', 'vendor_link', 'url', 'link', 'item_url', 'aliexpress', etc., or any value containing an HTTP/HTTPS URL).
-   - If a URL is found (e.g., AliExpress, Alibaba, 1688, Amazon, Taobao, Temu, eBay, Shein, Walmart, or any vendor website), extract it into "platformUrl" (or "website"), and set "platformName" to the detected platform (e.g. 'AliExpress', 'Alibaba', '1688', 'Amazon', 'Taobao', 'Temu', 'Other').
+   - CRITICAL URL FILTER RULE: Do NOT extract media or document asset URLs (e.g. ending in .jpg, .jpeg, .png, .webp, .svg, .mp4, .mov, .pdf, .docx, .xls, or files from cdn.shopify.com). Only extract actual e-commerce product sourcing/purchasing page links (e.g., AliExpress, Alibaba, 1688, Amazon, Taobao, Temu, eBay, Shein, Walmart, or supplier vendor product pages).
+   - If multiple valid product sourcing URLs are found in metafields or description, list all of them in "candidateUrls": [ { "url": string, "platformName": string | null } ], and pick the primary/best one for "platformUrl".
+   - If a URL is found, extract it into "platformUrl" (or "website"), and set "platformName" to the detected platform (e.g. 'AliExpress', 'Alibaba', '1688', 'Amazon', 'Taobao', 'Temu', 'Other').
    - Supplier Company Name (e.g. from keys like 'supplier_name', 'vendor_details', 'manufacturer', 'source_factory', or JSON values). If no explicit supplier name is provided but a product URL or platform URL is found, name the supplier after the platform (e.g. "AliExpress Supplier", "Alibaba Supplier", or the product's vendor name) rather than leaving it empty.
    - Contact Person Name, Email, Phone number, Supplier lead time (days), Payment terms, Notes.
 3. Even if only a product sourcing URL is present in the metafields, set "hasSupplier": true with high confidence (0.9 - 1.0).
@@ -105,6 +114,7 @@ Rules:
     "website": string | null,
     "platformUrl": string | null,
     "platformName": string | null,
+    "candidateUrls": [ { "url": string, "platformName": string | null } ],
     "paymentTerms": string | null,
     "notes": string | null
   } | null,
@@ -147,10 +157,18 @@ function findDirectSupplierData(
   supplier: ExtractedSupplierData | null;
 } | null {
   const urlRegex = /(https?:\/\/[^\s"'<>]+)/gi;
+  const emailRegex = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,7}\b/gi;
   const matchedMetafields: Array<{ namespace: string; key: string; value: string }> = [];
   let foundUrl: string | null = null;
   let foundPlatform: PlatformOption | null = null;
   let foundSupplierName: string | null = null;
+  let foundEmail: string | null = null;
+  let foundPhone: string | null = null;
+  let foundContactName: string | null = null;
+  let foundWebsite: string | null = null;
+  let foundLeadTime: number | null = null;
+  let foundTerms: string | null = null;
+  let foundNotes: string | null = null;
 
   const addMatchedMetafield = (item: { namespace: string; key: string; value: string }) => {
     const normVal = item.value.trim().toLowerCase();
@@ -165,11 +183,73 @@ function findDirectSupplierData(
     }
   };
 
+  const candidateUrlsMap = new Map<string, { url: string; platformName: PlatformOption | null }>();
+
+  const registerCandidateUrl = (
+    rawCandidate: string,
+    metaSource?: { namespace: string; key: string; value: string },
+  ) => {
+    if (!rawCandidate) return;
+    const { cleanUrl, detectedPlatform } = cleanPlatformUrl(rawCandidate);
+    if (cleanUrl) {
+      if (!candidateUrlsMap.has(cleanUrl)) {
+        candidateUrlsMap.set(cleanUrl, { url: cleanUrl, platformName: detectedPlatform });
+      }
+      if (metaSource) {
+        addMatchedMetafield(metaSource);
+      }
+    }
+  };
+
   for (const m of rawMetafields) {
     const keyLower = m.key.toLowerCase();
     const val = (m.value || "").trim();
+    if (!val) continue;
 
-    // Check if key is indicative of a supplier name
+    // 1. Check for email in key or value
+    if (!foundEmail) {
+      const emailMatches = val.match(emailRegex);
+      if (emailMatches && emailMatches.length > 0) {
+        foundEmail = emailMatches[0].trim();
+        addMatchedMetafield({ namespace: m.namespace, key: m.key, value: m.value });
+      } else if ((keyLower.includes("email") || keyLower.includes("mail")) && val.includes("@")) {
+        foundEmail = val.replace(/["'<>]/g, "").trim();
+        addMatchedMetafield({ namespace: m.namespace, key: m.key, value: m.value });
+      }
+    }
+
+    // 2. Check for phone in key
+    if (!foundPhone && (keyLower.includes("phone") || keyLower.includes("tel") || keyLower.includes("mobile"))) {
+      if (!val.startsWith("http")) {
+        foundPhone = val;
+        addMatchedMetafield({ namespace: m.namespace, key: m.key, value: m.value });
+      }
+    }
+
+    // 3. Check for contact person
+    if (!foundContactName && (keyLower.includes("contact_name") || keyLower.includes("contact_person") || keyLower.includes("rep_name"))) {
+      if (!val.startsWith("http") && !val.includes("@")) {
+        foundContactName = val;
+        addMatchedMetafield({ namespace: m.namespace, key: m.key, value: m.value });
+      }
+    }
+
+    // 4. Check for lead time
+    if (foundLeadTime === null && (keyLower.includes("lead_time") || keyLower.includes("leadtime") || keyLower.includes("delivery_days"))) {
+      const num = parseInt(val, 10);
+      if (!isNaN(num) && num > 0 && num <= 180) {
+        foundLeadTime = num;
+        addMatchedMetafield({ namespace: m.namespace, key: m.key, value: m.value });
+      }
+    }
+
+    // 5. Check for payment terms
+    if (!foundTerms && (keyLower.includes("payment_terms") || keyLower.includes("terms"))) {
+      foundTerms = val;
+      addMatchedMetafield({ namespace: m.namespace, key: m.key, value: m.value });
+    }
+
+    // 6. Check if key is indicative of a supplier name
     if (
       keyLower.includes("supplier_name") ||
       keyLower.includes("vendor_name") ||
@@ -177,21 +257,17 @@ function findDirectSupplierData(
       keyLower === "supplier" ||
       keyLower === "vendor"
     ) {
-      if (!val.startsWith("http") && val.length > 0) {
+      if (!val.startsWith("http") && !val.includes("@") && val.length > 0) {
         foundSupplierName = val;
         addMatchedMetafield({ namespace: m.namespace, key: m.key, value: m.value });
       }
     }
 
-    // Check for URLs in value
+    // 7. Check for URLs in value
     const matches = val.match(urlRegex);
     if (matches && matches.length > 0) {
-      const candidateUrl = matches[0];
-      const { cleanUrl, detectedPlatform } = cleanPlatformUrl(candidateUrl);
-      if (cleanUrl) {
-        foundUrl = cleanUrl;
-        foundPlatform = detectedPlatform;
-        addMatchedMetafield({ namespace: m.namespace, key: m.key, value: m.value });
+      for (const candidateUrl of matches) {
+        registerCandidateUrl(candidateUrl, { namespace: m.namespace, key: m.key, value: m.value });
       }
     } else if (
       (keyLower.includes("product") ||
@@ -212,14 +288,10 @@ function findDirectSupplierData(
         val.includes("shein") ||
         val.includes("walmart"))
     ) {
-      const { cleanUrl, detectedPlatform } = cleanPlatformUrl(val);
-      if (cleanUrl) {
-        foundUrl = cleanUrl;
-        foundPlatform = detectedPlatform;
-        addMatchedMetafield({ namespace: m.namespace, key: m.key, value: m.value });
-      }
+      registerCandidateUrl(val, { namespace: m.namespace, key: m.key, value: m.value });
     }
-    // Check if value is JSON containing supplier/url info
+
+    // 8. Check if value is JSON containing supplier/url/email info
     if (val.startsWith("{") && val.endsWith("}")) {
       try {
         const parsed = JSON.parse(val);
@@ -229,17 +301,37 @@ function findDirectSupplierData(
             if (typeof v === "string" && v.trim().length > 0) {
               const vTrim = v.trim();
               if (
+                kLower.includes("email") ||
+                kLower.includes("mail") ||
+                vTrim.match(emailRegex)
+              ) {
+                const em = vTrim.match(emailRegex)?.[0] || vTrim;
+                if (!foundEmail && em.includes("@")) {
+                  foundEmail = em;
+                  addMatchedMetafield({ namespace: m.namespace, key: `${m.key}.${k}`, value: em });
+                }
+              }
+              if (
+                !foundPhone &&
+                (kLower.includes("phone") || kLower.includes("tel") || kLower.includes("mobile"))
+              ) {
+                foundPhone = vTrim;
+                addMatchedMetafield({ namespace: m.namespace, key: `${m.key}.${k}`, value: vTrim });
+              }
+              if (
+                !foundContactName &&
+                (kLower.includes("contact") || kLower.includes("rep") || kLower.includes("manager"))
+              ) {
+                foundContactName = vTrim;
+                addMatchedMetafield({ namespace: m.namespace, key: `${m.key}.${k}`, value: vTrim });
+              }
+              if (
                 kLower.includes("url") ||
                 kLower.includes("link") ||
                 kLower.includes("source") ||
                 kLower.includes("supplier")
               ) {
-                const { cleanUrl, detectedPlatform } = cleanPlatformUrl(vTrim);
-                if (cleanUrl) {
-                  foundUrl = cleanUrl;
-                  foundPlatform = detectedPlatform;
-                  addMatchedMetafield({ namespace: m.namespace, key: m.key, value: vTrim });
-                }
+                registerCandidateUrl(vTrim, { namespace: m.namespace, key: m.key, value: vTrim });
               }
               if (
                 (kLower.includes("supplier_name") ||
@@ -251,6 +343,14 @@ function findDirectSupplierData(
                 foundSupplierName = vTrim;
                 addMatchedMetafield({ namespace: m.namespace, key: m.key, value: vTrim });
               }
+              if (kLower.includes("website") && vTrim.startsWith("http")) {
+                registerCandidateUrl(vTrim);
+                foundWebsite = vTrim;
+              }
+            } else if (typeof v === "number" && (kLower.includes("lead_time") || kLower.includes("leadtime"))) {
+              if (foundLeadTime === null && v > 0 && v <= 180) {
+                foundLeadTime = Math.round(v);
+              }
             }
           }
         }
@@ -260,22 +360,32 @@ function findDirectSupplierData(
     }
   }
 
-  // Also check product descriptionHtml if no URL found in metafields
-  if (!foundUrl && product.descriptionHtml) {
+  // Also check product descriptionHtml
+  if (product.descriptionHtml) {
     const descMatches = product.descriptionHtml.match(urlRegex);
     if (descMatches) {
       for (const rawUrl of descMatches) {
-        const { cleanUrl, detectedPlatform } = cleanPlatformUrl(rawUrl);
-        if (detectedPlatform && detectedPlatform !== "Other") {
-          foundUrl = cleanUrl;
-          foundPlatform = detectedPlatform;
-          break;
-        }
+        registerCandidateUrl(rawUrl);
+      }
+    }
+    if (!foundEmail) {
+      const descEmail = product.descriptionHtml.match(emailRegex);
+      if (descEmail && descEmail.length > 0) {
+        foundEmail = descEmail[0].trim();
       }
     }
   }
 
-  if (foundUrl || foundSupplierName) {
+  const sortedCandidates = Array.from(candidateUrlsMap.values()).sort((a, b) => {
+    const isKnownA = a.platformName && a.platformName !== "Other" ? 1 : 0;
+    const isKnownB = b.platformName && b.platformName !== "Other" ? 1 : 0;
+    return isKnownB - isKnownA;
+  });
+
+  foundUrl = sortedCandidates[0]?.url || null;
+  foundPlatform = sortedCandidates[0]?.platformName || null;
+
+  if (foundUrl || foundSupplierName || foundEmail) {
     const name =
       foundSupplierName ||
       (foundPlatform && foundPlatform !== "Other" ? `${foundPlatform} Supplier` : product.vendor || "Supplier");
@@ -283,9 +393,16 @@ function findDirectSupplierData(
       matchedMetafields: dedupeMatchedMetafields(matchedMetafields),
       supplier: {
         name,
+        email: foundEmail,
+        phone: foundPhone,
+        contactName: foundContactName,
+        leadTimeDays: foundLeadTime,
+        paymentTerms: foundTerms,
+        notes: foundNotes,
         platformUrl: foundUrl,
         platformName: foundPlatform ?? null,
-        website: !foundPlatform && foundUrl ? foundUrl : null,
+        candidateUrls: sortedCandidates,
+        website: foundWebsite || (!foundPlatform && foundUrl ? foundUrl : null),
       },
     };
   }
@@ -353,12 +470,14 @@ export async function extractSupplierFromProductMetafields(
 
   const directResult = findDirectSupplierData(product, rawMetafields);
 
-  // HEURISTICS-FIRST: If high-confidence link or supplier data is already directly available,
-  // return immediately with 0 AI token usage and instant response time!
+  // HEURISTICS-FIRST: If high-confidence link or supplier data with email/contact is already directly available,
+  // or if AI is not enabled, return immediately with 0 AI token usage and instant response time!
   if (
     directResult?.supplier &&
-    (directResult.supplier.platformUrl ||
-      (directResult.supplier.name && directResult.supplier.name !== "Supplier"))
+    (directResult.supplier.email ||
+      rawMetafields.length === 0 ||
+      (!directResult.supplier.platformUrl && directResult.supplier.name && directResult.supplier.name !== "Supplier")) &&
+    (!geminiEnabled() || directResult.supplier.email)
   ) {
     return {
       success: true,
@@ -429,12 +548,15 @@ export async function extractSupplierFromProductMetafields(
     }
   }
 
+  const cleanDescription = (product.descriptionHtml || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 1000);
+
   const prompt = `
-Analyze the following product metadata and metafields to detect supplier/manufacturer and sourcing link information:
+Analyze the following product metadata, description, and metafields to accurately detect supplier/manufacturer, sourcing platform link, contact person, and email address:
 
 Product Title: "${product.title}"
 Product Vendor: "${product.vendor || ""}"
 Shopify Product ID: "${numericProductId}"
+Product Description Snippet: "${cleanDescription}"
 
 Metafields Found (${promptMetafields.length}):
 ${JSON.stringify(promptMetafields, null, 2)}
@@ -476,7 +598,7 @@ ${JSON.stringify(promptMetafields, null, 2)}
       aiResult.supplier.leadTimeDays = Math.max(1, Math.min(180, Math.round(aiResult.supplier.leadTimeDays)));
     }
 
-    // Merge direct heuristic findings with AI result
+    // Merge direct heuristic findings with AI result so no details (email, phone, etc.) are lost
     let finalSupplier = aiResult.supplier;
     if (!finalSupplier && directResult?.supplier) {
       finalSupplier = directResult.supplier;
@@ -487,6 +609,67 @@ ${JSON.stringify(promptMetafields, null, 2)}
       }
       if (!finalSupplier.name && directResult.supplier.name) {
         finalSupplier.name = directResult.supplier.name;
+      }
+      if (!finalSupplier.email && directResult.supplier.email) {
+        finalSupplier.email = directResult.supplier.email;
+      }
+      if (!finalSupplier.phone && directResult.supplier.phone) {
+        finalSupplier.phone = directResult.supplier.phone;
+      }
+      if (!finalSupplier.contactName && directResult.supplier.contactName) {
+        finalSupplier.contactName = directResult.supplier.contactName;
+      }
+      if (!finalSupplier.website && directResult.supplier.website) {
+        finalSupplier.website = directResult.supplier.website;
+      }
+      if (!finalSupplier.paymentTerms && directResult.supplier.paymentTerms) {
+        finalSupplier.paymentTerms = directResult.supplier.paymentTerms;
+      }
+      if (finalSupplier.leadTimeDays == null && directResult.supplier.leadTimeDays != null) {
+        finalSupplier.leadTimeDays = directResult.supplier.leadTimeDays;
+      }
+    }
+
+    // Merge candidate URLs from both direct heuristic scan and AI result
+    const mergedCandidatesMap = new Map<string, CandidatePlatformUrl>();
+    for (const c of directResult?.supplier?.candidateUrls ?? []) {
+      if (!c?.url) continue;
+      const { cleanUrl, detectedPlatform } = cleanPlatformUrl(c.url);
+      if (cleanUrl && !mergedCandidatesMap.has(cleanUrl)) {
+        mergedCandidatesMap.set(cleanUrl, { url: cleanUrl, platformName: detectedPlatform });
+      }
+    }
+    for (const c of finalSupplier?.candidateUrls ?? []) {
+      if (!c?.url) continue;
+      const { cleanUrl, detectedPlatform } = cleanPlatformUrl(c.url);
+      if (cleanUrl && !mergedCandidatesMap.has(cleanUrl)) {
+        mergedCandidatesMap.set(cleanUrl, { url: cleanUrl, platformName: detectedPlatform });
+      }
+    }
+    if (finalSupplier?.platformUrl) {
+      const { cleanUrl, detectedPlatform } = cleanPlatformUrl(finalSupplier.platformUrl);
+      if (cleanUrl && !mergedCandidatesMap.has(cleanUrl)) {
+        mergedCandidatesMap.set(cleanUrl, { url: cleanUrl, platformName: detectedPlatform });
+      }
+    }
+    if (finalSupplier?.website) {
+      const { cleanUrl, detectedPlatform } = cleanPlatformUrl(finalSupplier.website);
+      if (cleanUrl && !mergedCandidatesMap.has(cleanUrl)) {
+        mergedCandidatesMap.set(cleanUrl, { url: cleanUrl, platformName: detectedPlatform });
+      }
+    }
+
+    const mergedCandidates = Array.from(mergedCandidatesMap.values()).sort((a, b) => {
+      const isKnownA = a.platformName && a.platformName !== "Other" ? 1 : 0;
+      const isKnownB = b.platformName && b.platformName !== "Other" ? 1 : 0;
+      return isKnownB - isKnownA;
+    });
+
+    if (finalSupplier) {
+      finalSupplier.candidateUrls = mergedCandidates;
+      if (!finalSupplier.platformUrl && mergedCandidates.length > 0) {
+        finalSupplier.platformUrl = mergedCandidates[0].url;
+        finalSupplier.platformName = mergedCandidates[0].platformName ?? finalSupplier.platformName;
       }
     }
 

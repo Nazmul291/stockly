@@ -7,7 +7,7 @@ import { getOrCreateCache } from "../lib/gemini.server";
 // Uses Gemini AI grounded strictly in Stockly's product knowledge & pre-sales FAQ.
 
 const API_BASE = "https://generativelanguage.googleapis.com/v1beta";
-const MODEL = process.env.GEMINI_MODEL ?? "gemini-3.6-flash";
+const MODEL = process.env.GEMINI_MODEL ?? "gemini-3.8-flash";
 const APP_STORE_URL = "https://apps.shopify.com/stock-alert-4";
 const OFFICIAL_EMAIL = "info@nazmulcodes.org";
 

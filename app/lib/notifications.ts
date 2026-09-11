@@ -340,33 +340,9 @@ export async function sendLowStockAlert(
   const slackConfigured = !!(settings.slackNotifications && settings.slackWebhookUrl);
   const sendEmailSlackNow = settings.alertDeliveryMode !== "daily" && !settings.lowStockMuted;
 
-  if (emailConfigured && sendEmailSlackNow) {
-    const rawEmail = settings.notificationEmail || store.email;
-    if (rawEmail) {
-      const recipients = rawEmail.split(",").map((e) => e.trim()).filter(Boolean);
-      const succeeded: string[] = [];
-      for (const recipient of recipients) {
-        console.log(`[Notifications] Sending low stock email to ${recipient} for product ${product.title}`);
-        try {
-          await sendMail({
-            from: fromAddress(settings),
-            to: recipient,
-            subject: template.subject,
-            html: template.html,
-          });
-          console.log(`[Notifications] Low stock email sent OK to ${recipient}`);
-          succeeded.push(recipient);
-        } catch (err) {
-          console.error(`[Notifications] Low stock email failed to ${recipient}:`, err);
-        }
-      }
-      if (succeeded.length > 0) sentToEmail = succeeded.join(", ");
-    } else {
-      console.warn(`[Notifications] Low stock alert skipped — no recipient email set for ${store.shop}. Set a notification email in Settings.`);
-    }
-  } else {
-    console.log(`[Notifications] Email notifications disabled for ${store.shop} — skipping low stock email`);
-  }
+  // Per-event instant email alerts are retired in favor of the once-daily Critical Inventory Report.
+  // Events are queued into AlertHistory and delivered in the morning briefing to prevent inbox spam.
+  // Instant alerts continue on Slack, in-app history, WhatsApp, and Shopify Flow.
 
   if (slackConfigured && sendEmailSlackNow) {
     try {
@@ -482,27 +458,9 @@ export async function sendOutOfStockAlert(
   const slackConfigured = !!(settings.slackNotifications && settings.slackWebhookUrl);
   const sendEmailSlackNow = settings.alertDeliveryMode !== "daily" && !settings.outOfStockMuted;
 
-  if (emailConfigured && sendEmailSlackNow) {
-    const rawEmail = settings.notificationEmail || store.email;
-    if (rawEmail) {
-      const recipients = rawEmail.split(",").map((e) => e.trim()).filter(Boolean);
-      const succeeded: string[] = [];
-      for (const recipient of recipients) {
-        try {
-          await sendMail({
-            from: fromAddress(settings),
-            to: recipient,
-            subject: template.subject,
-            html: template.html,
-          });
-          succeeded.push(recipient);
-        } catch (err) {
-          console.error(`[Notifications] Out of stock email failed to ${recipient}:`, err);
-        }
-      }
-      if (succeeded.length > 0) sentToEmail = succeeded.join(", ");
-    }
-  }
+  // Per-event instant email alerts are retired in favor of the once-daily Critical Inventory Report.
+  // Events are queued into AlertHistory and delivered in the morning briefing to prevent inbox spam.
+  // Instant alerts continue on Slack, in-app history, WhatsApp, and Shopify Flow.
 
   if (slackConfigured && sendEmailSlackNow) {
     try {
@@ -1092,20 +1050,51 @@ export async function sendSupplierConfirmCodeEmail(
 ): Promise<boolean> {
   const settings = await prisma.storeSettings.findUnique({ where: { shop } });
   const storeName = settings?.brandSenderName || shop.replace('.myshopify.com', '');
-  const minutes = Math.max(1, Math.round((expiresAt.getTime() - Date.now()) / 60000));
+  const cleanStoreName = storeName.replace(/[<>&"]/g, '');
+  const minutes = Math.max(1, Math.round((expiresAt.getTime() - Date.now()) / (60 * 1000)));
 
   try {
     await sendMail({
       from: settings ? fromAddress(settings) : { name: 'Stockly', address: FROM_ADDRESS },
       to,
-      subject: `Your confirmation code for PO-${poNumber}: ${code}`,
-      html: `
-        <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;max-width:480px;margin:0 auto;padding:28px 24px;">
-          <p style="margin:0 0 14px;font-size:14px;color:#0f172a;">Enter this code to confirm purchase order <strong>PO-${poNumber}</strong> from ${storeName.replace(/[<>&"]/g, '')}:</p>
-          <div style="font-size:30px;font-weight:800;letter-spacing:0.18em;color:#0f172a;background:#f1f5f9;border-radius:10px;padding:16px;text-align:center;">${code}</div>
-          <p style="margin:14px 0 0;font-size:12.5px;color:#64748b;">This code expires in ${minutes} minutes. If you didn&rsquo;t request it, you can ignore this email — nothing will be confirmed.</p>
-        </div>`,
-      text: `Your confirmation code for PO-${poNumber} is ${code}. It expires in ${minutes} minutes.`,
+      subject: `Confirmation code for Purchase Order PO-${poNumber}`,
+      html: `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>PO Confirmation Code</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f8fafc;padding:32px 16px;">
+  <tr>
+    <td align="center">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:500px;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0;box-shadow:0 4px 12px rgba(0,0,0,0.05);">
+        <tr>
+          <td style="padding:28px 32px;background:#4f46e5;color:#ffffff;">
+            <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;opacity:0.85;margin-bottom:6px;">Purchase Order Verification</div>
+            <div style="font-size:22px;font-weight:800;letter-spacing:-0.02em;">Confirm PO-${poNumber}</div>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:28px 32px 20px;">
+            <p style="margin:0 0 16px;font-size:14.5px;color:#1e293b;line-height:1.6;">Enter this verification code to confirm purchase order <strong>PO-${poNumber}</strong> from <strong>${cleanStoreName}</strong>:</p>
+            <div style="font-size:32px;font-weight:800;letter-spacing:0.2em;color:#0f172a;background:#f1f5f9;border:1px dashed #cbd5e1;border-radius:8px;padding:18px;text-align:center;margin:16px 0;">${code}</div>
+            <p style="margin:16px 0 0;font-size:13px;color:#64748b;line-height:1.5;">This code expires in <strong>${minutes} minutes</strong>. If you did not request it, you can safely ignore this email.</p>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:20px 32px;background:#f8fafc;border-top:1px solid #e2e8f0;text-align:center;font-size:12px;color:#94a3b8;line-height:1.5;">
+            Sent by Stockly on behalf of ${cleanStoreName} &middot; <a href="mailto:info@nazmulcodes.org" style="color:#6366f1;text-decoration:none;">Support</a>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+</body>
+</html>`,
+      text: `Your confirmation code for PO-${poNumber} from ${cleanStoreName} is ${code}. It expires in ${minutes} minutes.`,
     });
     return true;
   } catch (err) {

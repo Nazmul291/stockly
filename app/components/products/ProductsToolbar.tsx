@@ -4,6 +4,7 @@ import { canUseFeature } from "../../lib/plan-limits";
 
 const FILTER_TABS = [
   { key: "all",           label: "All Products" },
+  { key: "critical",      label: "Critical ⚠️" },
   { key: "out_of_stock",  label: "Out of Stock" },
   { key: "low_stock",     label: "Low Stock" },
   { key: "dead_stock",    label: "Dead Stock" },

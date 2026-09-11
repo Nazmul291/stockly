@@ -5,7 +5,7 @@ import { getShopAiDailyUsage, recordAiTokenUsage } from "../lib/ai-usage.server"
 import prisma from "../db.server";
 
 const API_BASE = "https://generativelanguage.googleapis.com/v1beta";
-const MODEL = process.env.GEMINI_MODEL ?? "gemini-3.6-flash";
+const MODEL = process.env.GEMINI_MODEL ?? "gemini-3.8-flash";
 
 export type PoItemSummary = {
   title: string;
@@ -84,6 +84,20 @@ function cleanGeneratedSupplierNote(rawText: string | undefined | null, fallback
   // If the result degraded or is too short (< 25 chars), safely use fallback
   if (text.length < 25) {
     return fallback;
+  }
+
+  // Guard against broken/clipped words at the end of generation:
+  // If text does not end with terminal punctuation (. ! ? " '),
+  // trim back to the last complete sentence ending if available.
+  if (!/[.!?]["'“”]?$/.test(text)) {
+    const lastPunctuation = Math.max(text.lastIndexOf("."), text.lastIndexOf("!"), text.lastIndexOf("?"));
+    if (lastPunctuation > 25) {
+      text = text.slice(0, lastPunctuation + 1).trim();
+    } else {
+      // If no earlier punctuation exists and last word might be chopped, ensure it ends cleanly
+      text = text.replace(/\s+[a-zA-Z]{1,4}$/, ""); // remove trailing tiny broken fragment
+      text = text.trim() + ".";
+    }
   }
 
   return text;
@@ -228,7 +242,7 @@ Respond ONLY with a JSON array of short string tags (1-2 words each, e.g. ["Rush
             generationConfig: {
               temperature: 0.2,
               responseMimeType: "application/json",
-              maxOutputTokens: 200,
+              maxOutputTokens: 500,
             },
           }),
         });
@@ -300,12 +314,13 @@ Requirements:
 - Mention receipt confirmation, estimated production/fulfillment timeline, and dispatch date.
 - Explicitly instruct quality inspection (QC) and proper packaging with scannable barcode labels.
 - Reference the payment terms and PO reference if provided.
+- CRITICAL: Always output complete, grammatically sound sentences. Never truncate or stop mid-word or mid-sentence. Always end with proper terminal punctuation.
 - Do NOT include any email salutations (e.g. 'Dear Supplier'), sign-offs (e.g. 'Sincerely'), bullet points, markdown formatting, or meta-commentary. Output ONLY the note body.`;
 
     const systemInstruction = {
       parts: [
         {
-          text: "You are a professional B2B procurement specialist drafting formal Purchase Order notes to suppliers. You always write clear, polite, and actionable business notes in standard plain English. Never output reasoning, task checklists, headers, bullet lists, markdown asterisks, or meta commentary (e.g. never say 'Count & Requirements:', 'Sentences:', or 'Note:'). Output strictly and solely the final plain text note.",
+          text: "You are a professional B2B procurement specialist drafting formal Purchase Order notes to suppliers. You always write clear, polite, complete, and actionable business notes in standard plain English. Never output reasoning, task checklists, headers, bullet lists, markdown asterisks, or meta commentary (e.g. never say 'Count & Requirements:', 'Sentences:', or 'Note:'). Never leave broken or unfinished sentences or words. Output strictly and solely the final plain text note.",
         },
       ],
     };
@@ -319,7 +334,7 @@ Requirements:
           contents: [{ role: "user", parts: [{ text: prompt }] }],
           generationConfig: {
             temperature: 0.25,
-            maxOutputTokens: 600,
+            maxOutputTokens: 1200,
           },
         }),
       });

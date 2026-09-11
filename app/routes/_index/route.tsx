@@ -14,8 +14,6 @@ import { LandingFinalCta } from "../../components/landing/LandingFinalCta";
 import { LandingFooter } from "../../components/landing/LandingFooter";
 import { MarketingChatWidget } from "../../components/landing/MarketingChatWidget";
 
-import type { LinksFunction } from "react-router";
-
 import indexStyles from "./styles.css?url";
 import chromeStyles from "../../styles/site-chrome.css?url";
 
