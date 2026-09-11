@@ -29,7 +29,7 @@ import { purchaseOrderConfirmUrl, confirmationDeadline, DEFAULT_CONFIRM_DAYS } f
 // Resend HTTP API — sends over port 443 (HTTPS), immune to VPS firewall
 // blocks on SMTP ports 465/587. RESEND_API_KEY set in Coolify env vars.
 const resend = new Resend(process.env.RESEND_API_KEY);
-const FROM_ADDRESS = process.env.EMAIL_FROM || 'noreply@nazmulcodes.org';
+const FROM_ADDRESS = process.env.EMAIL_FROM || 'stockly@nazmulcodes.org';
 
 // Thin wrapper that maps nodemailer-style options to Resend's API so every
 // call site reads identically to the old transporter.sendMail() calls.
