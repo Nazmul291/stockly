@@ -109,9 +109,9 @@ export async function generatePurchaseOrderPdf(data: PurchaseOrderPdfData): Prom
         margin: 40,
         size: "A4",
         info: {
-          Title: `Purchase Order #${data.poNumber}`,
+          Title: `Purchase Order #${String(data.poNumber).padStart(4, "0")}`,
           Author: data.store.brandSenderName || data.store.name || "Stockly",
-          Subject: `Purchase Order PO-#${data.poNumber}`,
+          Subject: `Purchase Order PO-${String(data.poNumber).padStart(4, "0")}`,
           Keywords: "Purchase Order, Inventory, Stockly",
         },
       });
@@ -131,22 +131,38 @@ export async function generatePurchaseOrderPdf(data: PurchaseOrderPdfData): Prom
       const rightMargin = 555;
       const pageWidth = rightMargin - leftMargin;
 
-      // ── Header Section ──────────────────────────────────────────
-      let y = 40;
+      // ── Centered Header Title ───────────────────────────────────
+      const formattedPoNumber = String(data.poNumber).padStart(4, "0");
+
+      let y = 38;
+      doc
+        .fontSize(21)
+        .font("Helvetica-Bold")
+        .fillColor(accentColor)
+        .text("PURCHASE ORDER", leftMargin, y, { width: pageWidth, align: "center", characterSpacing: 1.5 });
+      y += 28;
+
+      // Subtle divider under title
+      doc.moveTo(leftMargin, y).lineTo(rightMargin, y).strokeColor(borderColor).lineWidth(0.75).stroke();
+      y += 14;
+
+      // ── Company Info (Left) & PO Metadata (Right) ───────────────
+      const headerBlockY = y;
 
       // Left: Company Information
       const storeName = data.store.brandSenderName || data.store.name || "Store";
-      doc.fontSize(18).font("Helvetica-Bold").fillColor(primaryColor).text(storeName, leftMargin, y);
-      y += 22;
+      let storeY = headerBlockY;
+      doc.fontSize(13).font("Helvetica-Bold").fillColor(primaryColor).text(storeName, leftMargin, storeY, { width: 250 });
+      storeY += 17;
 
-      doc.fontSize(9).font("Helvetica").fillColor(secondaryColor);
+      doc.fontSize(8.5).font("Helvetica").fillColor(secondaryColor);
       if (data.store.email) {
-        doc.text(`Email: ${data.store.email}`, leftMargin, y);
-        y += 13;
+        doc.text(`Email: ${data.store.email}`, leftMargin, storeY, { width: 250 });
+        storeY += 12;
       }
       if (data.store.phone) {
-        doc.text(`Phone: ${data.store.phone}`, leftMargin, y);
-        y += 13;
+        doc.text(`Phone: ${data.store.phone}`, leftMargin, storeY, { width: 250 });
+        storeY += 12;
       }
       if (data.store.address) {
         const addrStr =
@@ -162,23 +178,27 @@ export async function generatePurchaseOrderPdf(data: PurchaseOrderPdfData): Prom
                 .filter(Boolean)
                 .join(", ");
         if (addrStr) {
-          doc.text(addrStr, leftMargin, y, { width: 220 });
-          y += 13;
+          doc.text(addrStr, leftMargin, storeY, { width: 250 });
+          storeY += 12;
         }
       }
 
-      // Right: Purchase Order Header
-      const rightColX = 360;
-      doc.fontSize(22).font("Helvetica-Bold").fillColor(accentColor).text("PURCHASE ORDER", rightColX, 40, { align: "right" });
-      
-      let metaY = 68;
-      const metaRow = (label: string, value: string) => {
-        doc.fontSize(9).font("Helvetica-Bold").fillColor(secondaryColor).text(label, rightColX, metaY, { width: 90, align: "left" });
-        doc.fontSize(9).font("Helvetica").fillColor(primaryColor).text(value, rightColX + 90, metaY, { width: 105, align: "right" });
-        metaY += 14;
+      // Right: Purchase Order Metadata
+      const rightColX = 330;
+      const rightColWidth = rightMargin - rightColX;
+      let metaY = headerBlockY;
+
+      const metaRow = (label: string, value: string, isHighlight = false) => {
+        doc.fontSize(8.5).font("Helvetica-Bold").fillColor(secondaryColor).text(label, rightColX, metaY, { width: 95, align: "left" });
+        doc
+          .fontSize(8.5)
+          .font(isHighlight ? "Helvetica-Bold" : "Helvetica")
+          .fillColor(isHighlight ? accentColor : primaryColor)
+          .text(value, rightColX + 95, metaY, { width: rightColWidth - 95, align: "right" });
+        metaY += 13;
       };
 
-      metaRow("PO Number:", `#${data.poNumber}`);
+      metaRow("PO Number:", `#${formattedPoNumber}`, true);
       if (data.referenceNumber) {
         metaRow("Ref Number:", data.referenceNumber);
       }
@@ -191,9 +211,9 @@ export async function generatePurchaseOrderPdf(data: PurchaseOrderPdfData): Prom
         metaRow("Payment Terms:", data.terms || data.supplier?.paymentTerms || "—");
       }
 
-      y = Math.max(y + 10, metaY + 15);
+      y = Math.max(storeY, metaY) + 14;
 
-      // Divider line
+      // Divider line before vendor & shipping blocks
       doc.moveTo(leftMargin, y).lineTo(rightMargin, y).strokeColor(borderColor).lineWidth(1).stroke();
       y += 16;
 

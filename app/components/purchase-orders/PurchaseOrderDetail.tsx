@@ -446,7 +446,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
       const blobUrl = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = blobUrl;
-      a.download = `PO-${po.poNumber}.pdf`;
+      a.download = `PO-${String(po.poNumber).padStart(4, "0")}.pdf`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);

@@ -1324,7 +1324,7 @@ export async function sendPurchaseOrderEmail(shop: string, purchaseOrderId: stri
 
     attachments = [
       {
-        filename: `PO-${po.poNumber}.pdf`,
+        filename: `PO-${String(po.poNumber).padStart(4, "0")}.pdf`,
         content: pdfBuffer,
       },
     ];

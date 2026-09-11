@@ -573,7 +573,8 @@ export async function getSupervisedReorderGroups(
 
 async function nextPoNumber(tx: Prisma.TransactionClient, shop: string): Promise<number> {
   const max = await tx.purchaseOrder.aggregate({ where: { shop }, _max: { poNumber: true } });
-  return (max._max.poNumber ?? 0) + 1;
+  const currentMax = max._max.poNumber ?? 0;
+  return currentMax < 1000 ? 1000 : currentMax + 1;
 }
 
 export type ProductPickerRow = {
