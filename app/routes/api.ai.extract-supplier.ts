@@ -101,6 +101,73 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     ? currentUsage
     : await recordAiTokenUsage(shop, 500, plan);
 
+  // Check if the extracted supplier matches an existing supplier in the DB
+  const existingSuppliers = await prisma.supplier.findMany({
+    where: { shop },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      phone: true,
+      contactName: true,
+      website: true,
+      leadTimeDays: true,
+      paymentTerms: true,
+      currency: true,
+    },
+  });
+
+  const extractedName = extractionResult.supplier.name?.trim().toLowerCase() || "";
+  const extractedDomain = extractionResult.supplier.website || extractionResult.supplier.platformUrl
+    ? (() => {
+        try {
+          const raw = extractionResult.supplier.website || extractionResult.supplier.platformUrl || "";
+          const u = new URL(raw.startsWith("http") ? raw : `https://${raw}`);
+          return u.hostname.replace(/^www\./, "").toLowerCase();
+        } catch {
+          return "";
+        }
+      })()
+    : "";
+
+  let matchedExistingSupplier: (typeof existingSuppliers)[0] | null = null;
+
+  for (const s of existingSuppliers) {
+    const sName = s.name.trim().toLowerCase();
+    // 1. Exact name match (case insensitive)
+    if (sName === extractedName) {
+      matchedExistingSupplier = s;
+      break;
+    }
+    // 2. Matching email
+    if (
+      s.email &&
+      extractionResult.supplier.email &&
+      s.email.trim().toLowerCase() === extractionResult.supplier.email.trim().toLowerCase()
+    ) {
+      matchedExistingSupplier = s;
+      break;
+    }
+    // 3. Domain match
+    if (extractedDomain && s.website) {
+      try {
+        const sDomain = new URL(s.website.startsWith("http") ? s.website : `https://${s.website}`).hostname.replace(/^www\./, "").toLowerCase();
+        if (sDomain === extractedDomain) {
+          matchedExistingSupplier = s;
+          break;
+        }
+      } catch {}
+    }
+    // 4. Substring name match if meaningful length (> 4 chars)
+    if (
+      extractedName.length > 4 &&
+      (sName.includes(extractedName) || extractedName.includes(sName))
+    ) {
+      matchedExistingSupplier = s;
+      break;
+    }
+  }
+
   // If auto-apply was requested
   let linkInfo: { supplierId: string; supplierName: string; updatedVariantsCount: number } | null = null;
   if (body.apply) {
@@ -120,7 +187,11 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     confidence: extractionResult.confidence,
     matchedMetafields: extractionResult.matchedMetafields,
     supplier: extractionResult.supplier,
-    explanation: extractionResult.explanation,
+    isExisting: Boolean(matchedExistingSupplier),
+    matchedExistingSupplier,
+    explanation: matchedExistingSupplier
+      ? `Detected existing supplier "${matchedExistingSupplier.name}" from your database.`
+      : extractionResult.explanation,
     usage: updatedUsage,
     applied: Boolean(linkInfo),
     linkInfo,

@@ -1051,6 +1051,7 @@ export async function sendSupplierConfirmCodeEmail(
   const settings = await prisma.storeSettings.findUnique({ where: { shop } });
   const storeName = settings?.brandSenderName || shop.replace('.myshopify.com', '');
   const cleanStoreName = storeName.replace(/[<>&"]/g, '');
+  const minutes = Math.max(1, Math.round((expiresAt.getTime() - Date.now()) / (60 * 1000)));
 
   try {
     await sendMail({

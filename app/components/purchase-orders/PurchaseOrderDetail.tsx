@@ -420,9 +420,13 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
     "COD",
   ];
 
+  const [pendingAiNote, setPendingAiNote] = useState<string | null>(null);
+  const [pendingSuggestedTags, setPendingSuggestedTags] = useState<string[] | null>(null);
+
   async function handleAiGenerateSupplierNote() {
     setGeneratingNote(true);
     setPoAiMsg(null);
+    setPendingAiNote(null);
     try {
       const res = await fetch("/api/ai-po-assistant", {
         method: "POST",
@@ -450,8 +454,8 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
         return;
       }
       if (data.note) {
-        setSupplierNote(data.note);
-        setPoAiMsg({ type: "success", text: "✨ Generated professional supplier note!" });
+        setPendingAiNote(data.note);
+        setPoAiMsg({ type: "info", text: "✨ Generated note preview ready. Click Accept & Insert below." });
       }
     } catch {
       setPoAiMsg({ type: "error", text: "Network error contacting AI assistant." });
@@ -463,6 +467,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
   async function handleAiSuggestTags() {
     setSuggestingTags(true);
     setPoAiMsg(null);
+    setPendingSuggestedTags(null);
     try {
       const res = await fetch("/api/ai-po-assistant", {
         method: "POST",
@@ -488,10 +493,8 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
         return;
       }
       if (data.tags && Array.isArray(data.tags)) {
-        const current = tagsInput ? tagsInput.split(",").map((t) => t.trim()).filter(Boolean) : [];
-        const merged = Array.from(new Set([...current, ...data.tags]));
-        setTagsInput(merged.join(", "));
-        setPoAiMsg({ type: "success", text: `✨ Added ${data.tags.length} smart tag(s)!` });
+        setPendingSuggestedTags(data.tags);
+        setPoAiMsg({ type: "info", text: `✨ Suggested ${data.tags.length} smart tag(s). Click Accept & Add below.` });
       }
     } catch {
       setPoAiMsg({ type: "error", text: "Network error suggesting tags." });
@@ -1058,6 +1061,68 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                   {generatingNote ? "Generating Note…" : "Auto-Generate with AI"}
                 </button>
               </div>
+
+              {pendingAiNote && (
+                <div
+                  style={{
+                    background: "linear-gradient(135deg, #f0fdf4 0%, #ecfdf5 100%)",
+                    border: "1px solid #86efac",
+                    borderRadius: 8,
+                    padding: "10px 14px",
+                    marginBottom: 10,
+                    boxShadow: "0 1px 3px rgba(0,0,0,0.03)",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: "#166534", display: "flex", alignItems: "center", gap: 5 }}>
+                      <img src="/stockly-ai-logo.png" alt="AI" style={{ width: 13, height: 13, objectFit: "contain" }} />
+                      AI Generated Note Preview
+                    </span>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSupplierNote(pendingAiNote);
+                          setPendingAiNote(null);
+                          setPoAiMsg({ type: "success", text: "✓ Note inserted into purchase order." });
+                        }}
+                        style={{
+                          background: "#16a34a",
+                          color: "#fff",
+                          border: "none",
+                          borderRadius: 6,
+                          padding: "4px 11px",
+                          fontSize: 11.5,
+                          fontWeight: 600,
+                          cursor: "pointer",
+                          boxShadow: "0 1px 2px rgba(22,163,74,0.2)",
+                        }}
+                      >
+                        Accept & Insert
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPendingAiNote(null)}
+                        style={{
+                          background: "#fff",
+                          color: "#4b5563",
+                          border: "1px solid #d1d5db",
+                          borderRadius: 6,
+                          padding: "4px 9px",
+                          fontSize: 11.5,
+                          cursor: "pointer",
+                        }}
+                      >
+                        Discard
+                      </button>
+                    </div>
+                  </div>
+                  <div style={{ fontSize: 12.5, color: "#1e293b", background: "#fff", padding: "8px 12px", borderRadius: 6, border: "1px solid #bbf7d0", lineHeight: 1.45 }}>
+                    {pendingAiNote}
+                  </div>
+                </div>
+              )}
+
               <textarea
                 rows={3}
                 maxLength={5000}
@@ -1130,6 +1195,85 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                   {suggestingTags ? "Suggesting Tags…" : "AI Suggest Tags"}
                 </button>
               </div>
+
+              {pendingSuggestedTags && pendingSuggestedTags.length > 0 && (
+                <div
+                  style={{
+                    background: "linear-gradient(135deg, #fdf4ff 0%, #fae8ff 100%)",
+                    border: "1px solid #f0abfc",
+                    borderRadius: 8,
+                    padding: "10px 14px",
+                    marginBottom: 10,
+                    boxShadow: "0 1px 3px rgba(0,0,0,0.03)",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: "#86198f", display: "flex", alignItems: "center", gap: 5 }}>
+                      <img src="/stockly-ai-logo.png" alt="AI" style={{ width: 13, height: 13, objectFit: "contain" }} />
+                      Suggested Smart Tags
+                    </span>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const current = tagsInput ? tagsInput.split(",").map((t) => t.trim()).filter(Boolean) : [];
+                          const merged = Array.from(new Set([...current, ...pendingSuggestedTags]));
+                          setTagsInput(merged.join(", "));
+                          setPoAiMsg({ type: "success", text: `✓ Added ${pendingSuggestedTags.length} tag(s).` });
+                          setPendingSuggestedTags(null);
+                        }}
+                        style={{
+                          background: "#a21caf",
+                          color: "#fff",
+                          border: "none",
+                          borderRadius: 6,
+                          padding: "4px 11px",
+                          fontSize: 11.5,
+                          fontWeight: 600,
+                          cursor: "pointer",
+                          boxShadow: "0 1px 2px rgba(162,28,175,0.2)",
+                        }}
+                      >
+                        Accept & Add
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPendingSuggestedTags(null)}
+                        style={{
+                          background: "#fff",
+                          color: "#4b5563",
+                          border: "1px solid #d1d5db",
+                          borderRadius: 6,
+                          padding: "4px 9px",
+                          fontSize: 11.5,
+                          cursor: "pointer",
+                        }}
+                      >
+                        Discard
+                      </button>
+                    </div>
+                  </div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                    {pendingSuggestedTags.map((t) => (
+                      <span
+                        key={t}
+                        style={{
+                          background: "#fff",
+                          border: "1px solid #e879f9",
+                          borderRadius: 12,
+                          padding: "2px 8px",
+                          fontSize: 11.5,
+                          color: "#701a75",
+                          fontWeight: 500,
+                        }}
+                      >
+                        {t}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <input
                 type="text"
                 placeholder="Comma separated e.g. Rush, Restock"

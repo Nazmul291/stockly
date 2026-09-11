@@ -315,6 +315,16 @@ export function CreatePurchaseOrderModal({
   const [pickerOpen, setPickerOpen] = useState(false);
 
   const [detectingUrl, setDetectingUrl] = useState(false);
+  const [pendingPlatformUrlData, setPendingPlatformUrlData] = useState<{ cleanUrl: string; platformName: string | null } | null>(null);
+
+  const [detectingSupplier, setDetectingSupplier] = useState(false);
+  const [supplierDetectMsg, setSupplierDetectMsg] = useState<{ type: "success" | "error" | "info"; text: string } | null>(null);
+  const [pendingSupplierData, setPendingSupplierData] = useState<{
+    supplier: any;
+    matchedExistingSupplier?: any | null;
+    isExisting: boolean;
+  } | null>(null);
+
   const [aiTokensPercentUsed, setAiTokensPercentUsed] = useState<number | null>(null);
   const [aiDetectMsg, setAiDetectMsg] = useState<{ type: "success" | "error" | "info"; text: string } | null>(null);
 
@@ -369,6 +379,7 @@ export function CreatePurchaseOrderModal({
 
     setDetectingUrl(true);
     setAiDetectMsg(null);
+    setPendingPlatformUrlData(null);
     try {
       const res = await fetch("/api/ai/extract-supplier", {
         method: "POST",
@@ -390,13 +401,13 @@ export function CreatePurchaseOrderModal({
 
       const extractedUrl = data.supplier?.platformUrl || data.supplier?.website || "";
       if (extractedUrl) {
-        handlePlatformUrlChange(extractedUrl);
-        if (data.supplier?.platformName) {
-          setPlatformName(data.supplier.platformName);
-        }
+        setPendingPlatformUrlData({
+          cleanUrl: extractedUrl,
+          platformName: data.supplier?.platformName || null,
+        });
         setAiDetectMsg({
-          type: "success",
-          text: `✨ Detected product link (${data.supplier?.platformName || "Platform"}) from product metadata!`,
+          type: "info",
+          text: `✨ Detected ${data.supplier?.platformName || "Platform"} link. Review and accept below to apply.`,
         });
       } else if (data.supplier?.name) {
         setAiDetectMsg({
@@ -416,8 +427,63 @@ export function CreatePurchaseOrderModal({
     }
   }
 
+  async function handleAiDetectSupplier() {
+    if (!activeProductId) {
+      setSupplierDetectMsg({ type: "info", text: "Please select a product first to detect its supplier." });
+      return;
+    }
+
+    setDetectingSupplier(true);
+    setSupplierDetectMsg(null);
+    setPendingSupplierData(null);
+    try {
+      const res = await fetch("/api/ai/extract-supplier", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productId: activeProductId }),
+      });
+      const data = await res.json();
+      if (data.usage?.percentUsed != null) {
+        setAiTokensPercentUsed(data.usage.percentUsed);
+      }
+      if (!res.ok || data.error) {
+        if (data.quotaExceeded || data.error === "AI_DAILY_LIMIT_REACHED") {
+          setSupplierDetectMsg({ type: "error", text: data.explanation || "Today's AI daily token limit reached. Resets at 00:00 UTC." });
+        } else {
+          setSupplierDetectMsg({ type: "error", text: data.explanation || data.error || "Failed to detect supplier with AI." });
+        }
+        return;
+      }
+
+      if (data.hasSupplier && data.supplier?.name) {
+        setPendingSupplierData({
+          supplier: data.supplier,
+          matchedExistingSupplier: data.matchedExistingSupplier || null,
+          isExisting: Boolean(data.isExisting),
+        });
+        setSupplierDetectMsg({
+          type: "info",
+          text: data.isExisting
+            ? `✨ Matched existing supplier "${data.matchedExistingSupplier?.name}". Click Accept to select.`
+            : `✨ Detected supplier "${data.supplier.name}". Click Accept to pre-fill.`,
+        });
+      } else {
+        setSupplierDetectMsg({
+          type: "info",
+          text: "No supplier details found in this product's metafields.",
+        });
+      }
+    } catch (err) {
+      setSupplierDetectMsg({ type: "error", text: err instanceof Error ? err.message : "Network error during AI detection." });
+    } finally {
+      setDetectingSupplier(false);
+    }
+  }
+
   const [generatingNote, setGeneratingNote] = useState(false);
+  const [pendingAiNote, setPendingAiNote] = useState<string | null>(null);
   const [suggestingTags, setSuggestingTags] = useState(false);
+  const [pendingSuggestedTags, setPendingSuggestedTags] = useState<string[] | null>(null);
   const [poAiMsg, setPoAiMsg] = useState<{ type: "success" | "error" | "info"; text: string } | null>(null);
 
   const TERMS_PRESETS = [
@@ -436,6 +502,7 @@ export function CreatePurchaseOrderModal({
 
     setGeneratingNote(true);
     setPoAiMsg(null);
+    setPendingAiNote(null);
     try {
       const res = await fetch("/api/ai-po-assistant", {
         method: "POST",
@@ -467,8 +534,8 @@ export function CreatePurchaseOrderModal({
         return;
       }
       if (data.note) {
-        setSupplierNote(data.note);
-        setPoAiMsg({ type: "success", text: "✨ Generated professional supplier note!" });
+        setPendingAiNote(data.note);
+        setPoAiMsg({ type: "info", text: "✨ Generated note preview ready. Click Accept & Insert below." });
       }
     } catch (err) {
       setPoAiMsg({ type: "error", text: "Network error while contacting AI assistant." });
@@ -483,6 +550,7 @@ export function CreatePurchaseOrderModal({
 
     setSuggestingTags(true);
     setPoAiMsg(null);
+    setPendingSuggestedTags(null);
     try {
       const res = await fetch("/api/ai-po-assistant", {
         method: "POST",
@@ -511,10 +579,8 @@ export function CreatePurchaseOrderModal({
         return;
       }
       if (data.tags && Array.isArray(data.tags)) {
-        const current = tagsInput ? tagsInput.split(",").map((t) => t.trim()).filter(Boolean) : [];
-        const merged = Array.from(new Set([...current, ...data.tags]));
-        setTagsInput(merged.join(", "));
-        setPoAiMsg({ type: "success", text: `✨ Added ${data.tags.length} smart tag(s)!` });
+        setPendingSuggestedTags(data.tags);
+        setPoAiMsg({ type: "info", text: `✨ Suggested ${data.tags.length} smart tag(s). Click Accept & Add below.` });
       }
     } catch (err) {
       setPoAiMsg({ type: "error", text: "Network error while suggesting tags." });
@@ -819,7 +885,30 @@ export function CreatePurchaseOrderModal({
               {/* Supplier + Location + Currency */}
               <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr 0.9fr", gap: 10, marginBottom: 10 }}>
                 <div>
-                  <label style={{ display: "block", fontSize: 12, fontWeight: 500, color: "#6b7280", marginBottom: 4 }}>Supplier</label>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+                    <label style={{ fontSize: 12, fontWeight: 500, color: "#6b7280", margin: 0 }}>Supplier</label>
+                    <button
+                      type="button"
+                      onClick={handleAiDetectSupplier}
+                      disabled={detectingSupplier || !activeProductId}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 4,
+                        fontSize: 11,
+                        fontWeight: 600,
+                        color: activeProductId ? "#047857" : "#9ca3af",
+                        background: activeProductId ? "#ecfdf5" : "#f3f4f6",
+                        border: `1px solid ${activeProductId ? "#a7f3d0" : "#e5e7eb"}`,
+                        borderRadius: 12,
+                        padding: "2px 8px",
+                        cursor: detectingSupplier || !activeProductId ? "not-allowed" : "pointer",
+                      }}
+                    >
+                      <img src="/stockly-ai-logo.png" alt="AI" style={{ width: 12, height: 12, objectFit: "contain" }} />
+                      {detectingSupplier ? "Detecting…" : "Detect with AI"}
+                    </button>
+                  </div>
                   <select
                     value={showNewSupplierForm ? NEW_SUPPLIER : supplierId}
                     onChange={(e) => handleSupplierChange(e.target.value)}
@@ -859,6 +948,121 @@ export function CreatePurchaseOrderModal({
                   </select>
                 </div>
               </div>
+
+              {supplierDetectMsg && (
+                <div
+                  style={{
+                    background: supplierDetectMsg.type === "success" ? "#ecfdf5" : supplierDetectMsg.type === "error" ? "#fef2f2" : "#f0fdf4",
+                    border: `1px solid ${supplierDetectMsg.type === "success" ? "#a7f3d0" : supplierDetectMsg.type === "error" ? "#fca5a5" : "#bbf7d0"}`,
+                    borderRadius: 6,
+                    padding: "6px 10px",
+                    marginBottom: 10,
+                    fontSize: 12,
+                    color: supplierDetectMsg.type === "error" ? "#991b1b" : "#166534",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                  }}
+                >
+                  <span>{supplierDetectMsg.text}</span>
+                  <button
+                    type="button"
+                    onClick={() => setSupplierDetectMsg(null)}
+                    style={{ background: "none", border: "none", cursor: "pointer", color: "inherit", fontSize: 14, padding: 0 }}
+                  >
+                    ✕
+                  </button>
+                </div>
+              )}
+
+              {pendingSupplierData && (
+                <div
+                  style={{
+                    background: "linear-gradient(135deg, #f0fdf4 0%, #ecfdf5 100%)",
+                    border: "1px solid #86efac",
+                    borderRadius: 8,
+                    padding: "10px 14px",
+                    marginBottom: 12,
+                    boxShadow: "0 1px 3px rgba(0,0,0,0.03)",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: "#166534", display: "flex", alignItems: "center", gap: 5 }}>
+                      <img src="/stockly-ai-logo.png" alt="AI" style={{ width: 13, height: 13, objectFit: "contain" }} />
+                      {pendingSupplierData.isExisting ? "Detected Existing Supplier" : "Detected Supplier from Product"}
+                    </span>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (pendingSupplierData.matchedExistingSupplier) {
+                            const s = pendingSupplierData.matchedExistingSupplier;
+                            setSupplierIdOverride(s.id);
+                            setShowNewSupplierForm(false);
+                            if (s.paymentTerms && !terms) setTerms(s.paymentTerms);
+                            if (s.currency && !currency) setCurrency(s.currency);
+                          } else if (pendingSupplierData.supplier) {
+                            const s = pendingSupplierData.supplier;
+                            setShowNewSupplierForm(true);
+                            setNewSupplierName(s.name || "");
+                            setNewSupplierEmail(s.email || "");
+                            setNewSupplierPhone(s.phone || "");
+                            setNewSupplierWebsite(s.website || s.platformUrl || "");
+                            setNewSupplierContactName(s.contactName || "");
+                            setNewSupplierLeadTime(s.leadTimeDays ? String(s.leadTimeDays) : "");
+                            if (s.paymentTerms) setNewSupplierPaymentTerms(s.paymentTerms);
+                          }
+                          setSupplierDetectMsg({
+                            type: "success",
+                            text: pendingSupplierData.isExisting
+                              ? `✓ Selected existing supplier "${pendingSupplierData.matchedExistingSupplier?.name}".`
+                              : `✓ Pre-filled new supplier "${pendingSupplierData.supplier?.name}". You can review or edit details below.`,
+                          });
+                          setPendingSupplierData(null);
+                        }}
+                        style={{
+                          background: "#16a34a",
+                          color: "#fff",
+                          border: "none",
+                          borderRadius: 6,
+                          padding: "4px 11px",
+                          fontSize: 11.5,
+                          fontWeight: 600,
+                          cursor: "pointer",
+                          boxShadow: "0 1px 2px rgba(22,163,74,0.2)",
+                        }}
+                      >
+                        {pendingSupplierData.isExisting ? "Accept & Select" : "Accept & Pre-fill"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPendingSupplierData(null)}
+                        style={{
+                          background: "#fff",
+                          color: "#4b5563",
+                          border: "1px solid #d1d5db",
+                          borderRadius: 6,
+                          padding: "4px 9px",
+                          fontSize: 11.5,
+                          cursor: "pointer",
+                        }}
+                      >
+                        Discard
+                      </button>
+                    </div>
+                  </div>
+                  <div style={{ fontSize: 12, color: "#1e293b", background: "#fff", padding: "8px 10px", borderRadius: 6, border: "1px solid #bbf7d0" }}>
+                    <div style={{ fontWeight: 600, color: "#0f172a" }}>
+                      {pendingSupplierData.matchedExistingSupplier?.name || pendingSupplierData.supplier?.name}
+                    </div>
+                    <div style={{ fontSize: 11.5, color: "#475569", marginTop: 3 }}>
+                      {pendingSupplierData.isExisting
+                        ? "Matched with an existing supplier record in your database."
+                        : `Email: ${pendingSupplierData.supplier?.email || "None detected"} • Phone: ${pendingSupplierData.supplier?.phone || "None"} • Website: ${pendingSupplierData.supplier?.website || pendingSupplierData.supplier?.platformUrl || "None"}`}
+                    </div>
+                  </div>
+                </div>
+              )}
 
               <ShipToSection
                 defaultLocationName={locations.find((l) => l.id === locationId)?.name ?? null}
@@ -1093,6 +1297,73 @@ export function CreatePurchaseOrderModal({
                     >
                       ✕
                     </button>
+                  </div>
+                )}
+
+                {pendingPlatformUrlData && (
+                  <div
+                    style={{
+                      background: "linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%)",
+                      border: "1px solid #93c5fd",
+                      borderRadius: 8,
+                      padding: "10px 14px",
+                      marginBottom: 10,
+                      boxShadow: "0 1px 3px rgba(0,0,0,0.03)",
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                      <span style={{ fontSize: 12, fontWeight: 700, color: "#1e40af", display: "flex", alignItems: "center", gap: 5 }}>
+                        <img src="/stockly-ai-logo.png" alt="AI" style={{ width: 13, height: 13, objectFit: "contain" }} />
+                        Detected Sourcing Link ({pendingPlatformUrlData.platformName || "Platform"})
+                      </span>
+                      <div style={{ display: "flex", gap: 6 }}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handlePlatformUrlChange(pendingPlatformUrlData.cleanUrl);
+                            if (pendingPlatformUrlData.platformName) {
+                              setPlatformName(pendingPlatformUrlData.platformName);
+                            }
+                            setAiDetectMsg({
+                              type: "success",
+                              text: `✓ Applied ${pendingPlatformUrlData.platformName || "Platform"} product URL.`,
+                            });
+                            setPendingPlatformUrlData(null);
+                          }}
+                          style={{
+                            background: "#2563eb",
+                            color: "#fff",
+                            border: "none",
+                            borderRadius: 6,
+                            padding: "4px 11px",
+                            fontSize: 11.5,
+                            fontWeight: 600,
+                            cursor: "pointer",
+                            boxShadow: "0 1px 2px rgba(37,99,235,0.2)",
+                          }}
+                        >
+                          Accept & Apply
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPendingPlatformUrlData(null)}
+                          style={{
+                            background: "#fff",
+                            color: "#4b5563",
+                            border: "1px solid #d1d5db",
+                            borderRadius: 6,
+                            padding: "4px 9px",
+                            fontSize: 11.5,
+                            cursor: "pointer",
+                          }}
+                        >
+                          Discard
+                        </button>
+                      </div>
+                    </div>
+                    <div style={{ fontSize: 12, color: "#1e293b", background: "#fff", padding: "6px 10px", borderRadius: 6, border: "1px solid #bfdbfe", wordBreak: "break-all" }}>
+                      {pendingPlatformUrlData.cleanUrl}
+                    </div>
                   </div>
                 )}
 
@@ -1562,6 +1833,68 @@ export function CreatePurchaseOrderModal({
                     {generatingNote ? "Generating Note…" : "Auto-Generate with AI"}
                   </button>
                 </div>
+
+                {pendingAiNote && (
+                  <div
+                    style={{
+                      background: "linear-gradient(135deg, #f0fdf4 0%, #ecfdf5 100%)",
+                      border: "1px solid #86efac",
+                      borderRadius: 8,
+                      padding: "10px 14px",
+                      marginBottom: 10,
+                      boxShadow: "0 1px 3px rgba(0,0,0,0.03)",
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                      <span style={{ fontSize: 12, fontWeight: 700, color: "#166534", display: "flex", alignItems: "center", gap: 5 }}>
+                        <img src="/stockly-ai-logo.png" alt="AI" style={{ width: 13, height: 13, objectFit: "contain" }} />
+                        AI Generated Note Preview
+                      </span>
+                      <div style={{ display: "flex", gap: 6 }}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSupplierNote(pendingAiNote);
+                            setPendingAiNote(null);
+                            setPoAiMsg({ type: "success", text: "✓ Note inserted into purchase order." });
+                          }}
+                          style={{
+                            background: "#16a34a",
+                            color: "#fff",
+                            border: "none",
+                            borderRadius: 6,
+                            padding: "4px 11px",
+                            fontSize: 11.5,
+                            fontWeight: 600,
+                            cursor: "pointer",
+                            boxShadow: "0 1px 2px rgba(22,163,74,0.2)",
+                          }}
+                        >
+                          Accept & Insert
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPendingAiNote(null)}
+                          style={{
+                            background: "#fff",
+                            color: "#4b5563",
+                            border: "1px solid #d1d5db",
+                            borderRadius: 6,
+                            padding: "4px 9px",
+                            fontSize: 11.5,
+                            cursor: "pointer",
+                          }}
+                        >
+                          Discard
+                        </button>
+                      </div>
+                    </div>
+                    <div style={{ fontSize: 12.5, color: "#1e293b", background: "#fff", padding: "8px 12px", borderRadius: 6, border: "1px solid #bbf7d0", lineHeight: 1.45 }}>
+                      {pendingAiNote}
+                    </div>
+                  </div>
+                )}
+
                 <textarea
                   rows={3}
                   maxLength={5000}
@@ -1639,6 +1972,85 @@ export function CreatePurchaseOrderModal({
                     {suggestingTags ? "Suggesting Tags…" : "AI Suggest Tags"}
                   </button>
                 </div>
+
+                {pendingSuggestedTags && pendingSuggestedTags.length > 0 && (
+                  <div
+                    style={{
+                      background: "linear-gradient(135deg, #fdf4ff 0%, #fae8ff 100%)",
+                      border: "1px solid #f0abfc",
+                      borderRadius: 8,
+                      padding: "10px 14px",
+                      marginBottom: 10,
+                      boxShadow: "0 1px 3px rgba(0,0,0,0.03)",
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                      <span style={{ fontSize: 12, fontWeight: 700, color: "#86198f", display: "flex", alignItems: "center", gap: 5 }}>
+                        <img src="/stockly-ai-logo.png" alt="AI" style={{ width: 13, height: 13, objectFit: "contain" }} />
+                        Suggested Smart Tags
+                      </span>
+                      <div style={{ display: "flex", gap: 6 }}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const current = tagsInput ? tagsInput.split(",").map((t) => t.trim()).filter(Boolean) : [];
+                            const merged = Array.from(new Set([...current, ...pendingSuggestedTags]));
+                            setTagsInput(merged.join(", "));
+                            setPoAiMsg({ type: "success", text: `✓ Added ${pendingSuggestedTags.length} tag(s).` });
+                            setPendingSuggestedTags(null);
+                          }}
+                          style={{
+                            background: "#a21caf",
+                            color: "#fff",
+                            border: "none",
+                            borderRadius: 6,
+                            padding: "4px 11px",
+                            fontSize: 11.5,
+                            fontWeight: 600,
+                            cursor: "pointer",
+                            boxShadow: "0 1px 2px rgba(162,28,175,0.2)",
+                          }}
+                        >
+                          Accept & Add
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPendingSuggestedTags(null)}
+                          style={{
+                            background: "#fff",
+                            color: "#4b5563",
+                            border: "1px solid #d1d5db",
+                            borderRadius: 6,
+                            padding: "4px 9px",
+                            fontSize: 11.5,
+                            cursor: "pointer",
+                          }}
+                        >
+                          Discard
+                        </button>
+                      </div>
+                    </div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                      {pendingSuggestedTags.map((t) => (
+                        <span
+                          key={t}
+                          style={{
+                            background: "#fff",
+                            border: "1px solid #e879f9",
+                            borderRadius: 12,
+                            padding: "2px 8px",
+                            fontSize: 11.5,
+                            color: "#701a75",
+                            fontWeight: 500,
+                          }}
+                        >
+                          {t}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 <input
                   type="text"
                   placeholder="e.g. Rush Order, Q4 Restock, Fragile, Wholesale"

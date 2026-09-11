@@ -29,7 +29,7 @@ const API_BASE = "https://generativelanguage.googleapis.com/v1beta";
 // gemini-2.0-flash was retired — the API now answers requests for it with
 // "no longer available, use models/gemini-3.6-flash". Overridable so a future
 // model swap is a config change, not a code change.
-const MODEL = process.env.GEMINI_MODEL ?? "gemini-3.6-flash";
+const MODEL = process.env.GEMINI_MODEL ?? "gemini-3.8-flash";
 const CACHE_TTL_SECONDS = parseInt(process.env.GEMINI_CACHE_TTL_SECONDS ?? "86400", 10); // 24h
 
 // See the header note. Everything below (create, persist, reuse, daily

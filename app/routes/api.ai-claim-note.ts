@@ -4,7 +4,7 @@ import { getCachedSession } from "../lib/shop-cache.server";
 import { getShopAiDailyUsage, recordAiTokenUsage } from "../lib/ai-usage.server";
 
 const API_BASE = "https://generativelanguage.googleapis.com/v1beta";
-const MODEL = process.env.GEMINI_MODEL ?? "gemini-3.6-flash";
+const MODEL = process.env.GEMINI_MODEL ?? "gemini-3.8-flash";
 
 export type ClaimNoteRequest = {
   productTitle: string;
@@ -153,7 +153,7 @@ Rules:
         contents: [{ role: "user", parts: [{ text: prompt }] }],
         generationConfig: {
           temperature: 0.2,
-          maxOutputTokens: 300,
+          maxOutputTokens: 800,
         },
       }),
     });
