@@ -340,33 +340,9 @@ export async function sendLowStockAlert(
   const slackConfigured = !!(settings.slackNotifications && settings.slackWebhookUrl);
   const sendEmailSlackNow = settings.alertDeliveryMode !== "daily" && !settings.lowStockMuted;
 
-  if (emailConfigured && sendEmailSlackNow) {
-    const rawEmail = settings.notificationEmail || store.email;
-    if (rawEmail) {
-      const recipients = rawEmail.split(",").map((e) => e.trim()).filter(Boolean);
-      const succeeded: string[] = [];
-      for (const recipient of recipients) {
-        console.log(`[Notifications] Sending low stock email to ${recipient} for product ${product.title}`);
-        try {
-          await sendMail({
-            from: fromAddress(settings),
-            to: recipient,
-            subject: template.subject,
-            html: template.html,
-          });
-          console.log(`[Notifications] Low stock email sent OK to ${recipient}`);
-          succeeded.push(recipient);
-        } catch (err) {
-          console.error(`[Notifications] Low stock email failed to ${recipient}:`, err);
-        }
-      }
-      if (succeeded.length > 0) sentToEmail = succeeded.join(", ");
-    } else {
-      console.warn(`[Notifications] Low stock alert skipped — no recipient email set for ${store.shop}. Set a notification email in Settings.`);
-    }
-  } else {
-    console.log(`[Notifications] Email notifications disabled for ${store.shop} — skipping low stock email`);
-  }
+  // Per-event instant email alerts are retired in favor of the once-daily Critical Inventory Report.
+  // Events are queued into AlertHistory and delivered in the morning briefing to prevent inbox spam.
+  // Instant alerts continue on Slack, in-app history, WhatsApp, and Shopify Flow.
 
   if (slackConfigured && sendEmailSlackNow) {
     try {
@@ -482,27 +458,9 @@ export async function sendOutOfStockAlert(
   const slackConfigured = !!(settings.slackNotifications && settings.slackWebhookUrl);
   const sendEmailSlackNow = settings.alertDeliveryMode !== "daily" && !settings.outOfStockMuted;
 
-  if (emailConfigured && sendEmailSlackNow) {
-    const rawEmail = settings.notificationEmail || store.email;
-    if (rawEmail) {
-      const recipients = rawEmail.split(",").map((e) => e.trim()).filter(Boolean);
-      const succeeded: string[] = [];
-      for (const recipient of recipients) {
-        try {
-          await sendMail({
-            from: fromAddress(settings),
-            to: recipient,
-            subject: template.subject,
-            html: template.html,
-          });
-          succeeded.push(recipient);
-        } catch (err) {
-          console.error(`[Notifications] Out of stock email failed to ${recipient}:`, err);
-        }
-      }
-      if (succeeded.length > 0) sentToEmail = succeeded.join(", ");
-    }
-  }
+  // Per-event instant email alerts are retired in favor of the once-daily Critical Inventory Report.
+  // Events are queued into AlertHistory and delivered in the morning briefing to prevent inbox spam.
+  // Instant alerts continue on Slack, in-app history, WhatsApp, and Shopify Flow.
 
   if (slackConfigured && sendEmailSlackNow) {
     try {

@@ -2,7 +2,7 @@ import prisma from "../db.server";
 import { getMaxProducts, canUseFeature } from "./plan-limits";
 import { getCachedSession } from "./shop-cache.server";
 import { syncState } from "./sync-state.server";
-import { classifyProductStatus, countDistinctProducts, paginatedProductIdsByStatus } from "./inventory-rollup.server";
+import { classifyProductStatus, countDistinctProducts, paginatedProductIdsByStatus, paginatedCriticalProductIds } from "./inventory-rollup.server";
 import type { RollupStatus } from "./inventory-rollup.server";
 import { paginatedDeadStockProductIds } from "./dead-stock.server";
 import type { ProductRow, VariantStatusRow } from "../components/products/ProductEditModal";
@@ -58,7 +58,7 @@ const STATUS_FILTERS = new Set(["out_of_stock", "low_stock", "in_stock"]);
 // below) — "all" (every tracked product) and "dead_stock" join the plain
 // status filters here so that branch's guard is a single Set lookup instead
 // of an `||` chain repeating "all"/"dead_stock" as separate literals.
-const DB_FILTERS = new Set([...STATUS_FILTERS, "all", "dead_stock"]);
+const DB_FILTERS = new Set([...STATUS_FILTERS, "all", "dead_stock", "critical"]);
 
 export type ProductsData = {
   shop: string;
@@ -211,6 +211,8 @@ export async function loadProductsData({ admin, shop, search, after, filter: raw
       ({ productIds, total } = canDeadStock
         ? await paginatedDeadStockProductIds(shop, settings?.deadStockThresholdDays ?? 60, search, skip, pageSize)
         : { productIds: [], total: 0 });
+    } else if (filter === "critical") {
+      ({ productIds, total } = await paginatedCriticalProductIds(shop, search, skip, pageSize));
     } else {
       ({ productIds, total } = await paginatedProductIdsByStatus(shop, filter === "all" ? "tracked" : (filter as RollupStatus), search, skip, pageSize));
     }

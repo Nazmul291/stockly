@@ -40,7 +40,7 @@ import {
 } from "../app/lib/queue.js";
 import type { AlertBatchEmailData, AlertBatchEvent } from "../app/lib/email-templates.js";
 import type { AlertType } from "@prisma/client";
-import { atRiskRepresentativeRows, rollupStatusCounts } from "../app/lib/inventory-rollup.server.js";
+import { atRiskRepresentativeRows, rollupStatusCounts, getTopCriticalReportItems } from "../app/lib/inventory-rollup.server.js";
 import { refreshShopVelocity } from "../app/lib/velocity.server.js";
 import { processInventoryEvent } from "../app/lib/inventory-event.server.js";
 import { unauthenticated } from "../app/shopify.server.js";
@@ -163,11 +163,9 @@ async function processJob(job: Job<InventoryBufferJobData>): Promise<void> {
 // whether it's currently their configured hour in *that* zone before
 // sending, instead of every shop getting the digest at a single fixed UTC
 // hour regardless of where they are.
-await boss.schedule(DIGEST_QUEUE_NAME, "0 * * * *", {});
-console.log("[Worker] Digest cron scheduled — fires hourly, sends at each shop's configured local hour");
-
+// DIGEST_QUEUE_NAME retired in favor of the once-daily Critical Inventory Report (ALERT_BATCH_QUEUE_NAME).
 await boss.work<Record<string, never>>(DIGEST_QUEUE_NAME, async () => {
-  await processDigests();
+  // No-op handler for any legacy queued jobs
 });
 
 // ── Velocity cron ─────────────────────────────────────────────────────────────
@@ -549,10 +547,17 @@ async function processAlertBatches(): Promise<void> {
       };
     };
 
+    const { criticalItems } = await getTopCriticalReportItems(shop, 10);
+    const appHandle = process.env.SHOPIFY_API_KEY || "stockly";
+    const cleanShop = shop.replace(".myshopify.com", "");
+    const criticalUrl = `https://admin.shopify.com/store/${cleanShop}/apps/${appHandle}/app/products?filter=critical`;
+
     const data: AlertBatchEmailData = {
       shop,
       storeName: await getCachedShopName(shop).catch(() => null) ?? shop.replace(".myshopify.com", ""),
       dashboardUrl: `https://${shop}/admin/apps`,
+      criticalUrl,
+      criticalItems,
       outOfStock: eligible.filter((e) => e.alertType === "out_of_stock").map(toEvent),
       lowStock: eligible.filter((e) => e.alertType === "low_stock").map(toEvent),
       restock: eligible.filter((e) => e.alertType === "restock").map(toEvent),

@@ -174,3 +174,150 @@ export async function paginatedProductIdsByStatus(
 
   return toPaginatedIds(rows);
 }
+
+// Paginates distinct critical products (out_of_stock or low_stock) sorted by
+// urgency (runout days ascending, velocity descending, current quantity ascending)
+// for the Products page's "Critical" filter tab.
+export async function paginatedCriticalProductIds(
+  shop: string,
+  search: string,
+  skip: number,
+  take: number,
+): Promise<{ productIds: bigint[]; total: number }> {
+  const searchFilter = search ? Prisma.sql`AND product_title ILIKE ${"%" + search + "%"}` : Prisma.empty;
+
+  const rows = await prisma.$queryRaw<{ product_id: bigint; total: bigint }[]>`
+    SELECT product_id, COUNT(*) OVER()::bigint AS total FROM (
+      SELECT 
+        product_id,
+        MIN(current_quantity) AS min_qty,
+        COALESCE(MIN(stock_out_days), 999) AS min_stock_out_days,
+        COALESCE(MAX(COALESCE(manual_daily_sales, avg_daily_sales)), 0) AS max_sales
+      FROM inventory_tracking
+      WHERE shop = ${shop}
+        AND inventory_status IN ('out_of_stock', 'low_stock')
+        AND inventory_status NOT IN ('deactivated', 'requires_upgrade')
+        ${searchFilter}
+      GROUP BY product_id
+    ) t
+    ORDER BY 
+      CASE 
+        WHEN min_qty <= 0 AND max_sales > 0 THEN 0
+        WHEN min_stock_out_days <= 3 AND max_sales > 0 THEN 1
+        WHEN min_qty <= 0 THEN 2
+        ELSE 3
+      END ASC,
+      min_stock_out_days ASC,
+      max_sales DESC,
+      min_qty ASC
+    LIMIT ${take} OFFSET ${skip}
+  `;
+
+  return toPaginatedIds(rows);
+}
+
+// Returns the top critical items formatted for the daily inventory report email,
+// ranked by stockout risk and sales velocity.
+export async function getTopCriticalReportItems(shop: string, limit = 10): Promise<{
+  criticalItems: Array<{
+    productTitle: string | null;
+    variantTitle?: string | null;
+    sku: string | null;
+    currentQuantity: number | null;
+    reorderPoint?: number | null;
+    imageUrl?: string | null;
+    productUrl?: string | null;
+    statusLabel?: string | null;
+    urgencyLabel?: string | null;
+  }>;
+  totalCritical: number;
+  outOfStockCount: number;
+  lowStockCount: number;
+}> {
+  const counts = await rollupStatusCounts(shop);
+  const outOfStockCount = counts.get("out_of_stock") ?? 0;
+  const lowStockCount = counts.get("low_stock") ?? 0;
+  const totalCritical = outOfStockCount + lowStockCount;
+
+  // Query top critical representative variant rows
+  const rows = await prisma.$queryRaw<Array<{
+    productId: bigint;
+    productTitle: string | null;
+    variantTitle: string | null;
+    sku: string | null;
+    currentQuantity: number;
+    inventoryStatus: string;
+    stockOutDays: number | null;
+    avgDailySales: number | null;
+    manualDailySales: number | null;
+    imageUrl: string | null;
+  }>>`
+    SELECT * FROM (
+      SELECT DISTINCT ON (product_id)
+        product_id AS "productId",
+        product_title AS "productTitle",
+        variant_title AS "variantTitle",
+        sku,
+        current_quantity AS "currentQuantity",
+        inventory_status AS "inventoryStatus",
+        stock_out_days AS "stockOutDays",
+        avg_daily_sales AS "avgDailySales",
+        manual_daily_sales AS "manualDailySales",
+        image_url AS "imageUrl"
+      FROM inventory_tracking
+      WHERE shop = ${shop} 
+        AND inventory_status IN ('out_of_stock', 'low_stock')
+        AND inventory_status NOT IN ('deactivated', 'requires_upgrade')
+      ORDER BY product_id,
+        CASE inventory_status WHEN 'out_of_stock' THEN 0 WHEN 'low_stock' THEN 1 ELSE 2 END,
+        current_quantity ASC
+    ) t
+    ORDER BY 
+      CASE 
+        WHEN "currentQuantity" <= 0 AND COALESCE("manualDailySales", "avgDailySales", 0) > 0 THEN 0
+        WHEN COALESCE("stockOutDays", 999) <= 3 AND COALESCE("manualDailySales", "avgDailySales", 0) > 0 THEN 1
+        WHEN "currentQuantity" <= 0 THEN 2
+        ELSE 3
+      END ASC,
+      COALESCE("stockOutDays", 999) ASC,
+      COALESCE("manualDailySales", "avgDailySales", 0) DESC,
+      "currentQuantity" ASC
+    LIMIT ${limit}
+  `;
+
+  const cleanShop = shop.replace(".myshopify.com", "");
+
+  const criticalItems = rows.map((r) => {
+    const isOut = r.currentQuantity <= 0;
+    const dailyVelocity = r.manualDailySales ?? r.avgDailySales ?? 0;
+
+    let urgencyLabel = "Attention Needed";
+    if (isOut && dailyVelocity > 0) {
+      urgencyLabel = "High Demand";
+    } else if (r.stockOutDays != null && r.stockOutDays <= 2 && dailyVelocity > 0) {
+      urgencyLabel = "~1-2 Days Left";
+    } else if (r.stockOutDays != null && r.stockOutDays <= 7) {
+      urgencyLabel = `~${r.stockOutDays} Days Left`;
+    } else if (isOut) {
+      urgencyLabel = "Sold Out";
+    }
+
+    return {
+      productTitle: r.productTitle,
+      variantTitle: r.variantTitle,
+      sku: r.sku,
+      currentQuantity: r.currentQuantity,
+      imageUrl: r.imageUrl,
+      productUrl: `https://${shop}/admin/products/${r.productId}`,
+      statusLabel: isOut ? "Sold Out" : `${r.currentQuantity} Left`,
+      urgencyLabel,
+    };
+  });
+
+  return {
+    criticalItems,
+    totalCritical,
+    outOfStockCount,
+    lowStockCount,
+  };
+}

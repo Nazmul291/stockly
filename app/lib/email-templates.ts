@@ -417,6 +417,8 @@ export interface AlertBatchEmailData {
   outOfStock: AlertBatchEvent[];
   lowStock: AlertBatchEvent[];
   restock: AlertBatchEvent[];
+  criticalItems?: InventoryReportItem[];
+  criticalUrl?: string | null;
   storeName?: string | null;
   recipientName?: string | null;
   dashboardUrl?: string | null;
@@ -443,6 +445,8 @@ export function getAlertBatchEmailTemplate(data: AlertBatchEmailData, brand: Bra
     storeName: data.storeName || data.shop.replace('.myshopify.com', ''),
     recipientName: data.recipientName,
     frequency: 'Daily',
+    criticalItems: data.criticalItems,
+    criticalUrl: data.criticalUrl,
     outOfStock: data.outOfStock.map(toItem),
     lowStock: data.lowStock.map(toItem),
     backInStock: data.restock.map(toItem),
@@ -853,6 +857,8 @@ export interface InventoryReportItem {
   reorderPoint?: number | null;
   imageUrl?: string | null;
   productUrl?: string | null;
+  statusLabel?: string | null;
+  urgencyLabel?: string | null;
 }
 
 export interface InventoryReportData {
@@ -860,12 +866,14 @@ export interface InventoryReportData {
   recipientName?: string | null;
   reportDate?: Date | string | null;
   frequency?: 'Daily' | 'Weekly';
+  criticalItems?: InventoryReportItem[];
   outOfStock: InventoryReportItem[];
   lowStock: InventoryReportItem[];
   backInStock?: InventoryReportItem[];
   // Total products needing attention store-wide. The section tables are
   // capped, so this is usually larger than the rows shown.
   totalNeedingAction?: number | null;
+  criticalUrl?: string | null;
   dashboardUrl?: string | null;
   settingsUrl?: string | null;
   unsubscribeUrl?: string | null;
@@ -929,47 +937,53 @@ function reportSection(
 export function getInventoryReportTemplate(data: InventoryReportData, brand: BrandConfig = {}): { subject: string; html: string } {
   const accent = brand.color || DEFAULT_COLOR;
   const senderLabel = brand.senderName || 'Stockly';
-  const backInStock = data.backInStock ?? [];
   const dateLabel = fmtDate(data.reportDate ?? new Date()) ?? '';
   const kind = data.frequency === 'Weekly' ? 'Weekly' : 'Daily';
-  const title = `${kind} Inventory Report: ${data.storeName} stock alerts for ${dateLabel}`;
+  const title = `${kind} Inventory Report: ${data.storeName} critical stock alerts for ${dateLabel}`;
 
-  const outRows = data.outOfStock.map((i) => `
-    <tr>
-      ${productCell(i)}
-      <td style="padding:11px 12px;border-bottom:1px solid #eef2f7;font-size:12.5px;color:#475569;">${i.sku ? esc(i.sku) : '—'}</td>
-      <td style="padding:11px 12px;border-bottom:1px solid #eef2f7;">${pill('Sold Out', '#fee2e2', '#b91c1c')}</td>
-      <td style="padding:11px 12px;border-bottom:1px solid #eef2f7;text-align:right;">${actionLink('Restock Now', i.productUrl, accent)}</td>
-    </tr>`).join('');
+  // Build unified critical items list: prioritize criticalItems if provided,
+  // or merge outOfStock + lowStock items (capped at top 10).
+  const criticalList: InventoryReportItem[] = (
+    data.criticalItems && data.criticalItems.length > 0
+      ? data.criticalItems
+      : [
+          ...data.outOfStock.map((i) => ({ ...i, statusLabel: 'Sold Out', urgencyLabel: 'Out of Stock' })),
+          ...data.lowStock.map((i) => ({ ...i, statusLabel: i.currentQuantity != null ? `${i.currentQuantity} Left` : 'Low Stock', urgencyLabel: i.reorderPoint != null ? `Min ${i.reorderPoint}` : 'Low Stock' })),
+        ]
+  ).slice(0, 10);
 
-  const lowRows = data.lowStock.map((i) => `
-    <tr>
-      ${productCell(i)}
-      <td style="padding:11px 12px;border-bottom:1px solid #eef2f7;font-size:12.5px;color:#475569;">${i.sku ? esc(i.sku) : '—'}</td>
-      <td style="padding:11px 12px;border-bottom:1px solid #eef2f7;font-size:12.5px;font-weight:700;color:#c2410c;">${i.currentQuantity != null ? `${i.currentQuantity} Left` : '—'}</td>
-      <td class="sa-hide-sm" style="padding:11px 12px;border-bottom:1px solid #eef2f7;font-size:12.5px;color:#475569;">${i.reorderPoint != null ? i.reorderPoint : '—'}</td>
-      <td style="padding:11px 12px;border-bottom:1px solid #eef2f7;text-align:right;">${actionLink('Order Stock', i.productUrl, accent)}</td>
-    </tr>`).join('');
+  const criticalRows = criticalList.map((i) => {
+    const isOut = i.currentQuantity != null && i.currentQuantity <= 0;
+    const statusPill = isOut
+      ? pill(i.statusLabel || 'Sold Out', '#fee2e2', '#b91c1c')
+      : pill(i.statusLabel || (i.currentQuantity != null ? `${i.currentQuantity} Left` : 'Low'), '#ffedd5', '#c2410c');
+    const urgencyBadge = i.urgencyLabel
+      ? pill(i.urgencyLabel, '#f1f5f9', '#334155')
+      : isOut
+      ? pill('High Risk', '#fee2e2', '#b91c1c')
+      : i.reorderPoint != null
+      ? `<span style="font-size:12px;color:#64748b;">Min ${i.reorderPoint}</span>`
+      : '—';
 
-  const backRows = backInStock.map((i) => `
-    <tr>
-      ${productCell(i)}
-      <td style="padding:11px 12px;border-bottom:1px solid #eef2f7;font-size:12.5px;color:#475569;">${i.sku ? esc(i.sku) : '—'}</td>
-      <td style="padding:11px 12px;border-bottom:1px solid #eef2f7;font-size:12.5px;font-weight:700;color:#047857;">${i.currentQuantity != null ? `${i.currentQuantity} Units` : '—'}</td>
-      <td style="padding:11px 12px;border-bottom:1px solid #eef2f7;">${pill('Active', '#d1fae5', '#065f46')}</td>
-    </tr>`).join('');
+    return `
+      <tr>
+        ${productCell(i)}
+        <td style="padding:11px 12px;border-bottom:1px solid #eef2f7;font-size:12.5px;color:#475569;">${i.sku ? esc(i.sku) : '—'}</td>
+        <td style="padding:11px 12px;border-bottom:1px solid #eef2f7;">${statusPill}</td>
+        <td class="sa-hide-sm" style="padding:11px 12px;border-bottom:1px solid #eef2f7;">${urgencyBadge}</td>
+        <td style="padding:11px 12px;border-bottom:1px solid #eef2f7;text-align:right;">${actionLink('View Item', i.productUrl, accent)}</td>
+      </tr>`;
+  }).join('');
 
-  // Cards mirror the sections that are actually present, so the summary can
-  // never advertise a number the email then fails to explain.
+  const totalNeedingAction = data.totalNeedingAction ?? (data.outOfStock.length + data.lowStock.length);
   const cards = [
-    data.totalNeedingAction != null
-      ? statCard(String(data.totalNeedingAction), 'Products require restocking or action', '#fee2e2', '#b91c1c', '&#128230;')
-      : null,
+    statCard(String(totalNeedingAction), 'Products require restocking or action', '#fee2e2', '#b91c1c', '&#9888;'),
     statCard(String(data.outOfStock.length), 'Out of Stock items', '#fee2e2', '#b91c1c', '&#128230;'),
     statCard(String(data.lowStock.length), 'Low Stock items', '#ffedd5', '#c2410c', '&#9888;'),
-    backInStock.length ? statCard(String(backInStock.length), 'Back in Stock items', '#d1fae5', '#047857', '&#10004;') : null,
-  ].filter(Boolean) as string[];
+  ];
   const cardWidth = Math.floor(100 / cards.length);
+
+  const targetAppUrl = data.criticalUrl || data.dashboardUrl;
 
   const body = `
     <!-- Dark header -->
@@ -1010,25 +1024,27 @@ export function getInventoryReportTemplate(data: InventoryReportData, brand: Bra
     </td></tr>
 
     ${reportSection(
-      '&#128680; Out of Stock (0 Remaining)',
-      'These items are completely sold out and unavailable to customers.',
-      `${reportTh('Product Name')}${reportTh('SKU')}${reportTh('Status')}${reportTh('Action', 'right')}`,
-      outRows)}
+      '&#128680; Critical Stock Alerts (Top Priorities)',
+      `Showing top ${criticalList.length} most critical items requiring attention based on stockout risk and sales velocity.`,
+      `${reportTh('Product Name')}${reportTh('SKU')}${reportTh('Stock Status')}${reportTh('Urgency / Risk', 'left', 'sa-hide-sm')}${reportTh('Action', 'right')}`,
+      criticalRows)}
 
-    ${reportSection(
-      '&#9888;&#65039; Low Stock (Below Threshold)',
-      'These items are running low and reaching your inventory alert limit.',
-      `${reportTh('Product Name')}${reportTh('SKU')}${reportTh('Stock Left')}${reportTh('Reorder Point', 'left', 'sa-hide-sm')}${reportTh('Action', 'right')}`,
-      lowRows)}
-
-    ${reportSection(
-      '&#9989; Back in Stock (Recently Updated)',
-      'Inventory for these items was successfully updated today.',
-      `${reportTh('Product Name')}${reportTh('SKU')}${reportTh('Current Inventory')}${reportTh('Status')}`,
-      backRows)}
+    <!-- In-App Action Button -->
+    ${targetAppUrl ? `
+    <tr><td style="padding:20px 28px 12px;text-align:center;">
+      <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto;">
+        <tr>
+          <td style="background:${accent};border-radius:8px;text-align:center;">
+            <a href="${esc(targetAppUrl)}" style="display:inline-block;padding:13px 32px;color:#ffffff;font-size:13.5px;font-weight:700;text-decoration:none;letter-spacing:0.02em;">
+              View All Critical Products in Stockly &rarr;
+            </a>
+          </td>
+        </tr>
+      </table>
+    </td></tr>` : ''}
 
     <!-- Settings CTA -->
-    <tr><td style="padding:22px 28px 24px;">
+    <tr><td style="padding:16px 28px 24px;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;border:1px solid #e8edf5;border-radius:10px;">
         <tr><td style="padding:16px;">
           <div style="font-size:13.5px;font-weight:700;color:#0f172a;margin-bottom:5px;">&#9881;&nbsp; Need to adjust your alert settings?</div>
