@@ -37,3 +37,6 @@ shopify.app.dev.toml
 /marketing/draft-assets/
 /marketing/raw-screenshots/
 /marketing/animated-video
+
+# Scratch test files
+scratch/

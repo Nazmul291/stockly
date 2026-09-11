@@ -1,4 +1,4 @@
-import { generateJSONResponse, geminiEnabled } from "./gemini.server";
+import { computeKinematicMetrics, type KinematicMetrics } from "./kinematic-forecast";
 
 export type ProductSalesData = {
   productId: string;
@@ -20,6 +20,8 @@ export type AIForecastPrediction = {
   predictedStockoutDays: number;
   recommendedReorderQty: number;
   insight: string;
+  acceleration?: number;
+  baselineVelocity?: number;
 };
 
 export type SeasonalityClassification = {
@@ -29,173 +31,54 @@ export type SeasonalityClassification = {
   reason: string;
 };
 
-const FORECAST_SYSTEM_INSTRUCTION = `You are Stockly's Enterprise Inventory Demand Forecasting Engine.
-Your role is to analyze 30-day time-series daily sales data for Shopify merchant products and predict future demand velocity, pattern classification, stockout risk, and safety replenishment quantities.
-
-Key Principles:
-1. Handle 'burst' (intermittent) demand intelligently: When products sell strongly for several days then dip for 3-4 days, identify this cycle rather than dragging velocity down with zero-sales days. Suggest appropriate safety_buffer_days (2-7 days).
-2. Handle 'surging' products: Detect recent momentum acceleration and provide a forward-looking multiplier (> 1.0).
-3. Handle 'declining' or 'dormant' products accurately.
-4. Keep insights concise, actionable, and executive (1 sentence max).
-Output strictly valid JSON matching the requested structure.`;
-
 /**
- * Statistical fallback engine implementing Croston's intermittent velocity
- * heuristics and moving averages when AI is offline or rate-limited.
+ * Pure Kinematic Demand Forecasting Engine (Calculus dv/dt & d²v/dt²).
+ * Replaces external LLM calls with instant, zero-cost deterministic mathematics.
  */
-export function computeStatisticalForecastFallback(item: ProductSalesData): AIForecastPrediction {
-  const sales = item.dailySalesLast30d;
-  const totalUnits = sales.reduce((sum, n) => sum + n, 0);
-  const nonZeroDays = sales.filter((n) => n > 0);
-  const activeDayCount = nonZeroDays.length;
-
-  if (totalUnits === 0 || activeDayCount === 0) {
-    return {
-      productId: item.productId,
-      dynamicVelocity: 0,
-      velocityMultiplier: 1.0,
-      pattern: "dormant",
-      confidence: "high",
-      safetyBufferDays: 0,
-      predictedStockoutDays: 999,
-      recommendedReorderQty: 0,
-      insight: "Zero sales recorded over the past 30 days.",
-    };
-  }
-
-  const standardAvgVelocity = totalUnits / Math.max(1, sales.length);
-  const activeDayAvg = nonZeroDays.reduce((sum, n) => sum + n, 0) / activeDayCount;
-  const dutyCycle = activeDayCount / Math.max(1, sales.length);
-
-  // Recent 7 days vs prior 14 days momentum
-  const recent7Units = sales.slice(-7).reduce((sum, n) => sum + n, 0);
-  const recent7Velocity = recent7Units / 7;
-  const prior14Units = sales.slice(0, 14).reduce((sum, n) => sum + n, 0);
-  const prior14Velocity = prior14Units / 14;
-
-  let pattern: AIForecastPrediction["pattern"] = "steady";
-  let multiplier = 1.0;
-  let safetyBufferDays = 0;
-  let insight = "Consistent daily sales velocity detected.";
-
-  if (dutyCycle < 0.65 && activeDayCount >= 3) {
-    pattern = "burst";
-    multiplier = 1.15;
-    safetyBufferDays = Math.max(2, Math.ceil(item.leadTimeDays * 0.25));
-    insight = `Intermittent burst pattern detected (${activeDayCount}/30 active days). Added +${safetyBufferDays}d safety buffer for lead time protection.`;
-  } else if (recent7Velocity > prior14Velocity * 1.4 && recent7Units >= 5) {
-    pattern = "surging";
-    multiplier = Math.min(2.0, Math.round((recent7Velocity / Math.max(0.1, prior14Velocity)) * 100) / 100);
-    safetyBufferDays = Math.max(1, Math.ceil(item.leadTimeDays * 0.15));
-    insight = `Sales surging +${Math.round((multiplier - 1) * 100)}% over the last 7 days. Early replenishment recommended.`;
-  } else if (prior14Velocity > recent7Velocity * 1.5 && prior14Units >= 5) {
-    pattern = "declining";
-    multiplier = 0.85;
-    insight = "Sales velocity slowing down compared to earlier weeks.";
-  }
-
-  const dynamicVelocity = Math.max(0.01, Math.round(standardAvgVelocity * multiplier * 100) / 100);
-  const stockoutDays = item.currentStock <= 0 ? 0 : Math.min(999, Math.ceil(item.currentStock / dynamicVelocity));
-  const coverDays = item.leadTimeDays + safetyBufferDays;
-  const targetStock = Math.ceil(dynamicVelocity * coverDays) + item.effectiveThreshold;
-  const recommendedQty = Math.max(0, targetStock - item.currentStock);
+export function computeKinematicForecast(item: ProductSalesData): AIForecastPrediction {
+  const metrics: KinematicMetrics = computeKinematicMetrics(
+    item.dailySalesLast30d,
+    item.currentStock,
+    item.leadTimeDays,
+    item.effectiveThreshold,
+  );
 
   return {
     productId: item.productId,
-    dynamicVelocity,
-    velocityMultiplier: multiplier,
-    pattern,
-    confidence: "medium",
-    safetyBufferDays,
-    predictedStockoutDays: stockoutDays,
-    recommendedReorderQty: recommendedQty,
-    insight,
+    dynamicVelocity: metrics.dynamicVelocity,
+    velocityMultiplier: metrics.velocityMultiplier,
+    pattern: metrics.pattern,
+    confidence: metrics.confidence,
+    safetyBufferDays: metrics.safetyBufferDays,
+    predictedStockoutDays: metrics.predictedStockoutDays,
+    recommendedReorderQty: metrics.recommendedReorderQty,
+    insight: metrics.insight,
+    acceleration: metrics.acceleration,
+    baselineVelocity: metrics.baselineVelocity,
   };
 }
 
 /**
- * Executes a high-efficiency batched Gemini AI demand analysis for up to 50 products.
- * Falls back transparently to statistical Croston's forecasting if AI is disabled or fails.
+ * Backward-compatible alias for existing callers.
+ */
+export function computeStatisticalForecastFallback(item: ProductSalesData): AIForecastPrediction {
+  return computeKinematicForecast(item);
+}
+
+/**
+ * High-efficiency batched demand analysis.
+ * Runs 100% locally via Kinematic Calculus in microseconds with $0 API expense.
  */
 export async function analyzeProductDemandBatchWithGemini(
   items: ProductSalesData[],
 ): Promise<Map<string, AIForecastPrediction>> {
   const results = new Map<string, AIForecastPrediction>();
-  if (items.length === 0) return results;
-
-  // HEURISTICS-FIRST: Automatically resolve dormant (0 sales) products statistically
-  // without wasting Gemini API tokens.
-  const activeItems: ProductSalesData[] = [];
   for (const item of items) {
-    const totalUnits = item.dailySalesLast30d.reduce((sum, n) => sum + n, 0);
-    if (totalUnits === 0) {
-      results.set(item.productId, computeStatisticalForecastFallback(item));
-    } else {
-      activeItems.push(item);
-    }
+    results.set(item.productId, computeKinematicForecast(item));
   }
-
-  if (activeItems.length === 0 || !geminiEnabled()) {
-    for (const item of activeItems) {
-      results.set(item.productId, computeStatisticalForecastFallback(item));
-    }
-    return results;
-  }
-
-  // Chunk into batches of up to 50 active items to optimize token size and response latency
-  const CHUNK_SIZE = 50;
-  for (let i = 0; i < activeItems.length; i += CHUNK_SIZE) {
-    const chunk = activeItems.slice(i, i + CHUNK_SIZE);
-    const compactPayload = chunk.map((c) => ({
-      id: c.productId,
-      sku: c.sku || "N/A",
-      stock: c.currentStock,
-      lead_time: c.leadTimeDays,
-      threshold: c.effectiveThreshold,
-      sales_30d: c.dailySalesLast30d,
-    }));
-
-    const prompt = `Analyze the 30-day sales time-series of these ${chunk.length} products:
-${JSON.stringify(compactPayload)}
-
-Respond with a JSON object containing an "items" array where each element has:
-- "productId": string
-- "dynamicVelocity": number (predicted units/day)
-- "velocityMultiplier": number (e.g. 1.0, 1.25)
-- "pattern": "steady" | "burst" | "surging" | "declining" | "dormant"
-- "confidence": "high" | "medium" | "low"
-- "safetyBufferDays": number (extra days buffer for burst/surge)
-- "predictedStockoutDays": number
-- "recommendedReorderQty": number
-- "insight": string (1 concise sentence)`;
-
-    try {
-      const response = await generateJSONResponse<{ items: AIForecastPrediction[] }>(
-        prompt,
-        FORECAST_SYSTEM_INSTRUCTION,
-      );
-
-      if (response?.items && Array.isArray(response.items)) {
-        for (const pred of response.items) {
-          if (pred?.productId) {
-            results.set(pred.productId, pred);
-          }
-        }
-      }
-    } catch (err) {
-      console.warn("[AIForecastEngine] Gemini batch forecast failed, using statistical fallback:", err);
-    }
-
-    // Fill any missing items in this chunk with statistical fallback
-    for (const item of chunk) {
-      if (!results.has(item.productId)) {
-        results.set(item.productId, computeStatisticalForecastFallback(item));
-      }
-    }
-  }
-
   return results;
 }
+
 
 /**
  * Semantic Seasonality Classifier
@@ -250,29 +133,23 @@ export async function classifyProductSeasonality(
     };
   }
 
-  // 2. Ambiguous semantic check via Gemini if AI is enabled and explicitly tagged with "seasonal"
-  if (geminiEnabled() && combinedText.includes("seasonal")) {
-    const prompt = `Classify the seasonality of this product:
-Title: "${title}"
-Tags: "${Array.isArray(tags) ? tags.join(", ") : tags ?? ""}"
-Vendor: "${vendor ?? ""}"
+  const autumnKeywords = ["autumn", "fall", "halloween", "thanksgiving"];
+  if (autumnKeywords.some((w) => combinedText.includes(w))) {
+    return {
+      isSeasonal: true,
+      seasonName: "Autumn / Fall",
+      activeMonths: [9, 10, 11], // Sep - Nov
+      reason: "Classified as Autumn / Fall seasonal merchandise.",
+    };
+  }
 
-Respond with JSON:
-{
-  "isSeasonal": boolean,
-  "seasonName": string or null,
-  "activeMonths": number[] (1-12),
-  "reason": string
-}`;
-
-    try {
-      const aiClassification = await generateJSONResponse<SeasonalityClassification>(prompt);
-      if (aiClassification && typeof aiClassification.isSeasonal === "boolean") {
-        return aiClassification;
-      }
-    } catch {
-      // ignore
-    }
+  if (combinedText.includes("seasonal")) {
+    return {
+      isSeasonal: true,
+      seasonName: "Seasonal",
+      activeMonths: [10, 11, 12, 1], // Q4 holiday & peak seasonal
+      reason: "Classified as Seasonal merchandise from tags/title.",
+    };
   }
 
   return {
