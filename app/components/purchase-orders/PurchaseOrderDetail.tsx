@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useFetcher, useNavigate } from "react-router";
 import { StatusPill } from "../StatusPill";
 import { STATUS_STYLE } from "./PurchaseOrderList";
@@ -438,6 +438,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
   const [isScanModeActive, setIsScanModeActive] = useState(false);
   const [barcodeInput, setBarcodeInput] = useState("");
   const [scanMessage, setScanMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const barcodeInputRef = useRef<HTMLInputElement | null>(null);
 
   // PDF download state & handler using authenticated client fetch + blob
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
@@ -786,24 +787,63 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
 
   useEffect(() => {
     if (!canReceive || !isScanModeActive) return;
+
+    // Immediately focus input on mode activation
+    const focusTimer = setTimeout(() => {
+      barcodeInputRef.current?.focus();
+    }, 60);
+
     let buffer = "";
     let lastKeyTime = Date.now();
 
+    function handleDocumentClick(e: MouseEvent) {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      // Never steal focus if clicking other form inputs, textareas, selects, buttons, or links
+      if (
+        target.tagName === "BUTTON" ||
+        target.tagName === "A" ||
+        target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.tagName === "SELECT" ||
+        target.closest("button") ||
+        target.closest("a") ||
+        target.closest("input") ||
+        target.closest("textarea") ||
+        target.closest("select")
+      ) {
+        return;
+      }
+      // Clicking anywhere on the page background, card, or table immediately refocuses the scanner input
+      barcodeInputRef.current?.focus();
+    }
+
     function handleKeyDown(e: KeyboardEvent) {
-      const target = e.target as HTMLElement;
+      const target = e.target as HTMLElement | null;
       if (target && (target.tagName === "TEXTAREA" || (target.tagName === "INPUT" && target.id !== "barcode-scan-input"))) {
         return;
       }
+
+      // If user typed any printable key while focus wandered, auto-refocus barcode input!
+      if (barcodeInputRef.current && document.activeElement !== barcodeInputRef.current) {
+        if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key.length === 1 || e.key === "Enter")) {
+          barcodeInputRef.current.focus();
+        }
+      }
+
       const now = Date.now();
-      if (now - lastKeyTime > 120) {
+      // Allow up to 800ms between keystrokes so both fast hardware guns and manual human typing work reliably
+      if (now - lastKeyTime > 800) {
         buffer = "";
       }
       lastKeyTime = now;
 
       if (e.key === "Enter") {
-        if (buffer.trim().length > 1) {
+        const candidate = barcodeInput.trim() || buffer.trim();
+        if (candidate.length >= 1) {
           e.preventDefault();
-          handleBarcodeScan(buffer.trim());
+          handleBarcodeScan(candidate);
+          setBarcodeInput("");
           buffer = "";
         }
       } else if (e.key.length === 1) {
@@ -811,9 +851,14 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
       }
     }
 
+    document.addEventListener("click", handleDocumentClick);
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [canReceive, isScanModeActive, po.lineItems, arrivalEdits, rejectionEdits]);
+    return () => {
+      clearTimeout(focusTimer);
+      document.removeEventListener("click", handleDocumentClick);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [canReceive, isScanModeActive, po.lineItems, arrivalEdits, rejectionEdits, barcodeInput]);
 
   return (
     <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: 10, padding: 18 }}>
@@ -1726,6 +1771,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", width: "100%" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 6, width: "100%", maxWidth: 360 }}>
                 <input
+                  ref={barcodeInputRef}
                   id="barcode-scan-input"
                   type="text"
                   autoFocus
@@ -1749,6 +1795,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                     fontSize: 13,
                     fontWeight: 600,
                     background: "#fff",
+                    boxShadow: "0 0 0 2px rgba(37, 99, 235, 0.15)",
                   }}
                 />
                 <button
@@ -1773,6 +1820,25 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                   Scan
                 </button>
               </div>
+
+              <span
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 5,
+                  fontSize: 11.5,
+                  color: "#15803d",
+                  fontWeight: 600,
+                  background: "#f0fdf4",
+                  padding: "3px 8px",
+                  borderRadius: 12,
+                  border: "1px solid #bbf7d0",
+                }}
+                title="Scanner input is focus-locked. Keystrokes from USB barcode guns or keyboard are automatically routed here."
+              >
+                <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#22c55e", display: "inline-block" }} />
+                Focus Locked • Scanner Ready
+              </span>
 
               <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <button
