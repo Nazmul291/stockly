@@ -10,12 +10,16 @@ export function ProductDetailHeader({
   onOpenAiSupplierModal,
   onSyncProduct,
   isSyncing = false,
+  effectiveSalesVelocity,
+  effectiveStockOutDays,
 }: {
   product: ProductRow;
   loading?: boolean;
   onOpenAiSupplierModal?: () => void;
   onSyncProduct?: () => void;
   isSyncing?: boolean;
+  effectiveSalesVelocity?: number | null;
+  effectiveStockOutDays?: number | null;
 }) {
   const s = STATUS_STYLE[product.inventoryStatus ?? "not_tracked"] ?? STATUS_STYLE.not_tracked;
   const variants = product.variants ?? [];
@@ -169,13 +173,19 @@ export function ProductDetailHeader({
           <div>
             <p style={{ margin: 0, fontSize: 12, color: "#6b7280" }}>Sales Velocity</p>
             <span className={loading ? "skeleton-text" : undefined}>
-              <SalesVelocityBadge unitsPerDay={product.avgDailySales ?? null} isManual={!!product.manualDailySales} />
+              <SalesVelocityBadge
+                unitsPerDay={product.manualDailySales ? product.manualDailySales : ((effectiveSalesVelocity !== undefined ? effectiveSalesVelocity : product.avgDailySales) ?? null)}
+                isManual={!!product.manualDailySales}
+              />
             </span>
           </div>
           <div>
             <p style={{ margin: 0, fontSize: 12, color: "#6b7280" }}>Days Left</p>
             <span className={loading ? "skeleton-text" : undefined}>
-              <StockOutBadge days={product.stockOutDays ?? null} isManual={!!product.manualDailySales} />
+              <StockOutBadge
+                days={product.manualDailySales ? (product.stockOutDays ?? null) : ((effectiveStockOutDays !== undefined ? effectiveStockOutDays : product.stockOutDays) ?? null)}
+                isManual={!!product.manualDailySales}
+              />
             </span>
           </div>
         </div>

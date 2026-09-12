@@ -162,3 +162,85 @@ export async function updateVariantPrice(
   const userErrors = (json.data?.productVariantsBulkUpdate?.userErrors ?? []).map((e) => e.message);
   return { userErrors };
 }
+
+export const INVENTORY_ADJUST_MUTATION = `
+  mutation inventoryAdjustQuantities($input: InventoryAdjustQuantitiesInput!, $idempotencyKey: String!) {
+    inventoryAdjustQuantities(input: $input) @idempotent(key: $idempotencyKey) {
+      userErrors { field message }
+    }
+  }
+`;
+
+/**
+ * Adjusts available quantity of an inventory item at a specific location by delta (+/-).
+ * Uses official Shopify inventoryAdjustQuantities mutation with mandatory changeFromQuantity and @idempotent directive.
+ */
+export async function adjustInventoryQuantity(
+  admin: AdminApiContext,
+  inventoryItemId: string,
+  locationId: string,
+  delta: number,
+  reason = "correction",
+  changeFromQuantity?: number | null,
+): Promise<{ userErrors: string[] }> {
+  if (delta === 0) return { userErrors: [] };
+
+  const cleanItemId = inventoryItemId.startsWith("gid://") ? inventoryItemId : `gid://shopify/InventoryItem/${inventoryItemId}`;
+  const cleanLocId = locationId.startsWith("gid://") ? locationId : `gid://shopify/Location/${locationId}`;
+
+  let currentQty = changeFromQuantity;
+
+  // If changeFromQuantity is not provided, fetch current available quantity for this item at this location
+  if (currentQty == null) {
+    try {
+      const query = `
+        query getInventoryLevel($id: ID!) {
+          inventoryItem(id: $id) {
+            inventoryLevels(first: 20) {
+              edges {
+                node {
+                  location { id }
+                  quantities(names: ["available"]) { name quantity }
+                }
+              }
+            }
+          }
+        }
+      `;
+      const fetchRes = await admin.graphql(query, { variables: { id: cleanItemId } });
+      const fetchJson: any = await fetchRes.json();
+      const edges = fetchJson.data?.inventoryItem?.inventoryLevels?.edges ?? [];
+      for (const edge of edges) {
+        if (edge.node?.location?.id === cleanLocId) {
+          currentQty = edge.node?.quantities?.[0]?.quantity ?? 0;
+          break;
+        }
+      }
+    } catch {
+      currentQty = 0;
+    }
+  }
+
+  const res = await admin.graphql(INVENTORY_ADJUST_MUTATION, {
+    variables: {
+      idempotencyKey: crypto.randomUUID(),
+      input: {
+        name: "available",
+        reason,
+        changes: [
+          {
+            inventoryItemId: cleanItemId,
+            locationId: cleanLocId,
+            delta,
+            changeFromQuantity: currentQty ?? 0,
+          },
+        ],
+      },
+    },
+  });
+
+  const json: { data?: { inventoryAdjustQuantities?: { userErrors: Array<{ message: string }> } } } = await res.json();
+  const userErrors = (json.data?.inventoryAdjustQuantities?.userErrors ?? []).map((e) => e.message);
+  return { userErrors };
+}
+

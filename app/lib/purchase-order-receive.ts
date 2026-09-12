@@ -177,3 +177,36 @@ export function buildReceiptDrafts(
         (r.quantityMissing ?? 0) > 0,
     );
 }
+
+export interface PurchaseOrderReceiptItemLog {
+  lineItemId: string;
+  productId?: string | null;
+  variantId?: string | null;
+  productTitle: string | null;
+  variantTitle: string | null;
+  sku: string | null;
+  quantityReceived: number;
+  quantityDamaged: number;
+  quantityDefective: number;
+  quantityWrongItem: number;
+  quantityMissing: number;
+  quantityRejected: number;
+  rejectionNote?: string | null;
+  locationId?: string | null;
+  locationName?: string | null;
+  unitCost?: number | null;
+}
+
+export interface PurchaseOrderReceiptLog {
+  id: string;
+  receiptNumber: number;
+  grnNumber: string;
+  receivedAt: string; // ISO string
+  receivedBy?: string | null;
+  note?: string | null;
+  totalUnitsReceived: number;
+  totalUnitsDamaged: number;
+  totalUnitsRejected: number;
+  items: PurchaseOrderReceiptItemLog[];
+}
+

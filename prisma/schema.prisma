@@ -537,6 +537,7 @@ model PurchaseOrder {
   orderedAt            DateTime? @map("ordered_at") @db.Timestamptz
   confirmedAt          DateTime? @map("confirmed_at") @db.Timestamptz
   receivedAt           DateTime? @map("received_at") @db.Timestamptz
+  receiptHistory       Json?     @default("[]") @map("receipt_history")
   createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 

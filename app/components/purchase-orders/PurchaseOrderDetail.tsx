@@ -11,6 +11,7 @@ import {
   getRejectionTotal,
   computeAutoAccepted,
   type RejectionInput,
+  type PurchaseOrderReceiptLog,
 } from "../../lib/purchase-order-receive";
 import { paymentTermsLabel } from "../../lib/supplier-options";
 import type { PurchaseOrderStatusValue } from "../../lib/purchase-order-status";
@@ -18,6 +19,9 @@ import { canReceive as canReceiveStatus, canSendToSupplier } from "../../lib/pur
 import { PurchaseOrderTimeline } from "./PurchaseOrderTimeline";
 import { PLATFORM_THEME } from "../../lib/platform-orders";
 import { LineDiscrepancyModal } from "./LineDiscrepancyModal";
+import { PrintBarcodeLabelsModal } from "./PrintBarcodeLabelsModal";
+import { GoodsReceiptNoteModal } from "./GoodsReceiptNoteModal";
+import { AdjustReceivedModal } from "./AdjustReceivedModal";
 
 function formatMoney(n: number, curr = "USD"): string {
   const sym = curr === "EUR" ? "€" : curr === "GBP" ? "£" : curr === "JPY" || curr === "CNY" ? "¥" : curr === "BDT" ? "৳" : curr === "INR" ? "₹" : "$";
@@ -236,6 +240,14 @@ export type PurchaseOrderDetailData = {
     // can't be guessed).
     locations: { id: string; name: string; available: number }[];
   }[];
+  receiptHistory?: PurchaseOrderReceiptLog[];
+  buyer?: {
+    name?: string | null;
+    email?: string | null;
+    address1?: string | null;
+    city?: string | null;
+    country?: string | null;
+  } | null;
 };
 
 type ActionResult = { success: boolean; error?: string; intent?: string; message?: string };
@@ -373,6 +385,25 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
   const [rejectionEdits, setRejectionEdits] = useState<Record<string, RejectionInput>>({});
   const [activeDiscrepancyLine, setActiveDiscrepancyLine] = useState<PurchaseOrderDetailData["lineItems"][0] | null>(null);
   const [copiedClaim, setCopiedClaim] = useState(false);
+  const [isPrintLabelsModalOpen, setIsPrintLabelsModalOpen] = useState(false);
+  const [selectedGrnReceipt, setSelectedGrnReceipt] = useState<PurchaseOrderReceiptLog | null>(null);
+  const [adjustingLineItem, setAdjustingLineItem] = useState<PurchaseOrderDetailData["lineItems"][0] | null>(null);
+  const [selectedBatchContext, setSelectedBatchContext] = useState<{ batchNumber?: number; grnNumber?: string } | null>(null);
+  const [batchToSelectLineItem, setBatchToSelectLineItem] = useState<PurchaseOrderReceiptLog | null>(null);
+
+  function handleAdjustBatch(receipt: PurchaseOrderReceiptLog) {
+    const items = receipt.items || [];
+    if (items.length === 0) return;
+    if (items.length === 1) {
+      const targetLine = po.lineItems.find((l) => l.id === items[0].lineItemId);
+      if (targetLine) {
+        setSelectedBatchContext({ batchNumber: receipt.receiptNumber, grnNumber: receipt.grnNumber });
+        setAdjustingLineItem(targetLine);
+      }
+    } else {
+      setBatchToSelectLineItem(receipt);
+    }
+  }
 
   function handleArrivalChange(lineId: string, val: string, max: number) {
     setArrivalEdits((prev) => ({ ...prev, [lineId]: val }));
@@ -1869,6 +1900,28 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
               <span>📷</span>
               <span>{isScanModeActive ? "Barcode Scanner Active" : "Enable Barcode Scanner Mode"}</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setIsPrintLabelsModalOpen(true)}
+              style={{
+                background: "#fff",
+                color: "#1e293b",
+                border: "1px solid #cbd5e1",
+                borderRadius: 6,
+                padding: "6px 12px",
+                fontSize: 12.5,
+                fontWeight: 600,
+                cursor: "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 5,
+                boxShadow: "0 1px 2px rgba(0,0,0,0.04)",
+              }}
+              title="Print barcode stickers and labels for warehouse inventory"
+            >
+              <span>🏷️</span>
+              <span>Print Barcode Labels</span>
+            </button>
             <span style={{ fontSize: 12, color: "#64748b" }}>
               {isScanModeActive
                 ? "USB Barcode guns & keyboard scanners supported (auto-detects Enter) • Audio feedback enabled"
@@ -2940,6 +2993,241 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
         </div>
       )}
 
+      {/* Receiving History & Goods Receipt Notes (GRN) Timeline */}
+      {po.receiptHistory && po.receiptHistory.length > 0 && (
+        <div
+          style={{
+            background: "#fff",
+            border: "1px solid #e2e8f0",
+            borderRadius: 10,
+            padding: "16px 18px",
+            marginBottom: 20,
+            boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14, flexWrap: "wrap", gap: 8 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span style={{ fontSize: 18 }}>📦</span>
+              <h3 style={{ fontSize: 14, fontWeight: 700, color: "#0f172a", margin: 0 }}>
+                Receiving History & Goods Receipt Notes ({po.receiptHistory.length} Batch{po.receiptHistory.length > 1 ? "es" : ""})
+              </h3>
+            </div>
+            <span style={{ fontSize: 12, color: "#64748b" }}>
+              Official audit timeline of each inbound shipment with printable GRN vouchers
+            </span>
+          </div>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            {po.receiptHistory.map((receipt, idx) => {
+              const formattedDate = new Date(receipt.receivedAt).toLocaleDateString("en-US", {
+                month: "short",
+                day: "numeric",
+                year: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+              });
+
+              const hoursSinceReceipt = (Date.now() - new Date(receipt.receivedAt).getTime()) / (1000 * 60 * 60);
+              const isRecountOpen = hoursSinceReceipt <= 48;
+              const hoursRemaining = Math.max(0, Math.ceil(48 - hoursSinceReceipt));
+
+              return (
+                <div
+                  key={receipt.id || idx}
+                  style={{
+                    background: "#f8fafc",
+                    border: "1px solid #e2e8f0",
+                    borderRadius: 8,
+                    padding: "12px 14px",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    flexWrap: "wrap",
+                    gap: 12,
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                    <div
+                      style={{
+                        background: "#eff6ff",
+                        color: "#1d4ed8",
+                        border: "1px solid #bfdbfe",
+                        borderRadius: 6,
+                        padding: "3px 8px",
+                        fontSize: 12,
+                        fontWeight: 700,
+                        fontFamily: "monospace, Courier, monospace",
+                      }}
+                    >
+                      {receipt.grnNumber}
+                    </div>
+
+                    <div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: "#0f172a" }}>
+                        Batch #{receipt.receiptNumber} • Received {receipt.totalUnitsReceived} unit{receipt.totalUnitsReceived === 1 ? "" : "s"}
+                      </div>
+                      <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 2 }}>
+                        {formattedDate} • by {receipt.receivedBy || "Warehouse Staff"}
+                        {receipt.items && receipt.items.length > 0 && ` • ${receipt.items.length} SKU${receipt.items.length > 1 ? "s" : ""}`}
+                      </div>
+                    </div>
+
+                    {receipt.totalUnitsRejected > 0 && (
+                      <span
+                        style={{
+                          background: "#fee2e2",
+                          color: "#991b1b",
+                          border: "1px solid #fca5a5",
+                          borderRadius: 12,
+                          padding: "2px 8px",
+                          fontSize: 11,
+                          fontWeight: 700,
+                        }}
+                      >
+                        ⚠️ {receipt.totalUnitsRejected} Damaged/Rejected
+                      </span>
+                    )}
+
+                    {isRecountOpen ? (
+                      <span
+                        style={{
+                          background: "#eff6ff",
+                          color: "#1d4ed8",
+                          border: "1px solid #bfdbfe",
+                          borderRadius: 12,
+                          padding: "2px 8px",
+                          fontSize: 11,
+                          fontWeight: 600,
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 4,
+                        }}
+                        title={`Inspection & Recount window: open for another ${hoursRemaining} hours`}
+                      >
+                        ⏱️ {hoursRemaining}h recount window
+                      </span>
+                    ) : (
+                      <span
+                        style={{
+                          background: "#f1f5f9",
+                          color: "#64748b",
+                          border: "1px solid #e2e8f0",
+                          borderRadius: 12,
+                          padding: "2px 8px",
+                          fontSize: 11,
+                          fontWeight: 600,
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 4,
+                        }}
+                        title="Audit locked: 48 hours have passed since shipment receipt"
+                      >
+                        🔒 Locked (48h audit window closed)
+                      </span>
+                    )}
+                  </div>
+
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    {isRecountOpen ? (
+                      <button
+                        type="button"
+                        onClick={() => handleAdjustBatch(receipt)}
+                        style={{
+                          background: "#eff6ff",
+                          border: "1px solid #bfdbfe",
+                          color: "#1d4ed8",
+                          borderRadius: 6,
+                          padding: "5px 11px",
+                          fontSize: 12,
+                          fontWeight: 600,
+                          cursor: "pointer",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 5,
+                          boxShadow: "0 1px 2px rgba(29, 78, 216, 0.06)",
+                        }}
+                        title={`Adjust accepted & damaged counts for this batch (${hoursRemaining}h remaining in 48h audit window)`}
+                      >
+                        <span>✏️</span>
+                        <span>Adjust Count</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled
+                        style={{
+                          background: "#f8fafc",
+                          border: "1px solid #e2e8f0",
+                          color: "#94a3b8",
+                          borderRadius: 6,
+                          padding: "5px 11px",
+                          fontSize: 12,
+                          fontWeight: 600,
+                          cursor: "not-allowed",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 5,
+                          opacity: 0.7,
+                        }}
+                        title="The 48-hour adjustment window has expired to protect inventory audit integrity."
+                      >
+                        <span>🔒</span>
+                        <span>Locked</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setSelectedGrnReceipt(receipt)}
+                      style={{
+                        background: "#fff",
+                        border: "1px solid #cbd5e1",
+                        color: "#1e293b",
+                        borderRadius: 6,
+                        padding: "5px 11px",
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: "pointer",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 5,
+                        boxShadow: "0 1px 2px rgba(0,0,0,0.03)",
+                      }}
+                    >
+                      <span>📄</span>
+                      <span>View GRN</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedGrnReceipt(receipt);
+                        setTimeout(() => window.print(), 250);
+                      }}
+                      style={{
+                        background: "#f1f5f9",
+                        border: "1px solid #cbd5e1",
+                        color: "#475569",
+                        borderRadius: 6,
+                        padding: "5px 10px",
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: "pointer",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 4,
+                      }}
+                      title="Direct print Goods Receipt Note"
+                    >
+                      <span>🖨️</span>
+                      <span>Print</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
         {isDraft && (
           <button
@@ -3112,6 +3400,14 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
             Cancel PO
           </button>
         )}
+        <button
+          type="button"
+          onClick={() => setIsPrintLabelsModalOpen(true)}
+          style={btnStyle(false, "#fff", "#1e293b", "1px solid #cbd5e1")}
+          title="Print scannable barcode labels and stickers for warehouse items"
+        >
+          🏷️ Print Labels
+        </button>
       </div>
 
       {activeDiscrepancyLine && (
@@ -3141,6 +3437,185 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
             setRejectionEdits((prev) => ({ ...prev, [activeDiscrepancyLine.id]: discrepancy }));
             setReceiveEdits((prev) => ({ ...prev, [activeDiscrepancyLine.id]: String(autoAccepted) }));
           }}
+        />
+      )}
+
+      {/* Barcode Labels & Sticker Printing Modal */}
+      {isPrintLabelsModalOpen && (
+        <PrintBarcodeLabelsModal
+          isOpen={isPrintLabelsModalOpen}
+          onClose={() => setIsPrintLabelsModalOpen(false)}
+          poNumber={po.poNumber}
+          currency={po.currency ?? "USD"}
+          lineItems={po.lineItems.map((li) => ({
+            id: li.id,
+            variantId: li.variantId,
+            productTitle: li.productTitle,
+            variantTitle: li.variantTitle,
+            sku: li.sku,
+            price: li.price,
+            quantityOrdered: li.quantityOrdered,
+            quantityReceived: li.quantityReceived,
+          }))}
+        />
+      )}
+
+      {/* Goods Receipt Note (GRN) Modal */}
+      {selectedGrnReceipt && (
+        <GoodsReceiptNoteModal
+          isOpen={!!selectedGrnReceipt}
+          onClose={() => setSelectedGrnReceipt(null)}
+          receipt={selectedGrnReceipt}
+          poNumber={po.poNumber}
+          currency={po.currency ?? "USD"}
+          supplier={po.supplier}
+          shipTo={po.shipTo}
+          buyerName={po.buyer?.name}
+        />
+      )}
+
+      {/* Batch Item Selector Modal (When a batch has multiple line items) */}
+      {batchToSelectLineItem && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            backgroundColor: "rgba(15, 23, 42, 0.65)",
+            backdropFilter: "blur(4px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 9999,
+            padding: "16px",
+          }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setBatchToSelectLineItem(null);
+          }}
+        >
+          <div
+            style={{
+              background: "#fff",
+              borderRadius: 12,
+              boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.2)",
+              width: "100%",
+              maxWidth: 520,
+              display: "flex",
+              flexDirection: "column",
+              overflow: "hidden",
+              border: "1px solid #e2e8f0",
+            }}
+          >
+            <div
+              style={{
+                padding: "14px 20px",
+                borderBottom: "1px solid #e2e8f0",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                background: "#f8fafc",
+              }}
+            >
+              <div>
+                <h3 style={{ fontSize: 15, fontWeight: 700, color: "#0f172a", margin: 0 }}>
+                  Select Item to Adjust in Batch #{batchToSelectLineItem.receiptNumber}
+                </h3>
+                <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>
+                  {batchToSelectLineItem.grnNumber} • Choose which product count to correct
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBatchToSelectLineItem(null)}
+                style={{ background: "none", border: "none", fontSize: 18, color: "#64748b", cursor: "pointer" }}
+              >
+                ✕
+              </button>
+            </div>
+            <div style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 10, maxHeight: "60vh", overflowY: "auto" }}>
+              {batchToSelectLineItem.items.map((item) => {
+                const targetLine = po.lineItems.find((l) => l.id === item.lineItemId);
+                return (
+                  <div
+                    key={item.lineItemId}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      padding: "10px 12px",
+                      borderRadius: 8,
+                      border: "1px solid #e2e8f0",
+                      background: "#f8fafc",
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: "#0f172a" }}>
+                        {item.productTitle}
+                      </div>
+                      <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 2 }}>
+                        SKU: <strong>{item.sku || "N/A"}</strong> • Recv: {item.quantityReceived} accepted
+                        {item.quantityRejected > 0 && ` • ⚠️ ${item.quantityRejected} rejected`}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={!targetLine}
+                      onClick={() => {
+                        if (targetLine) {
+                          setSelectedBatchContext({
+                            batchNumber: batchToSelectLineItem.receiptNumber,
+                            grnNumber: batchToSelectLineItem.grnNumber,
+                          });
+                          setAdjustingLineItem(targetLine);
+                          setBatchToSelectLineItem(null);
+                        }
+                      }}
+                      style={{
+                        background: "#2563eb",
+                        color: "#fff",
+                        border: "none",
+                        borderRadius: 6,
+                        padding: "5px 12px",
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: "pointer",
+                      }}
+                    >
+                      Adjust
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Post-Receive Stock & Discrepancy Adjustment Modal */}
+      {adjustingLineItem && (
+        <AdjustReceivedModal
+          isOpen={!!adjustingLineItem}
+          onClose={() => {
+            setAdjustingLineItem(null);
+            setSelectedBatchContext(null);
+          }}
+          lineItem={{
+            id: adjustingLineItem.id,
+            productTitle: adjustingLineItem.productTitle,
+            variantTitle: adjustingLineItem.variantTitle,
+            sku: adjustingLineItem.sku,
+            imageUrl: adjustingLineItem.imageUrl,
+            quantityOrdered: adjustingLineItem.quantityOrdered,
+            quantityReceived: adjustingLineItem.quantityReceived,
+            quantityDamaged: adjustingLineItem.quantityDamaged,
+            quantityDefective: adjustingLineItem.quantityDefective,
+            quantityWrongItem: adjustingLineItem.quantityWrongItem,
+            quantityMissing: adjustingLineItem.quantityMissing,
+            quantityRejected: adjustingLineItem.quantityRejected,
+            rejectionNote: adjustingLineItem.rejectionNote,
+            locationName: adjustingLineItem.locationName,
+          }}
+          poNumber={po.poNumber}
+          batchInfo={selectedBatchContext}
         />
       )}
     </div>

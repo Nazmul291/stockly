@@ -1,11 +1,12 @@
 import { Prisma, type PurchaseOrderStatus } from "@prisma/client";
 import type { AdminApiContext } from "@shopify/shopify-app-react-router/server";
 import prisma from "../db.server";
-import { setInventoryQuantities, activateInventoryAtLocation, getVariantInventoryItemIds, updateInventoryItemCost, updateVariantPrice } from "./shopify-inventory.server";
+import { setInventoryQuantities, activateInventoryAtLocation, getVariantInventoryItemIds, updateInventoryItemCost, updateVariantPrice, adjustInventoryQuantity } from "./shopify-inventory.server";
 import { getPricingRuleConfigs, applyPricingRule } from "./pricing-rules.server";
 import { storeForecastParams, computeReorderTargets, maxTriggerQuantity } from "./forecast-mode";
 import { getForecastContext, resolveForRow } from "./forecast-context.server";
 import { canReceive as canReceiveStatus } from "./purchase-order-status";
+import type { PurchaseOrderReceiptLog, PurchaseOrderReceiptItemLog } from "./purchase-order-receive";
 import { cleanPlatformUrl } from "./platform-orders";
 import { convertCurrency, getShopBaseCurrency } from "./currency-exchange.server";
 
@@ -1608,15 +1609,61 @@ export async function receivePurchaseOrderItems(
     const status = nextStatus(refreshedLines);
     const existingPo = await tx.purchaseOrder.findUnique({
       where: { id: purchaseOrderId },
-      select: { confirmedAt: true },
+      select: { confirmedAt: true, receiptHistory: true, poNumber: true },
     });
     const shouldSetConfirmedAt =
       !existingPo?.confirmedAt && (status === "partially_received" || status === "received");
+
+    const rawHistory = Array.isArray(existingPo?.receiptHistory)
+      ? (existingPo.receiptHistory as unknown as PurchaseOrderReceiptLog[])
+      : [];
+    const receiptNumber = rawHistory.length + 1;
+    const poNum = existingPo?.poNumber ?? po.poNumber;
+    const grnNumber = `GRN-${poNum}-${String(receiptNumber).padStart(2, "0")}`;
+
+    const receiptItems: PurchaseOrderReceiptItemLog[] = validReceipts.map((vr) => ({
+      lineItemId: vr.line.id,
+      productId: vr.line.productId ? String(vr.line.productId) : null,
+      variantId: vr.line.variantId ? String(vr.line.variantId) : null,
+      productTitle: vr.line.productTitle,
+      variantTitle: vr.line.variantTitle,
+      sku: vr.line.sku,
+      quantityReceived: vr.quantityReceived,
+      quantityDamaged: vr.quantityDamaged,
+      quantityDefective: vr.quantityDefective,
+      quantityWrongItem: vr.quantityWrongItem,
+      quantityMissing: vr.quantityMissing,
+      quantityRejected: vr.quantityRejected,
+      rejectionNote: vr.rejectionNote || null,
+      locationId: vr.locationId || vr.line.locationId || null,
+      locationName: vr.line.locationName || null,
+      unitCost: vr.line.unitCost,
+    }));
+
+    const totalBatchReceived = receiptItems.reduce((sum, item) => sum + item.quantityReceived, 0);
+    const totalBatchDamaged = receiptItems.reduce((sum, item) => sum + item.quantityDamaged, 0);
+    const totalBatchRejected = receiptItems.reduce((sum, item) => sum + item.quantityRejected, 0);
+
+    const newReceiptLog: PurchaseOrderReceiptLog = {
+      id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `rcpt_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      receiptNumber,
+      grnNumber,
+      receivedAt: new Date().toISOString(),
+      receivedBy: "Store Staff",
+      note: null,
+      totalUnitsReceived: totalBatchReceived,
+      totalUnitsDamaged: totalBatchDamaged,
+      totalUnitsRejected: totalBatchRejected,
+      items: receiptItems,
+    };
+
+    const updatedReceiptHistory = [...rawHistory, newReceiptLog];
 
     await tx.purchaseOrder.update({
       where: { id: purchaseOrderId },
       data: {
         status,
+        receiptHistory: updatedReceiptHistory as any,
         ...(status === "received" ? { receivedAt: new Date() } : {}),
         ...(shouldSetConfirmedAt ? { confirmedAt: new Date() } : {}),
       },
@@ -1626,3 +1673,214 @@ export async function receivePurchaseOrderItems(
 
   return { status, syncedCostsCount: typeof syncedCostsCount !== "undefined" ? syncedCostsCount : 0 };
 }
+
+export type AdjustLineReceiptInput = {
+  shop: string;
+  purchaseOrderId: string;
+  lineItemId: string;
+  newDamaged: number;
+  newDefective: number;
+  newWrongItem: number;
+  newMissing: number;
+  note?: string;
+  admin: AdminApiContext;
+};
+
+/**
+ * Adjusts line receipt breakdown (accepted vs damaged/defective/wrong/missing) post-receive.
+ * Synchronizes delta to Shopify inventory via inventoryAdjustQuantities.
+ * Appends an audit log into receiptHistory.
+ */
+export async function adjustPurchaseOrderLineReceipt({
+  shop,
+  purchaseOrderId,
+  lineItemId,
+  newDamaged,
+  newDefective,
+  newWrongItem,
+  newMissing,
+  note,
+  admin,
+}: AdjustLineReceiptInput): Promise<{
+  success: boolean;
+  delta: number;
+  newAccepted: number;
+  newRejected: number;
+  status: PurchaseOrderStatus;
+}> {
+  const po = await prisma.purchaseOrder.findFirst({
+    where: { id: purchaseOrderId, shop },
+    include: { lineItems: true },
+  });
+  if (!po) throw new Error("Purchase order not found.");
+
+  const line = po.lineItems.find((l) => l.id === lineItemId);
+  if (!line) throw new Error("Line item not found.");
+
+  const prevRejected =
+    line.quantityRejected ??
+    (line.quantityDamaged + line.quantityDefective + line.quantityWrongItem + line.quantityMissing);
+  const currentTotalAccounted = line.quantityReceived + prevRejected;
+
+  const validDamaged = Math.max(0, Math.floor(newDamaged));
+  const validDefective = Math.max(0, Math.floor(newDefective));
+  const validWrong = Math.max(0, Math.floor(newWrongItem));
+  const validMissing = Math.max(0, Math.floor(newMissing));
+  const newTotalRejected = validDamaged + validDefective + validWrong + validMissing;
+
+  const newAccepted = Math.max(0, currentTotalAccounted - newTotalRejected);
+  const delta = newAccepted - line.quantityReceived;
+
+  // If Shopify stock delta changed and line has a tracked variant:
+  if (delta !== 0 && line.variantId > 0n) {
+    const targetLocationId = line.locationId || po.shipToLocationId;
+    if (targetLocationId) {
+      const levelsMap = await getVariantLocationsForPicker(admin, [line.variantId]).catch(() => new Map<string, VariantLocationLevel[]>());
+      const levels = levelsMap.get(line.variantId.toString()) ?? [];
+      const level = levels.find((l: VariantLocationLevel) => l.locationId === targetLocationId) || levels[0];
+
+      if (level?.inventoryItemId) {
+        const reason = delta < 0 ? (validDamaged > line.quantityDamaged ? "damaged" : "correction") : "correction";
+        const { userErrors } = await adjustInventoryQuantity(
+          admin,
+          level.inventoryItemId,
+          level.locationId,
+          delta,
+          reason,
+          level.available,
+        );
+        if (userErrors.length > 0) {
+          throw new Error(`Shopify Inventory Adjustment Error: ${userErrors.join(", ")}`);
+        }
+      }
+    }
+  }
+
+  // Update in database transaction
+  const status = await prisma.$transaction(async (tx) => {
+    await tx.purchaseOrderLineItem.update({
+      where: { id: line.id },
+      data: {
+        quantityReceived: newAccepted,
+        quantityDamaged: validDamaged,
+        quantityDefective: validDefective,
+        quantityWrongItem: validWrong,
+        quantityMissing: validMissing,
+        quantityRejected: newTotalRejected,
+        ...(note
+          ? {
+              rejectionNote: line.rejectionNote
+                ? `${line.rejectionNote}\n[Adjustment: ${note}]`.slice(0, 2000)
+                : `[Adjustment: ${note}]`.slice(0, 2000),
+            }
+          : {}),
+      },
+    });
+
+    const refreshedLines = await tx.purchaseOrderLineItem.findMany({ where: { purchaseOrderId } });
+    const updatedStatus = nextStatus(refreshedLines);
+
+    const rawHistory = Array.isArray(po.receiptHistory)
+      ? (po.receiptHistory as unknown as PurchaseOrderReceiptLog[])
+      : [];
+
+    // Filter out any previous ADJ- entries to maintain clean physical receipt batches
+    const genuineBatches = rawHistory.filter((b) => !b.grnNumber?.startsWith("ADJ-"));
+
+    // Locate the batch that received this line item (starting from latest batch)
+    let targetBatchIndex = -1;
+    for (let i = genuineBatches.length - 1; i >= 0; i--) {
+      if (genuineBatches[i].items?.some((it) => it.lineItemId === line.id)) {
+        targetBatchIndex = i;
+        break;
+      }
+    }
+
+    if (targetBatchIndex !== -1) {
+      const targetBatch = { ...genuineBatches[targetBatchIndex] };
+      const hoursSinceReceipt = (Date.now() - new Date(targetBatch.receivedAt).getTime()) / (1000 * 60 * 60);
+      if (hoursSinceReceipt > 48) {
+        throw new Error("The 48-hour adjustment window for this receipt batch has closed to maintain audit and inventory integrity.");
+      }
+      const updatedItems = (targetBatch.items || []).map((it) => {
+        if (it.lineItemId === line.id) {
+          return {
+            ...it,
+            quantityReceived: Math.max(0, it.quantityReceived + delta),
+            quantityDamaged: Math.max(0, it.quantityDamaged + (validDamaged - line.quantityDamaged)),
+            quantityDefective: Math.max(0, it.quantityDefective + (validDefective - line.quantityDefective)),
+            quantityWrongItem: Math.max(0, it.quantityWrongItem + (validWrong - line.quantityWrongItem)),
+            quantityMissing: Math.max(0, it.quantityMissing + (validMissing - line.quantityMissing)),
+            quantityRejected: Math.max(0, it.quantityRejected + (newTotalRejected - prevRejected)),
+            rejectionNote: note || it.rejectionNote || null,
+          };
+        }
+        return it;
+      });
+
+      targetBatch.items = updatedItems;
+      targetBatch.totalUnitsReceived = updatedItems.reduce((sum, it) => sum + (it.quantityReceived || 0), 0);
+      targetBatch.totalUnitsDamaged = updatedItems.reduce((sum, it) => sum + (it.quantityDamaged || 0), 0);
+      targetBatch.totalUnitsRejected = updatedItems.reduce((sum, it) => sum + (it.quantityRejected || 0), 0);
+      if (note) {
+        targetBatch.note = targetBatch.note ? `${targetBatch.note} • Recount: ${note}` : `Recount: ${note}`;
+      }
+
+      genuineBatches[targetBatchIndex] = targetBatch;
+    } else {
+      // Fallback: If no previous batch had this item or history was empty, create Batch #1
+      const batchNumber = genuineBatches.length + 1;
+      const grnNumber = `GRN-${po.poNumber}-${String(batchNumber).padStart(2, "0")}`;
+      genuineBatches.push({
+        id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `rcpt_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        receiptNumber: batchNumber,
+        grnNumber,
+        receivedAt: new Date().toISOString(),
+        receivedBy: "Store Staff",
+        note: note ? `Recount: ${note}` : null,
+        totalUnitsReceived: newAccepted,
+        totalUnitsDamaged: validDamaged,
+        totalUnitsRejected: newTotalRejected,
+        items: [
+          {
+            lineItemId: line.id,
+            productId: line.productId ? String(line.productId) : null,
+            variantId: line.variantId ? String(line.variantId) : null,
+            productTitle: line.productTitle,
+            variantTitle: line.variantTitle,
+            sku: line.sku,
+            quantityReceived: newAccepted,
+            quantityDamaged: validDamaged,
+            quantityDefective: validDefective,
+            quantityWrongItem: validWrong,
+            quantityMissing: validMissing,
+            quantityRejected: newTotalRejected,
+            rejectionNote: note || null,
+            locationId: line.locationId,
+            locationName: line.locationName,
+            unitCost: line.unitCost,
+          },
+        ],
+      });
+    }
+
+    await tx.purchaseOrder.update({
+      where: { id: purchaseOrderId },
+      data: {
+        status: updatedStatus,
+        receiptHistory: genuineBatches as any,
+      },
+    });
+
+    return updatedStatus;
+  });
+
+  return {
+    success: true,
+    delta,
+    newAccepted,
+    newRejected: newTotalRejected,
+    status,
+  };
+}
+

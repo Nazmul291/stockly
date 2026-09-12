@@ -6,12 +6,13 @@ import prisma from "../db.server";
 import { getCachedSession, getCachedShopAddress, getCachedShopEmail, getCachedShopName, invalidateShopCache } from "../lib/shop-cache.server";
 import { canUseFeature } from "../lib/plan-limits";
 import { sendPurchaseOrderEmail, sendDiscrepancyClaimEmail } from "../lib/notifications";
-import { receivePurchaseOrderItems, getVariantLocationsForPicker, getVariantPricing, type VariantLocationLevel, sanitizeQuantity, sanitizeUnitCost } from "../lib/purchase-order.server";
+import { receivePurchaseOrderItems, getVariantLocationsForPicker, getVariantPricing, type VariantLocationLevel, sanitizeQuantity, sanitizeUnitCost, adjustPurchaseOrderLineReceipt } from "../lib/purchase-order.server";
 import { PurchaseOrderDetail, type PurchaseOrderDetailData } from "../components/purchase-orders/PurchaseOrderDetail";
 import { canReceive as canReceiveStatus, canSendToSupplier } from "../lib/purchase-order-status";
 import { confirmationState, setConfirmedByMerchant } from "../lib/po-confirm.server";
 import { getShopBaseCurrency, getExchangeRates } from "../lib/currency-exchange.server";
 import { calculateLandedCostAllocation } from "../lib/landed-cost";
+import type { PurchaseOrderReceiptLog } from "../lib/purchase-order-receive";
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
@@ -57,6 +58,52 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const fxRate = rates[shopCurrency] || 1;
   const trackingMap = new Map(trackingRows.map((r) => [r.variantId.toString(), r.imageUrl]));
 
+  const parsedReceiptHistory: PurchaseOrderReceiptLog[] = Array.isArray(po.receiptHistory)
+    ? (po.receiptHistory as unknown as PurchaseOrderReceiptLog[])
+    : [];
+
+  const totalReceivedInPo = po.lineItems.reduce((acc, li) => acc + li.quantityReceived, 0);
+  const totalRejectedInPo = po.lineItems.reduce((acc, li) => acc + (li.quantityRejected ?? 0), 0);
+
+  const receiptHistory: PurchaseOrderReceiptLog[] =
+    parsedReceiptHistory.length > 0
+      ? parsedReceiptHistory
+      : totalReceivedInPo > 0 || totalRejectedInPo > 0
+      ? [
+          {
+            id: `legacy_rcpt_${po.id}`,
+            receiptNumber: 1,
+            grnNumber: `GRN-${po.poNumber}-01`,
+            receivedAt: (po.receivedAt || po.updatedAt).toISOString(),
+            receivedBy: "Store Staff",
+            note: "Initial receiving batch",
+            totalUnitsReceived: totalReceivedInPo,
+            totalUnitsDamaged: po.lineItems.reduce((acc, li) => acc + (li.quantityDamaged ?? 0), 0),
+            totalUnitsRejected: totalRejectedInPo,
+            items: po.lineItems
+              .filter((li) => li.quantityReceived > 0 || (li.quantityRejected ?? 0) > 0)
+              .map((li) => ({
+                lineItemId: li.id,
+                productId: li.productId ? String(li.productId) : null,
+                variantId: li.variantId ? String(li.variantId) : null,
+                productTitle: li.productTitle,
+                variantTitle: li.variantTitle,
+                sku: li.sku,
+                quantityReceived: li.quantityReceived,
+                quantityDamaged: li.quantityDamaged ?? 0,
+                quantityDefective: li.quantityDefective ?? 0,
+                quantityWrongItem: li.quantityWrongItem ?? 0,
+                quantityMissing: li.quantityMissing ?? 0,
+                quantityRejected: li.quantityRejected ?? 0,
+                rejectionNote: li.rejectionNote,
+                locationId: li.locationId,
+                locationName: li.locationName,
+                unitCost: li.unitCost,
+              })),
+          },
+        ]
+      : [];
+
   const data: PurchaseOrderDetailData = {
     id: po.id,
     poNumber: po.poNumber,
@@ -68,6 +115,12 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
     platformName: po.platformName,
     platformUrl: po.platformUrl,
     platformOrderId: po.platformOrderId,
+    receiptHistory,
+    buyer: {
+      name: buyerName ?? shop.replace('.myshopify.com', ''),
+      email: buyerEmail,
+      ...(buyerAddress ?? {}),
+    },
     trackingNumber: po.trackingNumber,
     trackingUrl: po.trackingUrl,
     carrier: po.carrier,
@@ -458,6 +511,48 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       };
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to receive items.";
+      return { success: false as const, error: message };
+    }
+  }
+
+  if (intent === "adjust_line_receipt") {
+    try {
+      const lineItemId = String(form.get("lineItemId") || "");
+      const newDamaged = parseInt(String(form.get("newDamaged") || "0"), 10) || 0;
+      const newDefective = parseInt(String(form.get("newDefective") || "0"), 10) || 0;
+      const newWrongItem = parseInt(String(form.get("newWrongItem") || "0"), 10) || 0;
+      const newMissing = parseInt(String(form.get("newMissing") || "0"), 10) || 0;
+      const note = String(form.get("note") || "").trim();
+
+      const result = await adjustPurchaseOrderLineReceipt({
+        shop,
+        purchaseOrderId: id,
+        lineItemId,
+        newDamaged,
+        newDefective,
+        newWrongItem,
+        newMissing,
+        note,
+        admin,
+      });
+
+      invalidateShopCache(shop);
+
+      const deltaText =
+        result.delta > 0
+          ? ` (+${result.delta} added to Shopify stock)`
+          : result.delta < 0
+          ? ` (${result.delta} removed from Shopify stock)`
+          : ` (Shopify stock unchanged)`;
+
+      return {
+        success: true as const,
+        intent,
+        message: `Line count adjusted successfully!${deltaText}`,
+        delta: result.delta,
+      };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to adjust line count.";
       return { success: false as const, error: message };
     }
   }
