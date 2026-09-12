@@ -390,6 +390,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
   const [isDiscrepancyReportModalOpen, setIsDiscrepancyReportModalOpen] = useState(false);
   const [isPrintLabelsModalOpen, setIsPrintLabelsModalOpen] = useState(false);
   const [selectedGrnReceipt, setSelectedGrnReceipt] = useState<PurchaseOrderReceiptLog | null>(null);
+  const [autoPrintGrn, setAutoPrintGrn] = useState(false);
   const [adjustingLineItem, setAdjustingLineItem] = useState<PurchaseOrderDetailData["lineItems"][0] | null>(null);
   const [selectedBatchContext, setSelectedBatchContext] = useState<{ batchNumber?: number; grnNumber?: string } | null>(null);
   const [batchToSelectLineItem, setBatchToSelectLineItem] = useState<PurchaseOrderReceiptLog | null>(null);
@@ -3404,7 +3405,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                       type="button"
                       onClick={() => {
                         setSelectedGrnReceipt(receipt);
-                        setTimeout(() => window.print(), 250);
+                        setAutoPrintGrn(true);
                       }}
                       style={{
                         background: "#f1f5f9",
@@ -3690,13 +3691,17 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
       {selectedGrnReceipt && (
         <GoodsReceiptNoteModal
           isOpen={!!selectedGrnReceipt}
-          onClose={() => setSelectedGrnReceipt(null)}
+          onClose={() => {
+            setSelectedGrnReceipt(null);
+            setAutoPrintGrn(false);
+          }}
           receipt={selectedGrnReceipt}
           poNumber={po.poNumber}
           currency={po.currency ?? "USD"}
           supplier={po.supplier}
           shipTo={po.shipTo}
           buyerName={po.buyer?.name}
+          autoPrint={autoPrintGrn}
         />
       )}
 

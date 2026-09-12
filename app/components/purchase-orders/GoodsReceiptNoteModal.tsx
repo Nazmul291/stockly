@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 import type { PurchaseOrderReceiptLog } from "../../lib/purchase-order-receive";
 
 export interface GoodsReceiptNoteModalProps {
@@ -22,6 +22,7 @@ export interface GoodsReceiptNoteModalProps {
     country?: string | null;
   } | null;
   buyerName?: string | null;
+  autoPrint?: boolean;
 }
 
 function formatMoney(n: number, curr = "USD"): string {
@@ -38,6 +39,7 @@ export function GoodsReceiptNoteModal({
   supplier,
   shipTo,
   buyerName,
+  autoPrint,
 }: GoodsReceiptNoteModalProps) {
   if (!isOpen) return null;
 
@@ -54,8 +56,115 @@ export function GoodsReceiptNoteModal({
   });
 
   function handlePrint() {
+    const printArea = document.getElementById("stockly-grn-document-area");
+    if (!printArea) {
+      window.print();
+      return;
+    }
+
+    try {
+      const iframe = document.createElement("iframe");
+      iframe.style.position = "fixed";
+      iframe.style.right = "0";
+      iframe.style.bottom = "0";
+      iframe.style.width = "0";
+      iframe.style.height = "0";
+      iframe.style.border = "0";
+      iframe.style.zIndex = "-1";
+      document.body.appendChild(iframe);
+
+      const frameDoc = iframe.contentWindow?.document;
+      if (!frameDoc) {
+        window.print();
+        return;
+      }
+
+      frameDoc.open();
+      frameDoc.write(`
+        <!DOCTYPE html>
+        <html>
+          <head>
+            <meta charset="utf-8">
+            <title>Goods Receipt Note - ${receipt.grnNumber}</title>
+            <style>
+              *, *::before, *::after {
+                box-sizing: border-box;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+              }
+              html, body {
+                margin: 0;
+                padding: 0;
+                background: #ffffff;
+                color: #0f172a;
+                font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+                font-size: 13px;
+                line-height: 1.4;
+              }
+              .print-container {
+                padding: 24px 28px;
+                width: 100%;
+                max-width: 820px;
+                margin: 0 auto;
+              }
+              table {
+                width: 100%;
+                border-collapse: collapse;
+              }
+              thead {
+                display: table-header-group;
+              }
+              tr {
+                page-break-inside: avoid;
+              }
+              @page {
+                size: portrait;
+                margin: 10mm 12mm;
+              }
+            </style>
+          </head>
+          <body>
+            <div class="print-container">
+              ${printArea.innerHTML}
+            </div>
+          </body>
+        </html>
+      `);
+      frameDoc.close();
+
+      const win = iframe.contentWindow;
+      if (win) {
+        win.focus();
+        setTimeout(() => {
+          try {
+            win.print();
+          } catch {
+            window.print();
+          } finally {
+            setTimeout(() => {
+              if (document.body.contains(iframe)) {
+                document.body.removeChild(iframe);
+              }
+            }, 1200);
+          }
+        }, 250);
+        return;
+      }
+    } catch (e) {
+      console.warn("Iframe print error, falling back to window.print()", e);
+    }
+
     window.print();
   }
+
+  useEffect(() => {
+    if (isOpen && autoPrint) {
+      const timer = setTimeout(() => {
+        handlePrint();
+      }, 350);
+      return () => clearTimeout(timer);
+    }
+  }, [isOpen, autoPrint]);
 
   return (
     <div
@@ -228,7 +337,7 @@ export function GoodsReceiptNoteModal({
           </div>
 
           {/* Items Table */}
-          <div style={{ border: "1px solid #cbd5e1", borderRadius: 6, overflow: "hidden", marginBottom: 16 }}>
+          <div className="stockly-grn-table-wrap" style={{ border: "1px solid #cbd5e1", borderRadius: 6, overflow: "hidden", marginBottom: 16 }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
               <thead>
                 <tr style={{ background: "#f1f5f9", color: "#334155", fontWeight: 700, borderBottom: "1px solid #cbd5e1" }}>
@@ -359,59 +468,67 @@ export function GoodsReceiptNoteModal({
         dangerouslySetInnerHTML={{
           __html: `
             @media print {
-              html, body {
-                width: 100% !important;
-                height: auto !important;
-                margin: 0 !important;
-                padding: 0 !important;
-                overflow: visible !important;
-                background: #fff !important;
-                color: #000 !important;
-              }
+              /* Hide standard screen elements outside modal */
               body * {
                 visibility: hidden !important;
               }
+              /* Reveal and isolate the modal overlay and everything inside */
               .stockly-grn-modal-overlay,
+              .stockly-grn-modal-overlay * {
+                visibility: visible !important;
+              }
+              .stockly-grn-modal-overlay {
+                position: absolute !important;
+                left: 0 !important;
+                top: 0 !important;
+                width: 100% !important;
+                min-height: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                background: #ffffff !important;
+                z-index: 99999999 !important;
+                display: block !important;
+                overflow: visible !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+              }
               .stockly-grn-modal-dialog {
                 position: static !important;
-                overflow: visible !important;
-                max-height: none !important;
                 max-width: 100% !important;
                 width: 100% !important;
+                max-height: none !important;
+                height: auto !important;
                 box-shadow: none !important;
                 border: none !important;
-                background: transparent !important;
+                background: #ffffff !important;
                 padding: 0 !important;
                 margin: 0 !important;
+                overflow: visible !important;
                 display: block !important;
               }
               .stockly-grn-action-bar {
                 display: none !important;
               }
-              #stockly-grn-document-area,
-              #stockly-grn-document-area * {
-                visibility: visible !important;
-              }
               #stockly-grn-document-area {
-                position: relative !important;
-                left: 0 !important;
-                top: 0 !important;
-                width: 100% !important;
-                max-width: 100% !important;
-                box-sizing: border-box !important;
-                margin: 0 !important;
-                padding: 0 !important;
+                position: static !important;
                 overflow: visible !important;
-                background: #fff !important;
+                max-height: none !important;
+                height: auto !important;
+                padding: 16px 20px !important;
+                margin: 0 !important;
+                width: 100% !important;
+                background: #ffffff !important;
+                display: block !important;
+              }
+              .stockly-grn-table-wrap {
+                overflow: visible !important;
               }
               #stockly-grn-document-area table {
                 width: 100% !important;
                 table-layout: auto !important;
-                box-sizing: border-box !important;
               }
-              #stockly-grn-document-area th,
-              #stockly-grn-document-area td {
-                box-sizing: border-box !important;
+              #stockly-grn-document-area tr {
+                page-break-inside: avoid !important;
               }
               @page {
                 size: portrait;
