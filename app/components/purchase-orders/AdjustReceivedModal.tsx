@@ -345,6 +345,7 @@ export function AdjustReceivedModal({
                   min={0}
                   max={totalAccounted}
                   value={damaged}
+                  onFocus={(e) => e.target.select()}
                   onChange={(e) => setDamaged(Math.max(0, parseInt(e.target.value, 10) || 0))}
                   style={{
                     width: "100%",
@@ -366,6 +367,7 @@ export function AdjustReceivedModal({
                   min={0}
                   max={totalAccounted}
                   value={defective}
+                  onFocus={(e) => e.target.select()}
                   onChange={(e) => setDefective(Math.max(0, parseInt(e.target.value, 10) || 0))}
                   style={{
                     width: "100%",
@@ -387,6 +389,7 @@ export function AdjustReceivedModal({
                   min={0}
                   max={totalAccounted}
                   value={wrongItem}
+                  onFocus={(e) => e.target.select()}
                   onChange={(e) => setWrongItem(Math.max(0, parseInt(e.target.value, 10) || 0))}
                   style={{
                     width: "100%",
@@ -408,6 +411,7 @@ export function AdjustReceivedModal({
                   min={0}
                   max={totalAccounted}
                   value={missing}
+                  onFocus={(e) => e.target.select()}
                   onChange={(e) => setMissing(Math.max(0, parseInt(e.target.value, 10) || 0))}
                   style={{
                     width: "100%",

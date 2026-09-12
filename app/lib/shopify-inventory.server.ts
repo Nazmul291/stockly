@@ -164,8 +164,8 @@ export async function updateVariantPrice(
 }
 
 export const INVENTORY_ADJUST_MUTATION = `
-  mutation inventoryAdjustQuantities($input: InventoryAdjustQuantitiesInput!) {
-    inventoryAdjustQuantities(input: $input) {
+  mutation inventoryAdjustQuantities($input: InventoryAdjustQuantitiesInput!, $idempotencyKey: String!) {
+    inventoryAdjustQuantities(input: $input) @idempotent(key: $idempotencyKey) {
       userErrors { field message }
     }
   }
@@ -173,7 +173,7 @@ export const INVENTORY_ADJUST_MUTATION = `
 
 /**
  * Adjusts available quantity of an inventory item at a specific location by delta (+/-).
- * Uses official Shopify inventoryAdjustQuantities mutation with mandatory changeFromQuantity.
+ * Uses official Shopify inventoryAdjustQuantities mutation with mandatory changeFromQuantity and @idempotent directive.
  */
 export async function adjustInventoryQuantity(
   admin: AdminApiContext,
@@ -223,6 +223,7 @@ export async function adjustInventoryQuantity(
 
   const res = await admin.graphql(INVENTORY_ADJUST_MUTATION, {
     variables: {
+      idempotencyKey: crypto.randomUUID(),
       input: {
         name: "available",
         reason,
