@@ -52,7 +52,7 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
   return [
     { title: TITLE },
     { name: "description", content: DESCRIPTION },
-    { name: "naver-site-verification", content: "" },
+    { name: "naver-site-verification", content: "ff385017d6b764ccd804d2f669e7116e1069b967" },
     { tagName: "link", rel: "canonical", href: appUrl },
     { property: "og:type", content: "website" },
     { property: "og:title", content: TITLE },
