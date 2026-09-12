@@ -6,6 +6,7 @@ import { getPricingRuleConfigs, applyPricingRule } from "./pricing-rules.server"
 import { storeForecastParams, computeReorderTargets, maxTriggerQuantity } from "./forecast-mode";
 import { getForecastContext, resolveForRow } from "./forecast-context.server";
 import { canReceive as canReceiveStatus } from "./purchase-order-status";
+import type { PurchaseOrderReceiptLog, PurchaseOrderReceiptItemLog } from "./purchase-order-receive";
 import { cleanPlatformUrl } from "./platform-orders";
 import { convertCurrency, getShopBaseCurrency } from "./currency-exchange.server";
 
@@ -1608,15 +1609,61 @@ export async function receivePurchaseOrderItems(
     const status = nextStatus(refreshedLines);
     const existingPo = await tx.purchaseOrder.findUnique({
       where: { id: purchaseOrderId },
-      select: { confirmedAt: true },
+      select: { confirmedAt: true, receiptHistory: true, poNumber: true },
     });
     const shouldSetConfirmedAt =
       !existingPo?.confirmedAt && (status === "partially_received" || status === "received");
+
+    const rawHistory = Array.isArray(existingPo?.receiptHistory)
+      ? (existingPo.receiptHistory as unknown as PurchaseOrderReceiptLog[])
+      : [];
+    const receiptNumber = rawHistory.length + 1;
+    const poNum = existingPo?.poNumber ?? po.poNumber;
+    const grnNumber = `GRN-${poNum}-${String(receiptNumber).padStart(2, "0")}`;
+
+    const receiptItems: PurchaseOrderReceiptItemLog[] = validReceipts.map((vr) => ({
+      lineItemId: vr.line.id,
+      productId: vr.line.productId ? String(vr.line.productId) : null,
+      variantId: vr.line.variantId ? String(vr.line.variantId) : null,
+      productTitle: vr.line.productTitle,
+      variantTitle: vr.line.variantTitle,
+      sku: vr.line.sku,
+      quantityReceived: vr.quantityReceived,
+      quantityDamaged: vr.quantityDamaged,
+      quantityDefective: vr.quantityDefective,
+      quantityWrongItem: vr.quantityWrongItem,
+      quantityMissing: vr.quantityMissing,
+      quantityRejected: vr.quantityRejected,
+      rejectionNote: vr.rejectionNote || null,
+      locationId: vr.locationId || vr.line.locationId || null,
+      locationName: vr.line.locationName || null,
+      unitCost: vr.line.unitCost,
+    }));
+
+    const totalBatchReceived = receiptItems.reduce((sum, item) => sum + item.quantityReceived, 0);
+    const totalBatchDamaged = receiptItems.reduce((sum, item) => sum + item.quantityDamaged, 0);
+    const totalBatchRejected = receiptItems.reduce((sum, item) => sum + item.quantityRejected, 0);
+
+    const newReceiptLog: PurchaseOrderReceiptLog = {
+      id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `rcpt_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      receiptNumber,
+      grnNumber,
+      receivedAt: new Date().toISOString(),
+      receivedBy: "Store Staff",
+      note: null,
+      totalUnitsReceived: totalBatchReceived,
+      totalUnitsDamaged: totalBatchDamaged,
+      totalUnitsRejected: totalBatchRejected,
+      items: receiptItems,
+    };
+
+    const updatedReceiptHistory = [...rawHistory, newReceiptLog];
 
     await tx.purchaseOrder.update({
       where: { id: purchaseOrderId },
       data: {
         status,
+        receiptHistory: updatedReceiptHistory as any,
         ...(status === "received" ? { receivedAt: new Date() } : {}),
         ...(shouldSetConfirmedAt ? { confirmedAt: new Date() } : {}),
       },

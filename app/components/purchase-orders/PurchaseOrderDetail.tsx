@@ -11,6 +11,7 @@ import {
   getRejectionTotal,
   computeAutoAccepted,
   type RejectionInput,
+  type PurchaseOrderReceiptLog,
 } from "../../lib/purchase-order-receive";
 import { paymentTermsLabel } from "../../lib/supplier-options";
 import type { PurchaseOrderStatusValue } from "../../lib/purchase-order-status";
@@ -19,6 +20,7 @@ import { PurchaseOrderTimeline } from "./PurchaseOrderTimeline";
 import { PLATFORM_THEME } from "../../lib/platform-orders";
 import { LineDiscrepancyModal } from "./LineDiscrepancyModal";
 import { PrintBarcodeLabelsModal } from "./PrintBarcodeLabelsModal";
+import { GoodsReceiptNoteModal } from "./GoodsReceiptNoteModal";
 
 function formatMoney(n: number, curr = "USD"): string {
   const sym = curr === "EUR" ? "€" : curr === "GBP" ? "£" : curr === "JPY" || curr === "CNY" ? "¥" : curr === "BDT" ? "৳" : curr === "INR" ? "₹" : "$";
@@ -237,6 +239,14 @@ export type PurchaseOrderDetailData = {
     // can't be guessed).
     locations: { id: string; name: string; available: number }[];
   }[];
+  receiptHistory?: PurchaseOrderReceiptLog[];
+  buyer?: {
+    name?: string | null;
+    email?: string | null;
+    address1?: string | null;
+    city?: string | null;
+    country?: string | null;
+  } | null;
 };
 
 type ActionResult = { success: boolean; error?: string; intent?: string; message?: string };
@@ -375,6 +385,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
   const [activeDiscrepancyLine, setActiveDiscrepancyLine] = useState<PurchaseOrderDetailData["lineItems"][0] | null>(null);
   const [copiedClaim, setCopiedClaim] = useState(false);
   const [isPrintLabelsModalOpen, setIsPrintLabelsModalOpen] = useState(false);
+  const [selectedGrnReceipt, setSelectedGrnReceipt] = useState<PurchaseOrderReceiptLog | null>(null);
 
   function handleArrivalChange(lineId: string, val: string, max: number) {
     setArrivalEdits((prev) => ({ ...prev, [lineId]: val }));
@@ -2964,6 +2975,152 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
         </div>
       )}
 
+      {/* Receiving History & Goods Receipt Notes (GRN) Timeline */}
+      {po.receiptHistory && po.receiptHistory.length > 0 && (
+        <div
+          style={{
+            background: "#fff",
+            border: "1px solid #e2e8f0",
+            borderRadius: 10,
+            padding: "16px 18px",
+            marginBottom: 20,
+            boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14, flexWrap: "wrap", gap: 8 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span style={{ fontSize: 18 }}>📦</span>
+              <h3 style={{ fontSize: 14, fontWeight: 700, color: "#0f172a", margin: 0 }}>
+                Receiving History & Goods Receipt Notes ({po.receiptHistory.length} Batch{po.receiptHistory.length > 1 ? "es" : ""})
+              </h3>
+            </div>
+            <span style={{ fontSize: 12, color: "#64748b" }}>
+              Official audit timeline of each inbound shipment with printable GRN vouchers
+            </span>
+          </div>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            {po.receiptHistory.map((receipt, idx) => {
+              const formattedDate = new Date(receipt.receivedAt).toLocaleDateString("en-US", {
+                month: "short",
+                day: "numeric",
+                year: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+              });
+
+              return (
+                <div
+                  key={receipt.id || idx}
+                  style={{
+                    background: "#f8fafc",
+                    border: "1px solid #e2e8f0",
+                    borderRadius: 8,
+                    padding: "12px 14px",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    flexWrap: "wrap",
+                    gap: 12,
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                    <div
+                      style={{
+                        background: "#eff6ff",
+                        color: "#1d4ed8",
+                        border: "1px solid #bfdbfe",
+                        borderRadius: 6,
+                        padding: "3px 8px",
+                        fontSize: 12,
+                        fontWeight: 700,
+                        fontFamily: "monospace, Courier, monospace",
+                      }}
+                    >
+                      {receipt.grnNumber}
+                    </div>
+
+                    <div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: "#0f172a" }}>
+                        Batch #{receipt.receiptNumber} • Received {receipt.totalUnitsReceived} unit{receipt.totalUnitsReceived === 1 ? "" : "s"}
+                      </div>
+                      <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 2 }}>
+                        {formattedDate} • by {receipt.receivedBy || "Warehouse Staff"}
+                        {receipt.items && receipt.items.length > 0 && ` • ${receipt.items.length} SKU${receipt.items.length > 1 ? "s" : ""}`}
+                      </div>
+                    </div>
+
+                    {receipt.totalUnitsRejected > 0 && (
+                      <span
+                        style={{
+                          background: "#fee2e2",
+                          color: "#991b1b",
+                          border: "1px solid #fca5a5",
+                          borderRadius: 12,
+                          padding: "2px 8px",
+                          fontSize: 11,
+                          fontWeight: 700,
+                        }}
+                      >
+                        ⚠️ {receipt.totalUnitsRejected} Damaged/Rejected
+                      </span>
+                    )}
+                  </div>
+
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedGrnReceipt(receipt)}
+                      style={{
+                        background: "#fff",
+                        border: "1px solid #cbd5e1",
+                        color: "#1e293b",
+                        borderRadius: 6,
+                        padding: "5px 11px",
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: "pointer",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 5,
+                        boxShadow: "0 1px 2px rgba(0,0,0,0.03)",
+                      }}
+                    >
+                      <span>📄</span>
+                      <span>View GRN</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedGrnReceipt(receipt);
+                        setTimeout(() => window.print(), 250);
+                      }}
+                      style={{
+                        background: "#f1f5f9",
+                        border: "1px solid #cbd5e1",
+                        color: "#475569",
+                        borderRadius: 6,
+                        padding: "5px 10px",
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: "pointer",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 4,
+                      }}
+                      title="Direct print Goods Receipt Note"
+                    >
+                      <span>🖨️</span>
+                      <span>Print</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
         {isDraft && (
           <button
@@ -3193,6 +3350,20 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
             quantityOrdered: li.quantityOrdered,
             quantityReceived: li.quantityReceived,
           }))}
+        />
+      )}
+
+      {/* Goods Receipt Note (GRN) Modal */}
+      {selectedGrnReceipt && (
+        <GoodsReceiptNoteModal
+          isOpen={!!selectedGrnReceipt}
+          onClose={() => setSelectedGrnReceipt(null)}
+          receipt={selectedGrnReceipt}
+          poNumber={po.poNumber}
+          currency={po.currency ?? "USD"}
+          supplier={po.supplier}
+          shipTo={po.shipTo}
+          buyerName={po.buyer?.name}
         />
       )}
     </div>

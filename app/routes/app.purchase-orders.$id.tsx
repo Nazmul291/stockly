@@ -12,6 +12,7 @@ import { canReceive as canReceiveStatus, canSendToSupplier } from "../lib/purcha
 import { confirmationState, setConfirmedByMerchant } from "../lib/po-confirm.server";
 import { getShopBaseCurrency, getExchangeRates } from "../lib/currency-exchange.server";
 import { calculateLandedCostAllocation } from "../lib/landed-cost";
+import type { PurchaseOrderReceiptLog } from "../lib/purchase-order-receive";
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
@@ -57,6 +58,52 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const fxRate = rates[shopCurrency] || 1;
   const trackingMap = new Map(trackingRows.map((r) => [r.variantId.toString(), r.imageUrl]));
 
+  const parsedReceiptHistory: PurchaseOrderReceiptLog[] = Array.isArray(po.receiptHistory)
+    ? (po.receiptHistory as unknown as PurchaseOrderReceiptLog[])
+    : [];
+
+  const totalReceivedInPo = po.lineItems.reduce((acc, li) => acc + li.quantityReceived, 0);
+  const totalRejectedInPo = po.lineItems.reduce((acc, li) => acc + (li.quantityRejected ?? 0), 0);
+
+  const receiptHistory: PurchaseOrderReceiptLog[] =
+    parsedReceiptHistory.length > 0
+      ? parsedReceiptHistory
+      : totalReceivedInPo > 0 || totalRejectedInPo > 0
+      ? [
+          {
+            id: `legacy_rcpt_${po.id}`,
+            receiptNumber: 1,
+            grnNumber: `GRN-${po.poNumber}-01`,
+            receivedAt: (po.receivedAt || po.updatedAt).toISOString(),
+            receivedBy: "Store Staff",
+            note: "Initial receiving batch",
+            totalUnitsReceived: totalReceivedInPo,
+            totalUnitsDamaged: po.lineItems.reduce((acc, li) => acc + (li.quantityDamaged ?? 0), 0),
+            totalUnitsRejected: totalRejectedInPo,
+            items: po.lineItems
+              .filter((li) => li.quantityReceived > 0 || (li.quantityRejected ?? 0) > 0)
+              .map((li) => ({
+                lineItemId: li.id,
+                productId: li.productId ? String(li.productId) : null,
+                variantId: li.variantId ? String(li.variantId) : null,
+                productTitle: li.productTitle,
+                variantTitle: li.variantTitle,
+                sku: li.sku,
+                quantityReceived: li.quantityReceived,
+                quantityDamaged: li.quantityDamaged ?? 0,
+                quantityDefective: li.quantityDefective ?? 0,
+                quantityWrongItem: li.quantityWrongItem ?? 0,
+                quantityMissing: li.quantityMissing ?? 0,
+                quantityRejected: li.quantityRejected ?? 0,
+                rejectionNote: li.rejectionNote,
+                locationId: li.locationId,
+                locationName: li.locationName,
+                unitCost: li.unitCost,
+              })),
+          },
+        ]
+      : [];
+
   const data: PurchaseOrderDetailData = {
     id: po.id,
     poNumber: po.poNumber,
@@ -68,6 +115,12 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
     platformName: po.platformName,
     platformUrl: po.platformUrl,
     platformOrderId: po.platformOrderId,
+    receiptHistory,
+    buyer: {
+      name: buyerName ?? shop.replace('.myshopify.com', ''),
+      email: buyerEmail,
+      ...(buyerAddress ?? {}),
+    },
     trackingNumber: po.trackingNumber,
     trackingUrl: po.trackingUrl,
     carrier: po.carrier,
