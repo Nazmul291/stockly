@@ -17,7 +17,7 @@ import { paymentTermsLabel } from "../../lib/supplier-options";
 import type { PurchaseOrderStatusValue } from "../../lib/purchase-order-status";
 import { canReceive as canReceiveStatus, canSendToSupplier } from "../../lib/purchase-order-status";
 import { PurchaseOrderTimeline } from "./PurchaseOrderTimeline";
-import { PLATFORM_THEME } from "../../lib/platform-orders";
+import { PLATFORM_THEME, cleanPlatformUrl } from "../../lib/platform-orders";
 import { LineDiscrepancyModal } from "./LineDiscrepancyModal";
 import { PrintBarcodeLabelsModal } from "./PrintBarcodeLabelsModal";
 import { GoodsReceiptNoteModal } from "./GoodsReceiptNoteModal";
@@ -230,6 +230,7 @@ export type PurchaseOrderDetailData = {
     unitCost: number | null;
     allocatedLandedCost?: number | null;
     landedUnitCost?: number | null;
+    supplierUrl?: string | null;
     // Set when this line already has a fixed destination location — from the
     // product-detail page's per-location Create Purchase Order flow. When
     // set, receiving shows this as plain text instead of the picker below.
@@ -2258,6 +2259,40 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                           )}
                         </div>
                         {li.locationName && <span style={{ display: "block", fontSize: 11, color: "#9ca3af" }}>{li.locationName}</span>}
+                        {li.supplierUrl && (() => {
+                          const { detectedPlatform, platformLabel } = cleanPlatformUrl(li.supplierUrl);
+                          const theme = detectedPlatform && PLATFORM_THEME[detectedPlatform] ? PLATFORM_THEME[detectedPlatform] : { bg: "#f3f4f6", color: "#374151", border: "#e5e7eb" };
+                          return (
+                            <a
+                              href={li.supplierUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={`Open sourcing product link: ${li.supplierUrl}`}
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: 4,
+                                fontSize: 11,
+                                fontWeight: 600,
+                                color: theme.color,
+                                background: theme.bg,
+                                border: `1px solid ${theme.border}`,
+                                borderRadius: 4,
+                                padding: "1px 6px",
+                                textDecoration: "none",
+                                marginTop: 3,
+                                maxWidth: 240,
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                                whiteSpace: "nowrap",
+                              }}
+                            >
+                              <span>🔗</span>
+                              <span>{platformLabel || "Sourcing Link"}</span>
+                              <span style={{ fontSize: 10 }}>↗</span>
+                            </a>
+                          );
+                        })()}
                       </div>
                     </div>
                   </td>
@@ -3630,9 +3665,12 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
           lineItemId={activeDiscrepancyLine.id}
           purchaseOrderId={po.id}
           poNumber={String(po.poNumber)}
-          isPlatformOrder={po.orderType === "platform" || !!po.platformName}
-          platformName={po.platformName}
-          platformUrl={po.platformUrl}
+          isPlatformOrder={po.orderType === "platform" || !!po.platformName || !!activeDiscrepancyLine.supplierUrl}
+          platformName={
+            po.platformName ||
+            (activeDiscrepancyLine.supplierUrl ? cleanPlatformUrl(activeDiscrepancyLine.supplierUrl).platformLabel : undefined)
+          }
+          platformUrl={activeDiscrepancyLine.supplierUrl || po.platformUrl}
           platformOrderId={po.platformOrderId}
           supplierName={po.supplier?.name}
           supplierEmail={po.supplier?.email}

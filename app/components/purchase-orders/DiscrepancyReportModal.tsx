@@ -75,7 +75,7 @@ export function DiscrepancyReportModal({ isOpen, onClose, po }: DiscrepancyRepor
         if ((li.quantityMissing ?? 0) > 0) parts.push(`${li.quantityMissing} Missing`);
 
         return `• ${li.productTitle ?? "Product"}${li.variantTitle && li.variantTitle !== "Default Title" ? ` (${li.variantTitle})` : ""}
-  SKU: ${li.sku || "N/A"} | Ordered: ${li.quantityOrdered} | Accepted: ${li.quantityReceived} | Rejected: ${li.quantityRejected ?? 0}
+  SKU: ${li.sku || "N/A"} | Ordered: ${li.quantityOrdered} | Accepted: ${li.quantityReceived} | Rejected: ${li.quantityRejected ?? 0}${li.supplierUrl ? `\n  Sourcing URL: ${li.supplierUrl}` : ""}
   Discrepancy Details: ${parts.join(", ") || "General Rejection"}${li.rejectionNote ? `\n  Note: ${li.rejectionNote}` : ""}`;
       })
       .join("\n\n");
@@ -606,6 +606,26 @@ ${po.buyer?.email ? `Store Contact: ${po.buyer.name || "Store"} (${po.buyer.emai
                           <div style={{ fontSize: 12, color: "#64748b" }}>{li.variantTitle}</div>
                         )}
                         {li.sku && <div style={{ fontSize: 11, color: "#94a3b8" }}>SKU: {li.sku}</div>}
+                        {li.supplierUrl && (
+                          <a
+                            href={li.supplierUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 3,
+                              fontSize: 11,
+                              color: "#ea580c",
+                              fontWeight: 600,
+                              textDecoration: "none",
+                              marginTop: 2,
+                            }}
+                          >
+                            <span>🔗 Sourcing Link</span>
+                            <span style={{ fontSize: 10 }}>↗</span>
+                          </a>
+                        )}
                       </td>
                       <td style={{ padding: "10px 8px", textAlign: "center", verticalAlign: "top", color: "#334155" }}>
                         {li.quantityOrdered}

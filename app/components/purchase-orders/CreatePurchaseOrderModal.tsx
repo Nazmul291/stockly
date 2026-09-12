@@ -165,21 +165,6 @@ export function CreatePurchaseOrderModal({
   // one opens.
   useEffect(() => { resetActionsStore(); }, [resetActionsStore]);
 
-  // Order type: "direct" supplier vs "platform" (AliExpress, Alibaba, etc.)
-  const initialPlatformUrl = preselect?.defaultPlatformUrl || preselect?.rows.find((r) => r.supplierUrl)?.supplierUrl || "";
-  const initialPlatformDetected = initialPlatformUrl ? cleanPlatformUrl(initialPlatformUrl).detectedPlatform : null;
-
-  const initialOrderType =
-    preselect?.defaultOrderType ??
-    (preselect?.rows.some((r) => r.lastOrderType === "platform") || initialPlatformUrl ? "platform" : "direct");
-
-  const [orderType, setOrderType] = useState<"direct" | "platform">(initialOrderType);
-  const [platformName, setPlatformName] = useState<string>(
-    preselect?.defaultPlatformName ?? initialPlatformDetected ?? "AliExpress"
-  );
-  const [platformUrl, setPlatformUrl] = useState<string>(initialPlatformUrl);
-  const [urlWasCleaned, setUrlWasCleaned] = useState(false);
-
   const initialCurrency =
     preselect?.defaultCurrency ||
     preselect?.rows.find((r) => r.lastCurrency)?.lastCurrency ||
@@ -303,7 +288,17 @@ export function CreatePurchaseOrderModal({
   // as long as the modal itself is only ever mounted once its data (and
   // preselect, if any) is actually ready, which both call sites already do.
   const [lines, setLines] = useState<Record<string, LineState>>(() =>
-    preselect ? Object.fromEntries(preselect.rows.map((r) => [r.variantId, rowToLine(r, initialCurrency)])) : {},
+    preselect
+      ? Object.fromEntries(
+          preselect.rows.map((r) => [
+            r.variantId,
+            {
+              ...rowToLine(r, initialCurrency),
+              supplierUrl: r.supplierUrl || preselect.defaultPlatformUrl || null,
+            },
+          ]),
+        )
+      : {},
   );
   const [referenceNumber, setReferenceNumber] = useState("");
   const [supplierNote, setSupplierNote] = useState("");
@@ -314,12 +309,10 @@ export function CreatePurchaseOrderModal({
   const [targetTotalInput, setTargetTotalInput] = useState("");
   const [pickerOpen, setPickerOpen] = useState(false);
 
-  const [detectingUrl, setDetectingUrl] = useState(false);
-  const [pendingPlatformUrlData, setPendingPlatformUrlData] = useState<{
-    selectedUrl: string;
-    selectedPlatformName: string | null;
-    candidates: Array<{ url: string; platformName: string | null }>;
-  } | null>(null);
+  const [detectingUrls, setDetectingUrls] = useState<Record<string, boolean>>({});
+  const [detectAllLoading, setDetectAllLoading] = useState(false);
+  const [lineCandidateUrls, setLineCandidateUrls] = useState<Record<string, Array<{ url: string; platformName: string | null }>>>({});
+  const [lineFeedback, setLineFeedback] = useState<Record<string, { type: "success" | "error" | "info"; text: string }>>({});
 
   const [detectingSupplier, setDetectingSupplier] = useState(false);
   const [supplierDetectMsg, setSupplierDetectMsg] = useState<{ type: "success" | "error" | "info"; text: string } | null>(null);
@@ -330,7 +323,6 @@ export function CreatePurchaseOrderModal({
   } | null>(null);
 
   const [aiTokensPercentUsed, setAiTokensPercentUsed] = useState<number | null>(null);
-  const [aiDetectMsg, setAiDetectMsg] = useState<{ type: "success" | "error" | "info"; text: string } | null>(null);
 
   useEffect(() => {
     fetch("/api/ai-po-assistant")
@@ -348,58 +340,57 @@ export function CreatePurchaseOrderModal({
 
   const activeProductId = preselect?.productId || Object.values(lines)[0]?.productId;
 
-  function handleSetOrderType(type: "direct" | "platform") {
-    setOrderType(type);
-    if (type === "platform") {
-      setLines((prev) => {
-        const entries = Object.entries(prev);
-        if (entries.length <= 1) return prev;
-        const firstProductId = entries[0][1].productId;
-        if (!firstProductId) return prev;
-        return Object.fromEntries(entries.filter(([, l]) => l.productId === firstProductId));
-      });
-    }
-  }
-
-  function handlePlatformUrlChange(rawInput: string) {
+  function handleLineUrlChange(variantId: string, rawInput: string) {
     if (!rawInput.trim()) {
-      setPlatformUrl("");
-      setUrlWasCleaned(false);
+      updateLine(variantId, { supplierUrl: null });
+      setLineFeedback((prev) => {
+        const next = { ...prev };
+        delete next[variantId];
+        return next;
+      });
       return;
     }
     const { cleanUrl, detectedPlatform } = cleanPlatformUrl(rawInput);
-    setPlatformUrl(cleanUrl);
-    setUrlWasCleaned(cleanUrl !== rawInput.trim());
+    updateLine(variantId, { supplierUrl: cleanUrl });
     if (detectedPlatform) {
-      setPlatformName(detectedPlatform);
+      setLineFeedback((prev) => ({
+        ...prev,
+        [variantId]: { type: "success", text: `✓ Canonical ${detectedPlatform} link` },
+      }));
     }
   }
 
-  async function handleAiDetectPlatformUrl() {
-    if (!activeProductId) {
-      setAiDetectMsg({ type: "info", text: "Please select a product first to detect its product URL." });
+  async function handleDetectLineUrl(variantId: string, productId?: string) {
+    if (!productId) {
+      setLineFeedback((prev) => ({ ...prev, [variantId]: { type: "info", text: "Product ID missing." } }));
       return;
     }
-
-    setDetectingUrl(true);
-    setAiDetectMsg(null);
-    setPendingPlatformUrlData(null);
+    setDetectingUrls((prev) => ({ ...prev, [variantId]: true }));
+    setLineFeedback((prev) => {
+      const next = { ...prev };
+      delete next[variantId];
+      return next;
+    });
     try {
       const res = await fetch("/api/ai/extract-supplier", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ productId: activeProductId }),
+        body: JSON.stringify({ productId }),
       });
       const data = await res.json();
       if (data.usage?.percentUsed != null) {
         setAiTokensPercentUsed(data.usage.percentUsed);
       }
       if (!res.ok || data.error) {
-        if (data.quotaExceeded || data.error === "AI_DAILY_LIMIT_REACHED") {
-          setAiDetectMsg({ type: "error", text: data.explanation || "Today's AI daily token limit reached. Resets at 00:00 UTC." });
-        } else {
-          setAiDetectMsg({ type: "error", text: data.explanation || data.error || "Failed to detect product URL with AI." });
-        }
+        setLineFeedback((prev) => ({
+          ...prev,
+          [variantId]: {
+            type: "error",
+            text: data.quotaExceeded || data.error === "AI_DAILY_LIMIT_REACHED"
+              ? "Today's AI token limit reached."
+              : (data.explanation || data.error || "Failed to detect product URL."),
+          },
+        }));
         return;
       }
 
@@ -407,49 +398,67 @@ export function CreatePurchaseOrderModal({
       if (Array.isArray(data.supplier?.candidateUrls) && data.supplier.candidateUrls.length > 0) {
         for (const c of data.supplier.candidateUrls) {
           if (c?.url && !candidates.some((x) => x.url === c.url)) {
-            candidates.push({
-              url: c.url,
-              platformName: c.platformName || null,
-            });
+            candidates.push({ url: c.url, platformName: c.platformName || null });
           }
         }
       } else if (data.supplier?.platformUrl || data.supplier?.website) {
         const u = data.supplier?.platformUrl || data.supplier?.website;
-        candidates.push({
-          url: u,
-          platformName: data.supplier?.platformName || null,
-        });
+        candidates.push({ url: u, platformName: data.supplier?.platformName || null });
       }
 
-      if (candidates.length > 0) {
-        setPendingPlatformUrlData({
-          selectedUrl: candidates[0].url,
-          selectedPlatformName: candidates[0].platformName,
-          candidates,
-        });
-        setAiDetectMsg({
-          type: "info",
-          text:
-            candidates.length > 1
-              ? `✨ Detected ${candidates.length} sourcing links. Select your preferred link below to apply.`
-              : `✨ Detected ${candidates[0].platformName || "Platform"} link. Review and accept below to apply.`,
-        });
-      } else if (data.supplier?.name) {
-        setAiDetectMsg({
-          type: "info",
-          text: `AI identified supplier "${data.supplier.name}", but no direct product link was found in metafields.`,
-        });
+      if (candidates.length === 1) {
+        const { cleanUrl, detectedPlatform } = cleanPlatformUrl(candidates[0].url);
+        updateLine(variantId, { supplierUrl: cleanUrl });
+        setLineFeedback((prev) => ({
+          ...prev,
+          [variantId]: { type: "success", text: `✓ Detected ${detectedPlatform || candidates[0].platformName || "sourcing"} link` },
+        }));
+      } else if (candidates.length > 1) {
+        setLineCandidateUrls((prev) => ({ ...prev, [variantId]: candidates }));
+        setLineFeedback((prev) => ({
+          ...prev,
+          [variantId]: { type: "info", text: `Found ${candidates.length} sourcing links. Select one below:` },
+        }));
       } else {
-        setAiDetectMsg({
-          type: "info",
-          text: "No supplier or product URL found in this product's metafields.",
-        });
+        setLineFeedback((prev) => ({
+          ...prev,
+          [variantId]: { type: "info", text: "No link found in product metafields. Paste manually." },
+        }));
       }
     } catch (err) {
-      setAiDetectMsg({ type: "error", text: err instanceof Error ? err.message : "Network error during AI detection." });
+      setLineFeedback((prev) => ({
+        ...prev,
+        [variantId]: { type: "error", text: err instanceof Error ? err.message : "Network error during AI detection." },
+      }));
     } finally {
-      setDetectingUrl(false);
+      setDetectingUrls((prev) => ({ ...prev, [variantId]: false }));
     }
+  }
+
+  async function handleDetectAllUrls() {
+    setDetectAllLoading(true);
+    try {
+      const itemsToDetect = lineEntries.filter(([, l]) => !l.supplierUrl && l.productId);
+      for (const [variantId, l] of itemsToDetect) {
+        await handleDetectLineUrl(variantId, l.productId);
+      }
+    } finally {
+      setDetectAllLoading(false);
+    }
+  }
+
+  function handleSelectCandidate(variantId: string, candidateUrl: string, platformName: string | null) {
+    const { cleanUrl, detectedPlatform } = cleanPlatformUrl(candidateUrl);
+    updateLine(variantId, { supplierUrl: cleanUrl });
+    setLineCandidateUrls((prev) => {
+      const next = { ...prev };
+      delete next[variantId];
+      return next;
+    });
+    setLineFeedback((prev) => ({
+      ...prev,
+      [variantId]: { type: "success", text: `✓ Applied ${detectedPlatform || platformName || "sourcing"} link` },
+    }));
   }
 
   async function handleAiDetectSupplier() {
@@ -523,7 +532,7 @@ export function CreatePurchaseOrderModal({
 
   async function handleAiGenerateSupplierNote() {
     const activeLines = Object.values(lines).filter((l) => (parseInt(l.quantityOrdered, 10) || 0) > 0);
-    const supplier = showNewSupplierForm ? newSupplierName : supplierList.find((s) => s.id === supplierId)?.name || (orderType === "platform" ? platformName : "");
+    const supplier = showNewSupplierForm ? newSupplierName : supplierList.find((s) => s.id === supplierId)?.name || "";
 
     setGeneratingNote(true);
     setPoAiMsg(null);
@@ -537,8 +546,7 @@ export function CreatePurchaseOrderModal({
           supplierName: supplier,
           terms: terms.trim() || undefined,
           referenceNumber: referenceNumber.trim() || undefined,
-          orderType,
-          platformName: orderType === "platform" ? platformName : undefined,
+          orderType: "direct",
           currency,
           totalCost: netTotal,
           items: activeLines.map((l) => ({
@@ -571,7 +579,7 @@ export function CreatePurchaseOrderModal({
 
   async function handleAiSuggestTags() {
     const activeLines = Object.values(lines).filter((l) => (parseInt(l.quantityOrdered, 10) || 0) > 0);
-    const supplier = showNewSupplierForm ? newSupplierName : supplierList.find((s) => s.id === supplierId)?.name || (orderType === "platform" ? platformName : "");
+    const supplier = showNewSupplierForm ? newSupplierName : supplierList.find((s) => s.id === supplierId)?.name || "";
 
     setSuggestingTags(true);
     setPoAiMsg(null);
@@ -585,8 +593,7 @@ export function CreatePurchaseOrderModal({
           supplierName: supplier,
           terms: terms.trim() || undefined,
           referenceNumber: referenceNumber.trim() || undefined,
-          orderType,
-          platformName: orderType === "platform" ? platformName : undefined,
+          orderType: "direct",
           items: activeLines.map((l) => ({
             title: l.productTitle || l.variantTitle || "Product",
             variantTitle: l.variantTitle,
@@ -679,32 +686,6 @@ export function CreatePurchaseOrderModal({
     const shopCurr = exchangeData?.shopCurrency || "USD";
     const rates = exchangeData?.rates || {};
     setLines((prev) => {
-      if (orderType === "platform") {
-        if (prev[row.variantId]) {
-          const next = { ...prev };
-          delete next[row.variantId];
-          return next;
-        }
-        // If selecting a variant from a different product, switch order strictly to this new product
-        const hasOtherProduct = Object.values(prev).some((l) => l.productId && l.productId !== row.productId);
-        if (hasOtherProduct) {
-          if (row.supplierUrl && !platformUrl) {
-            handlePlatformUrlChange(row.supplierUrl);
-          }
-          if (row.lastCurrency && !preselect?.defaultCurrency) {
-            handleCurrencyChange(row.lastCurrency);
-          }
-          return { [row.variantId]: rowToLine(row, row.lastCurrency || currency, shopCurr, rates) };
-        }
-        if (row.supplierUrl && !platformUrl) {
-          handlePlatformUrlChange(row.supplierUrl);
-        }
-        if (row.lastCurrency && !preselect?.defaultCurrency) {
-          handleCurrencyChange(row.lastCurrency);
-        }
-        return { ...prev, [row.variantId]: rowToLine(row, row.lastCurrency || currency, shopCurr, rates) };
-      }
-
       if (prev[row.variantId]) {
         const next = { ...prev };
         delete next[row.variantId];
@@ -728,10 +709,7 @@ export function CreatePurchaseOrderModal({
 
   const lineEntries = Object.entries(lines);
   const hasValidLine = lineEntries.some(([, l]) => (parseInt(l.quantityOrdered) || 0) > 0);
-  const isDirect = orderType === "direct";
-  const canSubmit = isDirect
-    ? !!supplierId && !!locationId && hasValidLine && !creatingPurchaseOrder
-    : !!platformUrl.trim() && !!locationId && hasValidLine && !creatingPurchaseOrder;
+  const canSubmit = !!supplierId && !!locationId && hasValidLine && !creatingPurchaseOrder;
 
   const subtotal = lineEntries.reduce((sum, [, l]) => sum + (parseInt(l.quantityOrdered) || 0) * (parseFloat(l.unitCost) || 0), 0);
   const parsedDiscount = parseFloat(discountAmount) || 0;
@@ -753,13 +731,14 @@ export function CreatePurchaseOrderModal({
         quantityOrdered: parseInt(l.quantityOrdered) || 0,
         unitCost: l.unitCost.trim() !== "" && !isNaN(parseFloat(l.unitCost)) ? parseFloat(l.unitCost) : null,
         sku: l.sku,
+        supplierUrl: l.supplierUrl?.trim() || null,
       }))
       .filter((l) => l.quantityOrdered > 0);
     const tags = tagsInput.split(",").map((t) => t.trim()).filter(Boolean);
     const result = await submitCreatePurchaseOrder({
-      orderType,
+      orderType: "direct",
       currency,
-      ...(isDirect ? { supplierId } : { platformName: platformName.trim(), platformUrl: platformUrl.trim() }),
+      supplierId: supplierId || undefined,
       locationId: chosenLocation?.id ?? "",
       locationName: chosenLocation?.name ?? "",
       lines: submitLines,
@@ -863,55 +842,11 @@ export function CreatePurchaseOrderModal({
             </div>
           )}
 
-          {/* Order Type Selector */}
-          <div style={{ display: "flex", background: "#f3f4f6", borderRadius: 8, padding: 3, marginBottom: 14 }}>
-            <button
-              type="button"
-              onClick={() => handleSetOrderType("direct")}
-              style={{
-                flex: 1,
-                padding: "6px 12px",
-                fontSize: 13,
-                fontWeight: orderType === "direct" ? 600 : 500,
-                color: orderType === "direct" ? "#111827" : "#6b7280",
-                background: orderType === "direct" ? "#ffffff" : "transparent",
-                borderRadius: 6,
-                border: "none",
-                cursor: "pointer",
-                boxShadow: orderType === "direct" ? "0 1px 3px rgba(0,0,0,0.1)" : "none",
-                transition: "all 0.15s ease",
-              }}
-            >
-              🏢 Direct Supplier
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSetOrderType("platform")}
-              style={{
-                flex: 1,
-                padding: "6px 12px",
-                fontSize: 13,
-                fontWeight: orderType === "platform" ? 600 : 500,
-                color: orderType === "platform" ? "#111827" : "#6b7280",
-                background: orderType === "platform" ? "#ffffff" : "transparent",
-                borderRadius: 6,
-                border: "none",
-                cursor: "pointer",
-                boxShadow: orderType === "platform" ? "0 1px 3px rgba(0,0,0,0.1)" : "none",
-                transition: "all 0.15s ease",
-              }}
-            >
-              🌐 Platform Order (AliExpress, Alibaba...)
-            </button>
-          </div>
-
-          {orderType === "direct" ? (
-            <>
-              {/* Supplier + Location + Currency */}
+              {/* Supplier / Sourcing Agent + Location + Currency */}
               <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr 0.9fr", gap: 10, marginBottom: 10 }}>
                 <div>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-                    <label style={{ fontSize: 12, fontWeight: 500, color: "#6b7280", margin: 0 }}>Supplier</label>
+                    <label style={{ fontSize: 12, fontWeight: 600, color: "#374151", margin: 0 }}>Supplier / Sourcing Agent</label>
                     <button
                       type="button"
                       onClick={handleAiDetectSupplier}
@@ -939,11 +874,11 @@ export function CreatePurchaseOrderModal({
                     onChange={(e) => handleSupplierChange(e.target.value)}
                     style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "7px 10px", fontSize: 13, boxSizing: "border-box" }}
                   >
-                    <option value="">Select a supplier…</option>
+                    <option value="">Select a supplier or sourcing agent…</option>
                     {supplierList.map((s) => (
                       <option key={s.id} value={s.id}>{s.name}</option>
                     ))}
-                    <option value={NEW_SUPPLIER}>+ New Supplier…</option>
+                    <option value={NEW_SUPPLIER}>+ New Supplier / Sourcing Agent…</option>
                   </select>
                 </div>
                 <div>
@@ -1194,342 +1129,41 @@ export function CreatePurchaseOrderModal({
                   </div>
                 </div>
               )}
-            </>
-          ) : (
-            <>
-              {/* Platform Details + Location + Currency */}
-              <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr 0.9fr", gap: 10, marginBottom: 10 }}>
-                <div>
-                  <label style={{ display: "block", fontSize: 12, fontWeight: 500, color: "#6b7280", marginBottom: 4 }}>Platform Name</label>
-                  <div style={{ display: "flex", gap: 6 }}>
-                    <select
-                      value={PLATFORM_OPTIONS.includes(platformName as PlatformOption) ? platformName : "Other"}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        if (val !== "Other") setPlatformName(val);
-                      }}
-                      style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "7px 10px", fontSize: 13, boxSizing: "border-box" }}
-                    >
-                      {PLATFORM_OPTIONS.map((opt) => (
-                        <option key={opt} value={opt}>{opt}</option>
-                      ))}
-                    </select>
-                    {!PLATFORM_OPTIONS.includes(platformName as PlatformOption) && (
-                      <input
-                        type="text"
-                        placeholder="Platform name"
-                        value={platformName}
-                        onChange={(e) => setPlatformName(e.target.value)}
-                        style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "7px 10px", fontSize: 13, boxSizing: "border-box" }}
-                      />
-                    )}
-                  </div>
-                </div>
-                <div>
-                  <label style={{ display: "block", fontSize: 12, fontWeight: 500, color: "#6b7280", marginBottom: 4 }}>Location</label>
-                  <select
-                    value={locationId}
-                    onChange={(e) => setLocationIdOverride(e.target.value)}
-                    disabled={locations.length === 0}
-                    style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "7px 10px", fontSize: 13, boxSizing: "border-box" }}
-                  >
-                    <option value="">Select a location…</option>
-                    {locations.map((loc) => (
-                      <option key={loc.id} value={loc.id}>{loc.name}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label style={{ display: "block", fontSize: 12, fontWeight: 500, color: "#6b7280", marginBottom: 4 }}>Currency</label>
-                  <select
-                    value={currency}
-                    onChange={(e) => handleCurrencyChange(e.target.value)}
-                    style={{ width: "100%", border: "1px solid #d1d5db", borderRadius: 6, padding: "7px 10px", fontSize: 13, boxSizing: "border-box" }}
-                  >
-                    {CURRENCY_OPTIONS.map((c) => (
-                      <option key={c.value} value={c.value}>{c.label}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
 
-              {/* Platform Product / Order URL */}
-              <div style={{ marginBottom: 10 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-                  <label style={{ fontSize: 12, fontWeight: 600, color: "#374151", margin: 0 }}>
-                    Product URL <span style={{ color: "#dc2626" }}>*</span>
-                  </label>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    {aiTokensPercentUsed !== null && aiTokensPercentUsed >= 90 && (
-                      <span
-                        style={{
-                          fontSize: 11,
-                          color: aiTokensPercentUsed >= 100 ? "#dc2626" : "#b45309",
-                          fontWeight: 600,
-                          background: aiTokensPercentUsed >= 100 ? "#fee2e2" : "#fef3c7",
-                          padding: "1px 6px",
-                          borderRadius: 10,
-                        }}
-                      >
-                        {aiTokensPercentUsed >= 100 ? "⚠️ Daily limit reached" : `⚠️ ${aiTokensPercentUsed}% used`}
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      onClick={handleAiDetectPlatformUrl}
-                      disabled={detectingUrl || !activeProductId}
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: 5,
-                        fontSize: 11.5,
-                        fontWeight: 600,
-                        color: activeProductId ? "#4338ca" : "#9ca3af",
-                        background: activeProductId ? "linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%)" : "#f3f4f6",
-                        border: `1px solid ${activeProductId ? "#c7d2fe" : "#e5e7eb"}`,
-                        borderRadius: 14,
-                        padding: "3px 10px",
-                        cursor: detectingUrl || !activeProductId ? "not-allowed" : "pointer",
-                        boxShadow: activeProductId ? "0 1px 2px rgba(0,0,0,0.05)" : "none",
-                      }}
-                    >
-                      <img src="/stockly-ai-logo.png" alt="AI" style={{ width: 13, height: 13, objectFit: "contain" }} />
-                      {detectingUrl ? "Scanning…" : "Detect with AI"}
-                    </button>
-                  </div>
-                </div>
-
-                {aiDetectMsg && (
-                  <div
-                    style={{
-                      background: aiDetectMsg.type === "success" ? "#ecfdf5" : aiDetectMsg.type === "error" ? "#fef2f2" : "#f0fdfa",
-                      border: `1px solid ${aiDetectMsg.type === "success" ? "#a7f3d0" : aiDetectMsg.type === "error" ? "#fca5a5" : "#99f6e4"}`,
-                      borderRadius: 6,
-                      padding: "6px 10px",
-                      marginBottom: 8,
-                      fontSize: 12,
-                      color: aiDetectMsg.type === "success" ? "#065f46" : aiDetectMsg.type === "error" ? "#991b1b" : "#0f766e",
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                    }}
-                  >
-                    <span>{aiDetectMsg.text}</span>
-                    <button
-                      type="button"
-                      onClick={() => setAiDetectMsg(null)}
-                      style={{ background: "none", border: "none", cursor: "pointer", color: "inherit", fontSize: 14, padding: 0 }}
-                    >
-                      ✕
-                    </button>
-                  </div>
+          {/* Products & Line Items Selection */}
+          <div style={{ marginBottom: 10, marginTop: 16 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6, flexWrap: "wrap", gap: 8 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <label style={{ fontSize: 12.5, fontWeight: 600, color: "#111827", margin: 0 }}>Products & Line Items</label>
+                {lineEntries.length > 0 && (
+                  <span style={{ fontSize: 11, color: "#4f46e5", fontWeight: 600, background: "#eef2ff", padding: "1px 8px", borderRadius: 12, border: "1px solid #c7d2fe" }}>
+                    {lineEntries.length} {lineEntries.length === 1 ? "item" : "items"}
+                  </span>
                 )}
-
-                {pendingPlatformUrlData && (
-                  <div
-                    style={{
-                      background: "linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%)",
-                      border: "1px solid #93c5fd",
-                      borderRadius: 8,
-                      padding: "12px 14px",
-                      marginBottom: 12,
-                      boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
-                    }}
-                  >
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, flexWrap: "wrap", gap: 6 }}>
-                      <span style={{ fontSize: 12, fontWeight: 700, color: "#1e40af", display: "flex", alignItems: "center", gap: 5 }}>
-                        <img src="/stockly-ai-logo.png" alt="AI" style={{ width: 13, height: 13, objectFit: "contain" }} />
-                        {pendingPlatformUrlData.candidates.length > 1
-                          ? `Detected ${pendingPlatformUrlData.candidates.length} Sourcing Links — Select One to Apply:`
-                          : `Detected Sourcing Link (${pendingPlatformUrlData.selectedPlatformName || "Platform"})`}
-                      </span>
-                      <div style={{ display: "flex", gap: 6 }}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            handlePlatformUrlChange(pendingPlatformUrlData.selectedUrl);
-                            if (pendingPlatformUrlData.selectedPlatformName) {
-                              setPlatformName(pendingPlatformUrlData.selectedPlatformName);
-                            }
-                            setAiDetectMsg({
-                              type: "success",
-                              text: `✓ Applied ${pendingPlatformUrlData.selectedPlatformName || "Platform"} product URL.`,
-                            });
-                            setPendingPlatformUrlData(null);
-                          }}
-                          style={{
-                            background: "#2563eb",
-                            color: "#fff",
-                            border: "none",
-                            borderRadius: 6,
-                            padding: "4px 11px",
-                            fontSize: 11.5,
-                            fontWeight: 600,
-                            cursor: "pointer",
-                            boxShadow: "0 1px 2px rgba(37,99,235,0.2)",
-                          }}
-                        >
-                          Accept & Apply
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setPendingPlatformUrlData(null)}
-                          style={{
-                            background: "#fff",
-                            color: "#4b5563",
-                            border: "1px solid #d1d5db",
-                            borderRadius: 6,
-                            padding: "4px 9px",
-                            fontSize: 11.5,
-                            cursor: "pointer",
-                          }}
-                        >
-                          Discard
-                        </button>
-                      </div>
-                    </div>
-
-                    {pendingPlatformUrlData.candidates.length > 1 ? (
-                      <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 190, overflowY: "auto", paddingRight: 2 }}>
-                        {pendingPlatformUrlData.candidates.map((cand, idx) => {
-                          const isSelected = cand.url === pendingPlatformUrlData.selectedUrl;
-                          const theme =
-                            cand.platformName && (PLATFORM_THEME as Record<string, { bg: string; color: string; border: string }>)[cand.platformName]
-                              ? (PLATFORM_THEME as Record<string, { bg: string; color: string; border: string }>)[cand.platformName]
-                              : PLATFORM_THEME.Other;
-                          return (
-                            <label
-                              key={cand.url + idx}
-                              onClick={() =>
-                                setPendingPlatformUrlData((prev) =>
-                                  prev ? { ...prev, selectedUrl: cand.url, selectedPlatformName: cand.platformName } : null,
-                                )
-                              }
-                              style={{
-                                display: "flex",
-                                alignItems: "flex-start",
-                                gap: 8,
-                                padding: "8px 10px",
-                                background: isSelected ? "#eff6ff" : "#fff",
-                                border: `1.5px solid ${isSelected ? "#2563eb" : "#e2e8f0"}`,
-                                borderRadius: 6,
-                                cursor: "pointer",
-                                transition: "all 0.15s ease",
-                                boxShadow: isSelected ? "0 1px 3px rgba(37,99,235,0.12)" : "none",
-                              }}
-                            >
-                              <input
-                                type="radio"
-                                name="selectedCandidateUrl"
-                                checked={isSelected}
-                                onChange={() =>
-                                  setPendingPlatformUrlData((prev) =>
-                                    prev ? { ...prev, selectedUrl: cand.url, selectedPlatformName: cand.platformName } : null,
-                                  )
-                                }
-                                style={{ marginTop: 2, accentColor: "#2563eb", cursor: "pointer" }}
-                              />
-                              <div style={{ flex: 1, minWidth: 0 }}>
-                                <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 2 }}>
-                                  <span
-                                    style={{
-                                      fontSize: 11,
-                                      fontWeight: 700,
-                                      color: theme.color,
-                                      background: theme.bg,
-                                      border: `1px solid ${theme.border}`,
-                                      padding: "1px 6px",
-                                      borderRadius: 4,
-                                    }}
-                                  >
-                                    {cand.platformName || "Website"}
-                                  </span>
-                                </div>
-                                <div style={{ fontSize: 12, color: isSelected ? "#1e40af" : "#475569", wordBreak: "break-all", lineHeight: 1.35 }}>
-                                  {cand.url}
-                                </div>
-                              </div>
-                            </label>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <div style={{ fontSize: 12, color: "#1e293b", background: "#fff", padding: "8px 10px", borderRadius: 6, border: "1px solid #bfdbfe", wordBreak: "break-all" }}>
-                        {pendingPlatformUrlData.selectedUrl}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <div style={{ position: "relative" }}>
-                  <input
-                    type="url"
-                    required
-                    aria-required="true"
-                    placeholder="Paste product link (e.g. https://www.aliexpress.com/item/...)"
-                    value={platformUrl}
-                    onChange={(e) => handlePlatformUrlChange(e.target.value)}
-                    style={{
-                      width: "100%",
-                      border: !platformUrl.trim() ? "1px solid #f87171" : "1px solid #d1d5db",
-                      borderRadius: 6,
-                      padding: "7px 10px",
-                      fontSize: 13,
-                      boxSizing: "border-box",
-                      paddingRight: platformUrl ? 80 : 10,
-                      background: !platformUrl.trim() ? "#fffafa" : "#fff",
-                    }}
-                  />
-                  {platformUrl && (
-                    <a
-                      href={platformUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{
-                        position: "absolute",
-                        right: 8,
-                        top: "50%",
-                        transform: "translateY(-50%)",
-                        fontSize: 11,
-                        color: "#2563eb",
-                        fontWeight: 600,
-                        textDecoration: "none",
-                        background: "#eff6ff",
-                        padding: "2px 8px",
-                        borderRadius: 4,
-                      }}
-                    >
-                      Open ↗
-                    </a>
-                  )}
-                </div>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 4 }}>
-                  <p style={{ margin: 0, fontSize: 11, color: !platformUrl.trim() ? "#dc2626" : "#9ca3af", fontWeight: !platformUrl.trim() ? 500 : 400 }}>
-                    {!platformUrl.trim() ? "• Product URL is required to create a platform purchase order" : "Tracking queries (e.g. spm, pdp_npi, tracelog) are automatically stripped."}
-                  </p>
-                  {urlWasCleaned && (
-                    <span style={{ fontSize: 11, color: "#059669", fontWeight: 600 }}>
-                      ✓ Clean canonical URL
-                    </span>
-                  )}
-                </div>
               </div>
-
-              <ShipToSection
-                defaultLocationName={locations.find((l) => l.id === locationId)?.name ?? null}
-                value={shipTo}
-                onChange={setShipTo}
-              />
-            </>
-          )}
-
-          <div style={{ marginBottom: 8, marginTop: 14 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-              <label style={{ fontSize: 12, fontWeight: 500, color: "#6b7280", margin: 0 }}>Products</label>
-              {orderType === "platform" && (
-                <span style={{ fontSize: 11, color: "#1e40af", fontWeight: 600, background: "#eff6ff", padding: "1px 8px", borderRadius: 10 }}>
-                  🌐 Single Product Mode
-                </span>
+              {lineEntries.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleDetectAllUrls}
+                  disabled={detectAllLoading}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 5,
+                    fontSize: 11.5,
+                    fontWeight: 600,
+                    color: "#2563eb",
+                    background: "#eff6ff",
+                    border: "1px solid #bfdbfe",
+                    borderRadius: 6,
+                    padding: "3px 9px",
+                    cursor: detectAllLoading ? "not-allowed" : "pointer",
+                    boxShadow: "0 1px 2px rgba(37,99,235,0.05)",
+                  }}
+                >
+                  <img src="/stockly-ai-logo.png" alt="AI" style={{ width: 12, height: 12, objectFit: "contain" }} />
+                  {detectAllLoading ? "Detecting Links…" : "✨ Detect All Sourcing Links with AI"}
+                </button>
               )}
             </div>
             <div
@@ -1541,7 +1175,7 @@ export function CreatePurchaseOrderModal({
                 cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "space-between", background: "#fff", color: "#9ca3af",
               }}
             >
-              <span>{orderType === "platform" ? "Select variants for 1 product…" : "Search or select products…"}</span>
+              <span>Search or select products…</span>
               <span style={{ color: "#9ca3af" }}>🔍</span>
             </div>
           </div>
@@ -1579,75 +1213,229 @@ export function CreatePurchaseOrderModal({
               </div>
               <div style={{ maxHeight: 220, overflowY: "auto" }}>
                 {lineEntries.map(([variantId, l]) => (
-                  <div key={variantId} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", borderBottom: "1px solid #f3f4f6" }}>
-                    <Thumbnail imageUrl={l.imageUrl} imageAlt={l.imageAlt} size={24} />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <span style={{ fontSize: 13, fontWeight: 600, color: "#111827" }}>
-                        {l.productTitle ?? "—"}{l.variantTitle && l.variantTitle !== "Default Title" ? ` — ${l.variantTitle}` : ""}
-                      </span>
-                      <div style={{ fontSize: 11, color: "#9ca3af" }}>
-                        {l.currentQuantity} in stock
+                  <div key={variantId} style={{ display: "flex", flexDirection: "column", padding: "10px 12px", borderBottom: "1px solid #f3f4f6", background: "#fff" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      <Thumbnail imageUrl={l.imageUrl} imageAlt={l.imageAlt} size={28} />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <span style={{ fontSize: 13, fontWeight: 600, color: "#111827" }}>
+                          {l.productTitle ?? "—"}{l.variantTitle && l.variantTitle !== "Default Title" ? ` — ${l.variantTitle}` : ""}
+                        </span>
+                        <div style={{ fontSize: 11, color: "#9ca3af" }}>
+                          {l.currentQuantity} in stock
+                        </div>
                       </div>
-                    </div>
-                    <input
-                      type="text" placeholder="Add SKU"
-                      value={l.sku ?? ""}
-                      onChange={(e) => updateLine(variantId, { sku: e.target.value || null })}
-                      aria-label={`SKU for ${l.productTitle ?? "product"}`}
-                      style={{ width: 80, boxSizing: "border-box", border: "1px solid #d1d5db", borderRadius: 6, padding: "3px 8px", fontSize: 12 }}
-                    />
-                    <div style={{ width: 95, textAlign: "right", flexShrink: 0 }}>
-                      {l.price != null && !isNaN(parseFloat(l.price)) ? (
-                        <>
-                          <div style={{ fontSize: 13, color: "#111827", fontWeight: 500 }}>
-                            {formatMoney(parseFloat(l.price), shopCurrency)}
-                          </div>
-                          {isForeignCurrency && (
-                            <div style={{ fontSize: 11, color: "#4f46e5", fontWeight: 600, marginTop: 2, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3 }}>
-                              <span>⇄</span>
-                              <span>{formatMoney(parseFloat(l.price) / fxRate, currency)}</span>
-                            </div>
-                          )}
-                          {l.compareAtPrice != null && !isNaN(parseFloat(l.compareAtPrice)) && (
-                            <div style={{ fontSize: 11, color: "#9ca3af", textDecoration: "line-through", marginTop: 1 }}>
-                              {formatMoney(parseFloat(l.compareAtPrice), shopCurrency)}
-                            </div>
-                          )}
-                        </>
-                      ) : (
-                        <span style={{ color: "#9ca3af" }}>—</span>
-                      )}
-                    </div>
-                    <div style={{ width: 105, textAlign: "right", flexShrink: 0 }}>
                       <input
-                        type="number" min={0} step={0.01}
-                        placeholder={`0.00 ${currency}`}
-                        value={l.unitCost}
-                        onChange={(e) => updateLine(variantId, { unitCost: e.target.value })}
-                        aria-label={`Unit cost for ${l.productTitle ?? "product"}`}
-                        style={{ width: "100%", boxSizing: "border-box", border: "1px solid #d1d5db", borderRadius: 6, padding: "3px 8px", fontSize: 13, textAlign: "right" }}
+                        type="text" placeholder="Add SKU"
+                        value={l.sku ?? ""}
+                        onChange={(e) => updateLine(variantId, { sku: e.target.value || null })}
+                        aria-label={`SKU for ${l.productTitle ?? "product"}`}
+                        style={{ width: 80, boxSizing: "border-box", border: "1px solid #d1d5db", borderRadius: 6, padding: "3px 8px", fontSize: 12 }}
                       />
-                      {isForeignCurrency && (
-                        <div style={{ fontSize: 11, color: l.unitCost && parseFloat(l.unitCost) > 0 ? "#059669" : "#9ca3af", fontWeight: 600, marginTop: 2, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3 }} title={`Converted for Shopify: ${formatMoney(Math.ceil((parseFloat(l.unitCost) || 0) * fxRate * 100) / 100, shopCurrency)}`}>
-                          <span>⇄</span>
-                          <span>{formatMoney(Math.ceil((parseFloat(l.unitCost) || 0) * fxRate * 100) / 100, shopCurrency)}</span>
+                      <div style={{ width: 95, textAlign: "right", flexShrink: 0 }}>
+                        {l.price != null && !isNaN(parseFloat(l.price)) ? (
+                          <>
+                            <div style={{ fontSize: 13, color: "#111827", fontWeight: 500 }}>
+                              {formatMoney(parseFloat(l.price), shopCurrency)}
+                            </div>
+                            {isForeignCurrency && (
+                              <div style={{ fontSize: 11, color: "#4f46e5", fontWeight: 600, marginTop: 2, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3 }}>
+                                <span>⇄</span>
+                                <span>{formatMoney(parseFloat(l.price) / fxRate, currency)}</span>
+                              </div>
+                            )}
+                            {l.compareAtPrice != null && !isNaN(parseFloat(l.compareAtPrice)) && (
+                              <div style={{ fontSize: 11, color: "#9ca3af", textDecoration: "line-through", marginTop: 1 }}>
+                                {formatMoney(parseFloat(l.compareAtPrice), shopCurrency)}
+                              </div>
+                            )}
+                          </>
+                        ) : (
+                          <span style={{ color: "#9ca3af" }}>—</span>
+                        )}
+                      </div>
+                      <div style={{ width: 105, textAlign: "right", flexShrink: 0 }}>
+                        <input
+                          type="number" min={0} step={0.01}
+                          placeholder={`0.00 ${currency}`}
+                          value={l.unitCost}
+                          onChange={(e) => updateLine(variantId, { unitCost: e.target.value })}
+                          aria-label={`Unit cost for ${l.productTitle ?? "product"}`}
+                          style={{ width: "100%", boxSizing: "border-box", border: "1px solid #d1d5db", borderRadius: 6, padding: "3px 8px", fontSize: 13, textAlign: "right" }}
+                        />
+                        {isForeignCurrency && (
+                          <div style={{ fontSize: 11, color: l.unitCost && parseFloat(l.unitCost) > 0 ? "#059669" : "#9ca3af", fontWeight: 600, marginTop: 2, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3 }} title={`Converted for Shopify: ${formatMoney(Math.ceil((parseFloat(l.unitCost) || 0) * fxRate * 100) / 100, shopCurrency)}`}>
+                            <span>⇄</span>
+                            <span>{formatMoney(Math.ceil((parseFloat(l.unitCost) || 0) * fxRate * 100) / 100, shopCurrency)}</span>
+                          </div>
+                        )}
+                      </div>
+                      <input
+                        type="number" min={0}
+                        value={l.quantityOrdered}
+                        onChange={(e) => updateLine(variantId, { quantityOrdered: e.target.value })}
+                        aria-label={`Quantity to order for ${l.productTitle ?? "product"}`}
+                        style={{ width: 70, boxSizing: "border-box", border: "1px solid #d1d5db", borderRadius: 6, padding: "3px 8px", fontSize: 13, textAlign: "right" }}
+                      />
+                      <button
+                        type="button" onClick={() => removeLine(variantId)}
+                        aria-label={`Remove ${l.productTitle ?? "product"} from this order`}
+                        style={{ width: 16, background: "none", border: "none", color: "#9ca3af", cursor: "pointer", fontSize: 14, padding: 0, flexShrink: 0 }}
+                      >
+                        ✕
+                      </button>
+                    </div>
+
+                    {/* Sourcing / Platform URL row */}
+                    <div
+                      style={{
+                        marginTop: 8,
+                        paddingTop: 8,
+                        borderTop: "1px dashed #f1f5f9",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 8,
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <span style={{ fontSize: 11, fontWeight: 600, color: "#64748b", display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
+                        <span>🔗</span>
+                        <span>Sourcing URL:</span>
+                      </span>
+                      <div style={{ flex: 1, minWidth: 200, position: "relative" }}>
+                        <input
+                          type="url"
+                          placeholder="Paste 1688, AliExpress, Taobao, or supplier product link…"
+                          value={l.supplierUrl ?? ""}
+                          onChange={(e) => handleLineUrlChange(variantId, e.target.value)}
+                          style={{
+                            width: "100%",
+                            boxSizing: "border-box",
+                            border: "1px solid #d1d5db",
+                            borderRadius: 6,
+                            padding: "4px 8px",
+                            fontSize: 12,
+                            paddingRight: l.supplierUrl ? 75 : 8,
+                            background: "#fafafa",
+                          }}
+                        />
+                        {l.supplierUrl && (
+                          <a
+                            href={l.supplierUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{
+                              position: "absolute",
+                              right: 6,
+                              top: "50%",
+                              transform: "translateY(-50%)",
+                              fontSize: 10.5,
+                              color: "#2563eb",
+                              fontWeight: 600,
+                              textDecoration: "none",
+                              background: "#eff6ff",
+                              padding: "2px 6px",
+                              borderRadius: 4,
+                            }}
+                          >
+                            Open ↗
+                          </a>
+                        )}
+                      </div>
+
+                      {/* Detected Platform Badge if URL exists */}
+                      {l.supplierUrl && (() => {
+                        const platform = cleanPlatformUrl(l.supplierUrl).detectedPlatform;
+                        if (!platform) return null;
+                        const theme = PLATFORM_THEME[platform] || PLATFORM_THEME.Other;
+                        return (
+                          <span
+                            style={{
+                              fontSize: 10.5,
+                              fontWeight: 700,
+                              color: theme.color,
+                              background: theme.bg,
+                              border: `1px solid ${theme.border}`,
+                              padding: "2px 6px",
+                              borderRadius: 4,
+                              flexShrink: 0,
+                            }}
+                          >
+                            {platform}
+                          </span>
+                        );
+                      })()}
+
+                      {/* AI Detect Button */}
+                      <button
+                        type="button"
+                        onClick={() => handleDetectLineUrl(variantId, l.productId)}
+                        disabled={detectingUrls[variantId] || detectAllLoading || !l.productId}
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 4,
+                          fontSize: 11,
+                          fontWeight: 600,
+                          color: l.productId ? "#2563eb" : "#9ca3af",
+                          background: l.productId ? "#eff6ff" : "#f3f4f6",
+                          border: `1px solid ${l.productId ? "#bfdbfe" : "#e5e7eb"}`,
+                          borderRadius: 6,
+                          padding: "3px 8px",
+                          cursor: detectingUrls[variantId] || detectAllLoading || !l.productId ? "not-allowed" : "pointer",
+                          flexShrink: 0,
+                        }}
+                      >
+                        <img src="/stockly-ai-logo.png" alt="AI" style={{ width: 11, height: 11, objectFit: "contain" }} />
+                        {detectingUrls[variantId] ? "Scanning…" : "Detect with AI"}
+                      </button>
+
+                      {/* Status / Feedback Message */}
+                      {lineFeedback[variantId] && (
+                        <span
+                          style={{
+                            fontSize: 11,
+                            fontWeight: 500,
+                            color: lineFeedback[variantId].type === "success" ? "#059669" : lineFeedback[variantId].type === "error" ? "#dc2626" : "#4b5563",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 3,
+                          }}
+                        >
+                          {lineFeedback[variantId].text}
+                        </span>
+                      )}
+
+                      {/* Multiple Candidate Links to Choose From */}
+                      {lineCandidateUrls[variantId] && lineCandidateUrls[variantId].length > 1 && (
+                        <div style={{ width: "100%", display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 4, background: "#f8fafc", padding: "6px 8px", borderRadius: 6, border: "1px solid #e2e8f0" }}>
+                          <span style={{ fontSize: 11, fontWeight: 600, color: "#334155" }}>Choose Candidate:</span>
+                          {lineCandidateUrls[variantId].map((cand, cIdx) => (
+                            <button
+                              key={cand.url + cIdx}
+                              type="button"
+                              onClick={() => handleSelectCandidate(variantId, cand.url, cand.platformName)}
+                              style={{
+                                fontSize: 11,
+                                fontWeight: 500,
+                                color: "#1e40af",
+                                background: "#eff6ff",
+                                border: "1px solid #bfdbfe",
+                                borderRadius: 4,
+                                padding: "2px 7px",
+                                cursor: "pointer",
+                                maxWidth: 220,
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                                whiteSpace: "nowrap",
+                              }}
+                              title={cand.url}
+                            >
+                              {cand.platformName ? `${cand.platformName}: ` : ""}{cand.url}
+                            </button>
+                          ))}
                         </div>
                       )}
                     </div>
-                    <input
-                      type="number" min={0}
-                      value={l.quantityOrdered}
-                      onChange={(e) => updateLine(variantId, { quantityOrdered: e.target.value })}
-                      aria-label={`Quantity to order for ${l.productTitle ?? "product"}`}
-                      style={{ width: 70, boxSizing: "border-box", border: "1px solid #d1d5db", borderRadius: 6, padding: "3px 8px", fontSize: 13, textAlign: "right" }}
-                    />
-                    <button
-                      type="button" onClick={() => removeLine(variantId)}
-                      aria-label={`Remove ${l.productTitle ?? "product"} from this order`}
-                      style={{ width: 16, background: "none", border: "none", color: "#9ca3af", cursor: "pointer", fontSize: 14, padding: 0, flexShrink: 0 }}
-                    >
-                      ✕
-                    </button>
                   </div>
                 ))}
               </div>
@@ -1658,7 +1446,6 @@ export function CreatePurchaseOrderModal({
             <ProductPickerModal
               supplierId={supplierId}
               lines={lines}
-              singleProductMode={orderType === "platform"}
               onToggleLine={toggleLine}
               onClose={() => setPickerOpen(false)}
             />
@@ -1668,7 +1455,7 @@ export function CreatePurchaseOrderModal({
           <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 10, padding: "14px 16px", marginTop: 14, marginBottom: 16 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
               <span style={{ fontSize: 13, color: "#475569", fontWeight: 500 }}>
-                Subtotal ({lineEntries.length} {orderType === "platform" ? "variant" : "item"}{lineEntries.length !== 1 ? "s" : ""}):
+                Subtotal ({lineEntries.length} {lineEntries.length !== 1 ? "items" : "item"}):
               </span>
               <span style={{ fontSize: 13.5, fontWeight: 600, color: "#0f172a" }}>{formatMoney(subtotal, currency)}</span>
             </div>
