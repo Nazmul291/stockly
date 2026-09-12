@@ -131,6 +131,29 @@ function matchMarketingFaq(query: string): string | null {
     return `Yes! Stockly seamlessly tracks stock across all your Shopify warehouse and retail locations. You can monitor specific locations or all locations combined, and on the Enterprise plan, you can initiate and track **Multi-Location Inventory Transfers** directly within the app.\n\n👉 [Start Free Trial on Shopify](${APP_STORE_URL}).`;
   }
 
+  // 6. Goods Receipt Notes (GRN) & Inbound Receiving
+  if (
+    q.includes("grn") ||
+    q.includes("goods receipt") ||
+    q.includes("receiving") ||
+    q.includes("inbound") ||
+    q.includes("voucher")
+  ) {
+    return `Stockly provides an audit-grade **Goods Receipt Note (GRN)** intake system! When shipments arrive, staff log accepted quantities per location. Stockly automatically issues sequential GRN vouchers (e.g. \`GRN-1007-01\`) with batch values, itemized breakdowns, and dual signature lines for inspectors and managers. Print styling is clean and board-room ready without browser URL clutter.\n\n👉 Learn more in our [/docs](/docs) or [Start 7-Day Free Trial](${APP_STORE_URL}).`;
+  }
+
+  // 7. Discrepancies & Supplier Claims
+  if (
+    q.includes("discrepancy") ||
+    q.includes("damaged") ||
+    q.includes("defective") ||
+    q.includes("missing") ||
+    q.includes("short-shipped") ||
+    q.includes("claim")
+  ) {
+    return `Stockly protects your Shopify store from receiving discrepancies! When items arrive damaged, defective, wrong, or short-shipped, Stockly automatically **quarantines and excludes them from sellable Shopify inventory**, preventing accidental overselling. Staff have a 48-hour count protection window and can resolve vendor claims via replacement tracking (with 1-click stock sync), cash refund, or credit memo.\n\n👉 [Explore Inbound Quality Control on Shopify](${APP_STORE_URL}).`;
+  }
+
   return null;
 }
 

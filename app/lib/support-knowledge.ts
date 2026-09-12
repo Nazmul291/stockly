@@ -101,9 +101,23 @@ The **Reorder Planner** (\`/app/reorder-planner\`) is available on Professional 
 4. **Received / Completed**: All ordered quantities received.
 5. **Cancelled**: Voided purchase order.
 
-### Receiving & Shopify Inventory Sync
+### Inbound Receiving & Goods Receipt Notes (GRN)
 - Receiving line items on a purchase order writes the received quantities directly back to Shopify inventory at the specified location.
+- **Sequential GRN Vouchers**: Every receiving batch automatically generates a sequential Goods Receipt Note voucher (e.g. \`GRN-1007-01\`) complete with destination warehouse, itemized quantities, unit costs, total batch invoiced value, and dual signature lines for warehouse staff and managerial authorization.
+- **Clean Print & PDF Output**: Built-in print stylesheets remove browser headers/footers (URL links) for clean paper and digital archiving.
+- **Batch History & Reprinting**: All past receiving batches remain preserved in the PO timeline with one-click reprinting.
 - Entered unit costs push automatically to Shopify's native cost-per-item field.
+
+### Discrepancies & Supplier Claim Resolution
+- **Granular Inspection Logging**: Warehouse staff can log items as Damaged, Defective, Wrong Item, or Missing / Short-Shipped with specific rejection notes.
+- **Zero-Pollution Inventory Protection**: Discrepant units are strictly quarantined and excluded from sellable Shopify inventory, preventing accidental customer orders of damaged goods.
+- **48-Hour Count Protection Window**: Staff can adjust receiving batch counts within 48 hours to correct counting errors.
+- **1-Click Discrepancy Claim Reports**: Generate structured claim summaries for vendors to copy to the clipboard or email directly.
+- **Three Resolution Pathways**:
+  1. **Replacement Expected**: Track incoming replacement shipments with courier, tracking number, and ETA. Once delivered, clicking **"Mark Replacement Received & Sync Stock"** increments Shopify inventory and logs a replacement GRN voucher without reopening arrival inputs.
+  2. **Refund Settled**: Record cash refunds or supplier credit notes with accounting reference codes.
+  3. **Loss Absorbed**: Officially record internal write-offs for damaged goods.
+- **Clean Separation**: Claim resolutions stay 100% self-contained inside the Discrepancy section, keeping received POs clean without reactivating global receiving buttons.
 
 ### Shipment & Multi-Carrier Tracking
 - Purchase orders and inventory transfers support shipment tracking details: carrier name (e.g., DHL, FedEx, UPS, USPS, YunExpress, 4PX, CNE Express, SF Express, Canada Post, Australia Post), tracking number, and tracking URL.

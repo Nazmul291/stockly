@@ -61,6 +61,8 @@ const SECTIONS = [
   { id: "multi-currency", label: "Multi-currency & exchange rates" },
   { id: "sourcing-platforms", label: "Marketplace sourcing (AliExpress, Alibaba)" },
   { id: "shipment-tracking", label: "Shipment tracking (2,400+ carriers)" },
+  { id: "inbound-receiving", label: "Inbound receiving & GRN vouchers" },
+  { id: "discrepancy-claims", label: "Discrepancies & supplier claims" },
   { id: "ai-extractor", label: "AI supplier & URL extractor" },
   { id: "faq", label: "FAQ" },
 ];
@@ -255,6 +257,37 @@ export default function Docs() {
               <li><strong>Universal Tracker Support</strong>: Choose from universal multi-carrier trackers including 17TRACK, ParcelsApp, Ship24, AfterShip, and Postal Ninja.</li>
               <li><strong>Direct Express & Postal Couriers</strong>: Dedicated 1-click tracking for DHL Express, FedEx, UPS, USPS, Royal Mail, YunExpress, Cainiao, and 4PX.</li>
               <li><strong>Custom Carrier URLs</strong>: Enter proprietary courier links or private logistics tracking numbers with 1-click clipboard copy.</li>
+            </ul>
+
+            <h2 id="inbound-receiving">Inbound receiving & Goods Receipt Notes (GRN)</h2>
+            <p>
+              When a shipment arrives at your warehouse or retail location, Stockly provides a rigorous, audit-grade receiving workflow to inspect items before updating Shopify inventory:
+            </p>
+            <ul>
+              <li><strong>Sequential GRN Numbering</strong>: Every inbound receiving batch automatically receives a permanent sequential Goods Receipt Note number (e.g. <code>GRN-1007-01</code>, <code>GRN-1007-02</code>) tied to the parent purchase order.</li>
+              <li><strong>Multi-Location Destination Assignment</strong>: Receive variants across different fulfillment centers or warehouses, updating exact location-level stock on Shopify in real time.</li>
+              <li><strong>Print-Ready Inbound Vouchers</strong>: Generate professional warehouse receiving vouchers with complete supplier information, destination facility, itemized breakdown, batch invoiced values, and dual signature lines for warehouse inspectors and authorized managers.</li>
+              <li><strong>Clean Browser Printing</strong>: Automated print stylesheets suppress default browser page URLs and headers, delivering crisp, boardroom-ready documentation for your accounting department.</li>
+              <li><strong>Reprinting & Batch History</strong>: Access the complete chronological history of every receiving batch and reprint original GRN vouchers at any time.</li>
+            </ul>
+
+            <h2 id="discrepancy-claims">Discrepancies & supplier claim resolution</h2>
+            <p>
+              Shipments rarely arrive 100% perfect. Stockly provides a dedicated Quality Control (QC) and discrepancy management system to ensure your store's sellable inventory remains accurate and protected:
+            </p>
+            <ul>
+              <li><strong>Granular Discrepancy Logging</strong>: Categorize issues during physical intake into four distinct inspection classifications: <strong>📦 Damaged</strong>, <strong>⚠️ Defective</strong>, <strong>🔀 Wrong Item</strong>, and <strong>❓ Missing / Short-Shipped</strong>.</li>
+              <li><strong>Zero-Pollution Inventory Quarantine</strong>: Units flagged with discrepancies are strictly excluded from your sellable Shopify stock. Only verified, accepted units are pushed to Shopify, completely preventing accidental overselling of damaged or missing inventory.</li>
+              <li><strong>48-Hour Count Protection Window</strong>: Warehouse staff can safely adjust receiving counts within 48 hours to correct honest counting mistakes without disrupting historical audit logs.</li>
+              <li><strong>1-Click Discrepancy Claim Reports</strong>: Instantly copy a professionally formatted shipment claim breakdown to your clipboard, or dispatch an automated discrepancy notification email directly to your supplier with itemized unit counts and inspection notes.</li>
+              <li><strong>End-to-End Claim Lifecycle</strong>:
+                <ul>
+                  <li><strong>🚚 Replacement Expected</strong>: Log supplier replacement tracking numbers, courier, ETA, and expected units. Once delivered, click <strong>[Mark Replacement Received & Sync Stock]</strong> to increment Shopify stock and generate a replacement GRN voucher without reopening arrival inputs.</li>
+                  <li><strong>💵 Refund Settled</strong>: Record cash refunds or supplier credit notes with settlement amounts and accounting reference codes.</li>
+                  <li><strong>📁 Loss Absorbed</strong>: Officially record vendor write-offs and internal losses for your bookkeeping.</li>
+                </ul>
+              </li>
+              <li><strong>Clean Separation of Status</strong>: Claim resolutions remain 100% self-contained within the Discrepancy section, keeping completed purchase orders marked as <code>received</code> without cluttering global action bars.</li>
             </ul>
 
             <h2 id="ai-extractor">Stockly AI supplier & metadata extractor</h2>
