@@ -3177,22 +3177,24 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
       )}
 
       {/* Barcode Labels & Sticker Printing Modal */}
-      <PrintBarcodeLabelsModal
-        isOpen={isPrintLabelsModalOpen}
-        onClose={() => setIsPrintLabelsModalOpen(false)}
-        poNumber={po.poNumber}
-        currency={po.currency ?? "USD"}
-        lineItems={po.lineItems.map((li) => ({
-          id: li.id,
-          variantId: li.variantId,
-          productTitle: li.productTitle,
-          variantTitle: li.variantTitle,
-          sku: li.sku,
-          price: li.price,
-          quantityOrdered: li.quantityOrdered,
-          quantityReceived: li.quantityReceived,
-        }))}
-      />
+      {isPrintLabelsModalOpen && (
+        <PrintBarcodeLabelsModal
+          isOpen={isPrintLabelsModalOpen}
+          onClose={() => setIsPrintLabelsModalOpen(false)}
+          poNumber={po.poNumber}
+          currency={po.currency ?? "USD"}
+          lineItems={po.lineItems.map((li) => ({
+            id: li.id,
+            variantId: li.variantId,
+            productTitle: li.productTitle,
+            variantTitle: li.variantTitle,
+            sku: li.sku,
+            price: li.price,
+            quantityOrdered: li.quantityOrdered,
+            quantityReceived: li.quantityReceived,
+          }))}
+        />
+      )}
     </div>
   );
 }

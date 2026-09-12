@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { generateCode128Svg } from "../../lib/barcode-generator";
 
 export type PrintableLineItem = {
@@ -98,9 +98,19 @@ export function PrintBarcodeLabelsModal({
     );
   });
 
-  if (!isOpen) return null;
-
-  const currentPreset = PRESETS[selectedPreset];
+  // Re-sync quantities when modal opens or lineItems update
+  useEffect(() => {
+    if (isOpen) {
+      setQuantities(
+        Object.fromEntries(
+          lineItems.map((li) => [
+            li.id,
+            li.quantityReceived > 0 ? li.quantityReceived : li.quantityOrdered > 0 ? li.quantityOrdered : 1,
+          ])
+        )
+      );
+    }
+  }, [isOpen, lineItems]);
 
   const totalLabelsToPrint = useMemo(() => {
     return Object.values(quantities).reduce((acc, qty) => acc + (qty > 0 ? qty : 0), 0);
@@ -122,6 +132,10 @@ export function PrintBarcodeLabelsModal({
   const previewItem = useMemo(() => {
     return lineItems.find((li) => (quantities[li.id] ?? 0) > 0) || lineItems[0] || null;
   }, [lineItems, quantities]);
+
+  const currentPreset = PRESETS[selectedPreset];
+
+  if (!isOpen) return null;
 
   function handleSetAllReceived() {
     setQuantities(
