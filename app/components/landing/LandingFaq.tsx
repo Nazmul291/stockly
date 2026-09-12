@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { TRIAL_DAYS } from "../../lib/plan-limits";
 
 export interface FaqItem {
   question: string;
@@ -42,9 +43,9 @@ export const FAQ_ITEMS: FaqItem[] = [
       "You can receive notifications via instant email, scheduled daily/weekly executive digests, Slack channels via Slack Connect, Asana task creation, Klaviyo event streams, and outbound webhooks.",
   },
   {
-    question: "How does the 7-Day Free Trial work?",
+    question: `How does the ${TRIAL_DAYS}-Day Free Trial work?`,
     answer:
-      "All plans (Basic, Pro, and Enterprise) come with a full-featured 7-day free trial. You can test all alerts, automations, and integrations risk-free. No credit card is required to install and test on development stores.",
+      `All plans (Basic, Pro, and Enterprise) come with a full-featured ${TRIAL_DAYS}-day free trial. You can test all alerts, automations, and integrations risk-free. No credit card is required to install and test on development stores.`,
   },
   {
     question: "Is Stockly a good replacement for the discontinued Shopify Stocky app?",

@@ -52,7 +52,7 @@ export function LandingHero({
             <div className="sa-trustDivider">·</div>
             <div className="sa-trustItem">
               <span className="sa-trustIcon">🛡️</span>
-              <span><strong>Zero Risk</strong> 7-Day Free Trial</span>
+              <span><strong>Zero Risk</strong> {TRIAL_DAYS}-Day Free Trial</span>
             </div>
           </div>
         </div>

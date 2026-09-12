@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import type { TransferStatus } from "@prisma/client";
 import { TransferStatusBadge } from "./TransferList";
 import { ReceiveTransferModal } from "./ReceiveTransferModal";
+import { TransferPackingSlipModal } from "./TransferPackingSlipModal";
 
 export type TransferDetailData = {
   id: string;
@@ -88,6 +89,7 @@ export function TransferDetail({
 }) {
   const [receiveModalOpen, setReceiveModalOpen] = useState(false);
   const [shipModalOpen, setShipModalOpen] = useState(false);
+  const [packingSlipOpen, setPackingSlipOpen] = useState(false);
   const [shipCarrier, setShipCarrier] = useState(transfer.carrier || "17TRACK");
   const [shipTrackingNumber, setShipTrackingNumber] = useState(transfer.trackingNumber || "");
   const [shipExpectedDate, setShipExpectedDate] = useState(transfer.expectedArrivalAt ? transfer.expectedArrivalAt.split("T")[0] : "");
@@ -359,7 +361,7 @@ export function TransferDetail({
 
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={() => setPackingSlipOpen(true)}
               style={{
                 padding: "8px 14px",
                 borderRadius: 6,
@@ -1184,6 +1186,13 @@ export function TransferDetail({
           </div>
         </div>
       )}
+
+      {/* Transfer Packing Slip Printable Modal */}
+      <TransferPackingSlipModal
+        isOpen={packingSlipOpen}
+        onClose={() => setPackingSlipOpen(false)}
+        transfer={transfer}
+      />
     </div>
   );
 }

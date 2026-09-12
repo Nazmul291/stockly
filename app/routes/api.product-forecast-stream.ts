@@ -4,6 +4,7 @@ import { getCachedSession } from "../lib/shop-cache.server";
 import { canUseFeature } from "../lib/plan-limits";
 import prisma from "../db.server";
 import { getProductSalesHistory, buildForecastCurves } from "../lib/sales-history.server";
+import { computeStockOutDays } from "../lib/velocity.server";
 import {
   analyzeProductDemandBatchWithGemini,
   classifyProductSeasonality,
@@ -19,6 +20,8 @@ type ForecastStreamResult = {
   history: ReturnType<typeof buildForecastCurves>["history"];
   forecast: ReturnType<typeof buildForecastCurves>["forecast"];
   stockOutDate: string | null;
+  orderByDate: string | null;
+  leadTimeDays: number;
   currentQuantity: number;
   avgDailySales: number | null;
   aiPrediction: AIForecastPrediction | null;
@@ -63,6 +66,7 @@ export const loader = ({ request }: LoaderFunctionArgs) => {
           manualDailySales: true,
           tags: true,
           vendor: true,
+          supplier: { select: { leadTimeDays: true } },
         },
       }),
       prisma.storeSettings.findUnique({
@@ -84,7 +88,10 @@ export const loader = ({ request }: LoaderFunctionArgs) => {
 
     const productTitle = rows[0].productTitle || "Product";
     const sku = rows[0].sku || null;
-    const leadTimeDays = settings?.supplierLeadTimeDays ?? 7;
+    const assignedLeadTime = rows[0]?.supplier?.leadTimeDays ?? null;
+    const leadTimeDays = (assignedLeadTime !== null && assignedLeadTime > 0)
+      ? assignedLeadTime
+      : (settings?.supplierLeadTimeDays ?? 7);
     const effectiveThreshold = settings?.lowStockThreshold ?? 5;
 
     const salesHistory = await getProductSalesHistory(admin, productId, HISTORY_DAYS);
@@ -109,24 +116,43 @@ export const loader = ({ request }: LoaderFunctionArgs) => {
 
     const aiPrediction = aiMap.get(productId) ?? null;
 
-    // Harmonize database InventoryTracking with the refined Kinematic/AI dynamic velocity
-    if (aiPrediction && !rows[0].manualDailySales) {
+    // AI Projected Dynamic Velocity and Stockout Days are the immutable single source of truth
+    const hasManual = rows[0].manualDailySales !== null && rows[0].manualDailySales !== undefined;
+    const effectiveVelocity = hasManual ? rows[0].manualDailySales : (aiPrediction?.dynamicVelocity ?? avgDailySales);
+    const effectiveStockoutDays = hasManual
+      ? (effectiveVelocity ? computeStockOutDays(currentQuantity, effectiveVelocity) : null)
+      : (aiPrediction?.predictedStockoutDays ?? (effectiveVelocity ? computeStockOutDays(currentQuantity, effectiveVelocity) : null));
+
+    // Dynamic Reorder By Date calculation: Today + Math.max(0, Days Left - Lead Time)
+    const orderByDate = (() => {
+      if (effectiveStockoutDays === null || effectiveStockoutDays === undefined) return null;
+      const daysUntilOrder = Math.max(0, effectiveStockoutDays - leadTimeDays);
+      const d = new Date();
+      d.setDate(d.getDate() + daysUntilOrder);
+      return d.toISOString().slice(0, 10);
+    })();
+
+    // Persist the AI projected dynamic velocity as the single source of truth in the DB
+    // so the Products table, rollups, and subsequent loads display the exact same numbers
+    if (aiPrediction && !hasManual) {
       await prisma.inventoryTracking.updateMany({
         where: { shop, productId: BigInt(productId) },
         data: {
           avgDailySales: aiPrediction.dynamicVelocity,
-          stockOutDays: aiPrediction.predictedStockoutDays,
+          stockOutDays: effectiveStockoutDays,
           velocityUpdatedAt: new Date(),
         },
-      }).catch(() => {});
+      }).catch((err) => {
+        console.error("[api.product-forecast-stream] Failed to persist AI velocity to DB:", err);
+      });
     }
-
-    const effectiveVelocity = aiPrediction ? aiPrediction.dynamicVelocity : avgDailySales;
 
     const result: ForecastStreamResult = {
       history,
       forecast,
       stockOutDate,
+      orderByDate,
+      leadTimeDays,
       currentQuantity,
       avgDailySales: effectiveVelocity,
       aiPrediction,

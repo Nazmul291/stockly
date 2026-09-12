@@ -11,6 +11,7 @@ import { useShopAwareNavigate } from "../lib/use-shop-aware-navigate";
 import { useLiveEvents } from "../hooks/use-live-events";
 import { getWizardProgress } from "../lib/wizard-progress.server";
 import { useWizardProgressStore } from "../stores/wizard-progress-store";
+import { TRIAL_DAYS } from "../lib/plan-limits";
 
 const todayUTC = () => {
   const d = new Date();
@@ -153,7 +154,7 @@ export default function App() {
             </span>
           </div>
           <s-link href="/app/billing">
-            Upgrade anytime (includes 7-day Shopify trial) →
+            Upgrade anytime (includes {TRIAL_DAYS}-day Shopify trial) →
           </s-link>
         </div>
       )}

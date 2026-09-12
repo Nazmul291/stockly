@@ -19,6 +19,7 @@ import { canUseFeature } from "./plan-limits";
 import { canAddProduct } from "./plan-enforcement";
 import { syncInventoryItemMap } from "./inventory-item-map.server";
 import { publishEvent } from "./broadcast.server";
+import { syncState } from "./sync-state.server";
 import { Prisma } from "@prisma/client";
 
 // Everything that used to run inside webhooks.inventory.tsx as a floating
@@ -305,9 +306,21 @@ export async function processInventoryEvent(data: InventoryEventJobData): Promis
 
   // Update DB tracking whenever qty changed
   if (qtyChanged) {
-    const effectiveDailySales = existingTracking.manualDailySales ?? existingTracking.avgDailySales;
+    let updatedAvgDailySales = existingTracking.avgDailySales;
+    // If quantity decreased (units were sold in Shopify), dynamically update the 30-day velocity
+    if (previousQty > newQty) {
+      const unitsSold = previousQty - newQty;
+      const currentAvg = existingTracking.avgDailySales ?? 0;
+      updatedAvgDailySales = Math.round(((currentAvg * 30 + unitsSold) / 30) * 100) / 100;
+    }
+
+    const effectiveDailySales = existingTracking.manualDailySales ?? updatedAvgDailySales;
     const newStockOutDays = computeStockOutDays(newQty, effectiveDailySales);
-    console.log(`[InventoryEvent] Updating DB tracking: id=${existingTracking.id}, prevQty=${previousQty}, newQty=${newQty}, newStatus=${newStatus}`);
+
+    console.log(
+      `[InventoryEvent] Updating DB tracking: id=${existingTracking.id}, prevQty=${previousQty}, newQty=${newQty}, newStatus=${newStatus}, salesVelocity=${effectiveDailySales}, stockOutDays=${newStockOutDays}`,
+    );
+
     await prisma.inventoryTracking.update({
       where: { id: existingTracking.id },
       data: {
@@ -315,9 +328,25 @@ export async function processInventoryEvent(data: InventoryEventJobData): Promis
         previousQuantity: previousQty,
         inventoryStatus: newStatus,
         lastCheckedAt: new Date(),
-        ...(effectiveDailySales ? { stockOutDays: newStockOutDays } : {}),
+        ...(previousQty > newQty ? { avgDailySales: updatedAvgDailySales, velocityUpdatedAt: new Date() } : {}),
+        ...(effectiveDailySales ? { stockOutDays: newStockOutDays } : { stockOutDays: null }),
       },
     });
+
+    // avgDailySales is product-level: update siblings if this variant sold units
+    if (previousQty > newQty) {
+      prisma.inventoryTracking.updateMany({
+        where: { shop, productId: BigInt(productId), id: { not: existingTracking.id } },
+        data: {
+          avgDailySales: updatedAvgDailySales,
+          velocityUpdatedAt: new Date(),
+        },
+      }).catch(() => {});
+    }
+
+    // Immediately record product sync so "Last synced just now · X products" updates in real time on the Products page
+    await syncState.recordProductSynced(shop).catch(() => {});
+
     console.log(`[InventoryEvent] ✔ Successfully updated variant ${variantId} in DB and broadcasting SSE`);
     invalidateShopCache(shop).catch(() => {});
     publishEvent(shop, ["products", "dashboard", "analytics", "product-detail"], {
@@ -325,6 +354,8 @@ export async function processInventoryEvent(data: InventoryEventJobData): Promis
       variantId,
       currentQuantity: newQty,
       inventoryStatus: newStatus,
+      avgDailySales: effectiveDailySales,
+      stockOutDays: newStockOutDays,
     }).catch(() => {});
   }
 

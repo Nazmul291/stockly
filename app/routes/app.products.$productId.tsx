@@ -442,10 +442,19 @@ function ProductDetailContent({ plan }: { plan: string | null }) {
   const addPurchaseOrder = useProductDetailStore((s) => s.addPurchaseOrder);
   const bumpLiveEvents = useLiveEventsStore((s) => s.bump);
 
-  const effectiveVelocity = streamForecast?.aiPrediction?.dynamicVelocity ?? data?.demandForecast?.avgDailySales ?? product.avgDailySales;
   const effectiveReorderQty = streamForecast?.aiPrediction?.recommendedReorderQty ?? data?.demandForecast?.recommendedQuantity ?? 0;
-  const effectiveStockoutDays = streamForecast?.aiPrediction?.predictedStockoutDays ?? data?.demandForecast?.stockOutDays ?? product.stockOutDays;
-  const effectiveOrderByDate = streamForecast?.aiPrediction ? (streamForecast.stockOutDate || data?.demandForecast?.orderByDate) : data?.demandForecast?.orderByDate;
+  const effectiveLeadTime = streamForecast?.leadTimeDays ?? data?.demandForecast?.leadTimeDays ?? 7;
+  const effectiveSalesVelocity = streamForecast?.aiPrediction?.dynamicVelocity ?? streamForecast?.avgDailySales ?? product.avgDailySales;
+  const effectiveDaysLeft = streamForecast?.aiPrediction?.predictedStockoutDays ?? product.stockOutDays;
+  const effectiveOrderByDate = streamForecast?.orderByDate ?? (() => {
+    if (effectiveDaysLeft !== null && effectiveDaysLeft !== undefined) {
+      const daysUntilOrder = Math.max(0, effectiveDaysLeft - effectiveLeadTime);
+      const d = new Date();
+      d.setDate(d.getDate() + daysUntilOrder);
+      return d.toISOString().slice(0, 10);
+    }
+    return data?.demandForecast?.orderByDate ?? null;
+  })();
 
   const syncFetcher = useFetcher<{ success: boolean; message?: string; error?: string }>();
   const isSyncing = syncFetcher.state !== "idle";
@@ -531,11 +540,11 @@ function ProductDetailContent({ plan }: { plan: string | null }) {
           <ProductDetailHeader
             product={product}
             loading={loading}
-            effectiveSalesVelocity={effectiveVelocity}
-            effectiveStockOutDays={effectiveStockoutDays}
             onOpenAiSupplierModal={canManageSupplier ? () => setShowAiSupplierModal(true) : undefined}
             onSyncProduct={handleSyncProduct}
             isSyncing={isSyncing}
+            effectiveSalesVelocity={effectiveSalesVelocity}
+            effectiveStockOutDays={effectiveDaysLeft}
           />
         </s-section>
 

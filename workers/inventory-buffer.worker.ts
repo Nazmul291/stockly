@@ -42,6 +42,7 @@ import type { AlertBatchEmailData, AlertBatchEvent } from "../app/lib/email-temp
 import type { AlertType } from "@prisma/client";
 import { atRiskRepresentativeRows, rollupStatusCounts, getTopCriticalReportItems } from "../app/lib/inventory-rollup.server.js";
 import { refreshShopVelocity } from "../app/lib/velocity.server.js";
+import { syncState } from "../app/lib/sync-state.server.js";
 import { processInventoryEvent } from "../app/lib/inventory-event.server.js";
 import { unauthenticated } from "../app/shopify.server.js";
 import { shouldSendDigestNow, shouldSendAlertBatchNow } from "../app/lib/notification-schedule.js";
@@ -169,13 +170,13 @@ await boss.work<Record<string, never>>(DIGEST_QUEUE_NAME, async () => {
 });
 
 // ── Velocity cron ─────────────────────────────────────────────────────────────
-// Fires once per day at 5am UTC, before the 8am digest so it reflects
+// Fires once per week at 5am UTC on Sunday, before the digest so it reflects
 // freshly-refreshed stockOutDays. Pro/Enterprise only — recalculating avg
 // daily sales requires an Orders API query per shop, so Basic shops (the
 // large majority of installs) are skipped entirely rather than adding load
 // for a plan that isn't gated on this data anyway.
-await boss.schedule(VELOCITY_QUEUE_NAME, "0 5 * * *", {});
-console.log("[Worker] Velocity cron scheduled — fires daily at 05:00 UTC (Pro/Enterprise only)");
+await boss.schedule(VELOCITY_QUEUE_NAME, "0 5 * * 0", {});
+console.log("[Worker] Velocity cron scheduled — fires weekly at 05:00 UTC on Sunday (Pro/Enterprise only)");
 
 await boss.work<Record<string, never>>(VELOCITY_QUEUE_NAME, async () => {
   await processVelocityRefresh();
@@ -333,7 +334,7 @@ async function processForecastCollections(): Promise<void> {
 
 async function processVelocityRefresh(): Promise<void> {
   const now = new Date();
-  console.log(`[Velocity] Running daily refresh — ${now.toUTCString()}`);
+  console.log(`[Velocity] Running weekly refresh — ${now.toUTCString()}`);
 
   const shops = await prisma.session.findMany({
     where: { isOnline: false, plan: { in: ["pro", "enterprise"] } },
@@ -346,6 +347,7 @@ async function processVelocityRefresh(): Promise<void> {
     try {
       const { admin } = await unauthenticated.admin(shop);
       const { updatedProducts } = await refreshShopVelocity(shop, admin);
+      await syncState.done(shop, updatedProducts);
       console.log(`[Velocity] ${shop}: refreshed ${updatedProducts} product(s)`);
     } catch (err) {
       console.error(`[Velocity] Failed for ${shop}:`, err instanceof Error ? err.message : err);

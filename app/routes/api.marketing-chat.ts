@@ -16,7 +16,7 @@ const MARKETING_SYSTEM_INSTRUCTION = `You are "Stockly AI", the official pre-sal
 YOUR OBJECTIVES:
 1. Answer visitor and merchant questions accurately, concisely, and helpfully using the provided knowledge base.
 2. Help prospective merchants understand how Stockly solves stockouts, lost sales, multi-location inventory alerts, and supplier reordering.
-3. Highlight that Stockly offers a 7-Day Free Trial starting at $3.99/month on Shopify.
+3. Highlight that Stockly offers a 7-Day Free Trial on all plans (starting at $3.99/month on Shopify), plus new stores receive 14 days of complimentary promotional Enterprise access.
 4. When appropriate, provide direct markdown links to key resources:
    - Install App: [Start 7-Day Free Trial](${APP_STORE_URL})
    - Pricing: [/pricing](/pricing)
@@ -64,7 +64,7 @@ setInterval(() => {
 }, 30 * 60 * 1000);
 
 export const SUGGESTED_PROMPTS = [
-  "How does the 7-day free trial work?",
+  "How does the free trial & promotional access work?",
   "Does Stockly support Slack & Email alerts?",
   "How does the Reorder Planner calculate POs?",
   "Does it support multi-location Shopify inventory?",
@@ -87,15 +87,16 @@ type MarketingChatTurn = {
 function matchMarketingFaq(query: string): string | null {
   const q = query.toLowerCase().trim();
 
-  // 1. Free Trial
+  // 1. Free Trial & Promotional Access
   if (
     q.includes("free trial") ||
     q.includes("trial work") ||
-    q.includes("how does the 7-day") ||
+    q.includes("promotional") ||
+    q.includes("how does the") ||
     q.includes("test period") ||
-    (q.includes("free") && (q.includes("trial") || q.includes("7 days") || q.includes("try")))
+    (q.includes("free") && (q.includes("trial") || q.includes("14 days") || q.includes("7 days") || q.includes("try")))
   ) {
-    return `Stockly offers a full-featured **7-Day Free Trial** on all subscription plans. You can test all inventory tracking, alert channels (Email & Slack), and automated PO workflows with zero risk. You won't be billed until the 7-day trial ends, and you can cancel anytime directly inside Shopify Admin.\n\n👉 [Start 7-Day Free Trial on Shopify](${APP_STORE_URL})`;
+    return `Stockly offers a full-featured **7-Day Free Trial** on all paid plans, plus new stores receive **14 days of free promotional access** with unrestricted Enterprise features! You can test all inventory tracking, alert channels (Email & Slack), and automated PO workflows with zero risk. You won't be billed until the trial ends, and you can cancel anytime directly inside Shopify Admin.\n\n👉 [Start 7-Day Free Trial on Shopify](${APP_STORE_URL})`;
   }
 
   // 2. Pricing Plans
@@ -104,7 +105,7 @@ function matchMarketingFaq(query: string): string | null {
     !q.includes("reorder") &&
     !q.includes("forecast")
   ) {
-    return `Stockly offers 3 transparent, scalable plans:\n- **Basic ($3.99/mo)**: Up to 1,000 products, real-time Email & Slack alerts, full inventory sync, and daily digests.\n- **Professional ($19.99/mo)**: Up to 10,000 products, per-product custom thresholds, auto-hide/republish out-of-stock items, purchase orders & platform sourcing.\n- **Enterprise ($49.99/mo)**: Unlimited products, multi-location stock transfers, demand velocity forecasting, and prioritized AI quota.\n\n👉 View details on our [/pricing](/pricing) page or [Start Free Trial](${APP_STORE_URL}).`;
+    return `Stockly offers 3 transparent, scalable plans:\n- **Basic ($3.99/mo)**: Up to 1,000 products, real-time Email alerts, full inventory sync, and daily digests.\n- **Professional ($9.99/mo)**: Up to 10,000 products, per-product custom thresholds, 1-click Slack Connect, auto-republish out-of-stock items, purchase orders & smart reorder planner.\n- **Enterprise ($19.99/mo)**: Unlimited products, multi-location stock transfers, live multi-currency rates, warehouse GRN receiving vouchers & discrepancy QC claim workflows, and AI supplier extractor.\n\n👉 View details on our [/pricing](/pricing) page or [Start Free Trial](${APP_STORE_URL}).`;
   }
 
   // 3. Slack & Email Alerts

@@ -51,6 +51,7 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
 
 const SECTIONS = [
   { id: "getting-started", label: "Getting started" },
+  { id: "plans-sync", label: "Plans & catalog sync" },
   { id: "thresholds", label: "Stock thresholds" },
   { id: "notifications", label: "Notification channels" },
   { id: "auto-hide", label: "Auto-hide & auto-republish" },
@@ -159,33 +160,196 @@ export default function Docs() {
           <div className="sa-blogBody">
             <h2 id="getting-started">Getting started</h2>
             <p>
-              Install Stockly from the Shopify App Store and it starts syncing your product and
-              inventory data immediately. Every plan includes a {TRIAL_DAYS}-day free trial and no credit card is
-              required to start it.
+              Install Stockly from the Shopify App Store to connect your store in seconds. Setup is straightforward and takes less than a minute:
+            </p>
+
+            <div style={{ position: "relative", paddingBottom: "56.25%", height: 0, overflow: "hidden", borderRadius: 12, margin: "20px 0 24px", boxShadow: "0 4px 20px rgba(0,0,0,0.08)", border: "1px solid rgba(0,0,0,0.06)" }}>
+              <iframe
+                src="https://www.youtube-nocookie.com/embed/aOxhZPBos6Q"
+                title="How to Setup Stockly for Shopify in 30 Seconds"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowFullScreen
+                style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", border: 0 }}
+              />
+            </div>
+
+            <ol>
+              <li>
+                <strong>Install &amp; Approve Permissions:</strong> Click <strong>Add app</strong> on the Shopify App Store and approve the necessary inventory permissions.
+              </li>
+              <li>
+                <strong>Accept Terms &amp; Conditions:</strong> Review and agree to the Terms of Service and Privacy Policy, then click <strong>Accept &amp; Continue</strong>.
+              </li>
+              <li>
+                <strong>Verify Store Details:</strong> Confirm your store name, myshopify domain, and notification email address, then click <strong>Looks good, continue</strong>.
+              </li>
+              <li>
+                <strong>Configure Inventory Defaults:</strong>
+                <ul>
+                  <li><strong>Low-Stock Threshold:</strong> Set your store-wide trigger level (e.g., 5 units) so alerts fire before stock runs out.</li>
+                  <li><strong>Auto-Hide Sold-Out Products:</strong> Automatically hide depleted products from your storefront to prevent buyers from ordering out-of-stock items.</li>
+                  <li><strong>Auto-Republish When Restocked:</strong> Instantly make items visible again the moment new inventory arrives.</li>
+                </ul>
+              </li>
+              <li>
+                <strong>Finish Setup:</strong> Click <strong>Finish setup</strong> to complete your primary onboarding and proceed to plan selection and product catalog sync.
+              </li>
+            </ol>
+
+            <h2 id="plans-sync">Plans &amp; catalog sync</h2>
+            <p>
+              After completing initial onboarding, activate your store by claiming your <strong>14-day complimentary promotional full access</strong> or by selecting a subscription plan (which includes an additional <strong>{TRIAL_DAYS}-day free trial</strong>). Then, initiate a one-click catalog sync to import your entire inventory into Stockly:
+            </p>
+
+            <div style={{ position: "relative", paddingBottom: "56.25%", height: 0, overflow: "hidden", borderRadius: 12, margin: "20px 0 24px", boxShadow: "0 4px 20px rgba(0,0,0,0.08)", border: "1px solid rgba(0,0,0,0.06)" }}>
+              <iframe
+                src="https://www.youtube-nocookie.com/embed/AjpUapL7Oyk"
+                title="How to Claim 14 Days Free Promotional Access &amp; 1-Click Sync Shopify Products"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowFullScreen
+                style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", border: 0 }}
+              />
+            </div>
+
+            <h3>1. Claim Your 14-Day Promotional Access or Choose a Plan</h3>
+            <p>
+              Stockly gives every new store a <strong>14-day promotional full-access gift</strong> with every Enterprise feature unlocked and <strong>no credit card required</strong>. You can test unlimited products, AI forecasts, and automated purchase orders risk-free.
+            </p>
+            <p>
+              When you are ready to select a permanent subscription, each plan includes an additional <strong>{TRIAL_DAYS}-day Shopify free trial</strong>:
+            </p>
+            <ul>
+              <li>
+                <strong>Basic ($3.99/month):</strong> Up to 1,000 products and 3 suppliers. Includes store-wide global low-stock threshold monitoring, automated email alerts, auto-hiding sold-out products, daily inventory email digest, multi-location stock transfers, and manual purchase order creation.
+              </li>
+              <li>
+                <strong>Professional ($9.99/month):</strong> Up to 10,000 products and 25 suppliers. Adds custom per-product threshold overrides, Smart Reorder Planner, 1-click Slack Connect &amp; Klaviyo integrations, white-label branded email styling with your store logo, multiple alert recipients, outbound webhooks (Zapier &amp; ERP), and automatic product republishing upon restock.
+              </li>
+              <li>
+                <strong>Enterprise ($19.99/month):</strong> Unlimited products and unlimited suppliers. Built for scaling multi-location operations. Unlocks AI supplier &amp; URL extractor, sales velocity demand forecasting with custom seasonal rules, dead &amp; stagnant stock alerts, multi-location PO unit cost sync, real-time exchange rates across 160+ currencies, Goods Receipt Note (GRN) warehouse receiving vouchers, discrepancy claims QC workflows, and dedicated priority support.
+              </li>
+            </ul>
+
+            <h3>2. 1-Click Shopify Product Catalog Sync</h3>
+            <p>
+              Once your plan or free trial is activated, your dashboard checklist will prompt you to sync your catalog:
             </p>
             <ol>
-              <li>Click <strong>Add to Shopify</strong> and approve the requested permissions.</li>
-              <li>Pick a plan (Basic, Professional, or Enterprise) — you can change this later from the app's Billing page.</li>
-              <li>Set a store-wide low-stock threshold, or leave the default while your sales data syncs.</li>
-              <li>Choose which channels should receive alerts: email and (on Professional+) Slack.</li>
+              <li>
+                Navigate to your <strong>Stockly Dashboard</strong> and locate the <strong>Sync Products</strong> checklist action.
+              </li>
+              <li>
+                Click <strong>Sync Products</strong>. Stockly communicates with Shopify&apos;s GraphQL Admin API to import your complete inventory:
+                <ul>
+                  <li>Product titles, handles, SKUs, and barcodes.</li>
+                  <li>All variants and real-time available quantities across all your store locations.</li>
+                  <li>High-resolution product images for visual identification across purchase orders and alerts.</li>
+                </ul>
+              </li>
+              <li>
+                <strong>Continuous Automated Webhook Sync:</strong> After the initial sync, Stockly automatically subscribes to Shopify real-time inventory and order webhooks. Any purchase, refund, or manual stock adjustment made in Shopify updates in Stockly instantaneously.
+              </li>
             </ol>
 
             <h2 id="thresholds">Stock thresholds</h2>
             <p>
-              A global threshold applies to every product by default — once available inventory drops to
-              or below that number, Stockly fires a low-stock alert. On Professional and Enterprise
-              plans you can override the threshold per product, or scope monitoring to specific
-              collections and tags, instead of applying one number store-wide.
+              Inventory doesn&apos;t sell at the same rate across your catalog. A low-stock threshold of 5 units might be plenty for slow-moving items, but dangerous for fast-selling bestsellers with longer supplier lead times. Stockly combines a store-wide global safety net with granular per-product overrides to keep your inventory protected:
+            </p>
+
+            <div style={{ position: "relative", paddingBottom: "56.25%", height: 0, overflow: "hidden", borderRadius: 12, margin: "20px 0 24px", boxShadow: "0 4px 20px rgba(0,0,0,0.08)", border: "1px solid rgba(0,0,0,0.06)" }}>
+              <iframe
+                src="https://www.youtube-nocookie.com/embed/RlVP8yKnxYo"
+                title="How to Set Custom Low-Stock Thresholds for High-Demand Products"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowFullScreen
+                style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", border: 0 }}
+              />
+            </div>
+
+            <h3>1. Store-Wide Global Threshold (Every Plan)</h3>
+            <p>
+              Your global threshold acts as a baseline safety trigger applied to every product variant in your store. Configured in <strong>Settings &rarr; Inventory Defaults</strong>, Stockly automatically fires a low-stock alert the instant available stock drops to or below this number.
+            </p>
+
+            <h3>2. Custom Per-Product &amp; Variant Thresholds (Professional &amp; Enterprise)</h3>
+            <p>
+              For bestsellers, high-velocity items, or products sourced from overseas suppliers with long lead times, set custom threshold overrides:
+            </p>
+            <ol>
+              <li>
+                Navigate to <strong>Products</strong> from the Stockly sidebar.
+              </li>
+              <li>
+                Search or filter for your target item, and click to open its <strong>Product Details</strong> panel.
+              </li>
+              <li>
+                Enable <strong>Custom Low-Stock Threshold</strong> for the product or individual variants.
+              </li>
+              <li>
+                Enter a tailored buffer quantity (e.g., 20 or 50 units instead of the global 5).
+              </li>
+              <li>
+                Click <strong>Save Changes</strong>. Stockly will now prioritize alerts for this item based on your custom buffer, giving your procurement team ample time to reorder before stockouts occur.
+              </li>
+            </ol>
+
+            <h3>3. Collection &amp; Tag-Based Scoping</h3>
+            <p>
+              On Professional and Enterprise plans, you can also filter and scope inventory monitoring to specific Shopify collections (e.g., <em>Core Collection</em>, <em>Holiday Specials</em>) or tags (e.g., <code>bestseller</code>, <code>high-margin</code>). This allows your warehouse and purchasing teams to focus their attention on items that generate the highest revenue.
             </p>
 
             <h2 id="notifications">Notification channels</h2>
             <p>
-              Alerts go out the instant inventory crosses your threshold, before the sale is lost:
+              Alerts go out the instant inventory crosses your threshold or during your scheduled daily batch, keeping your operations and procurement teams aligned before sales are lost:
+            </p>
+
+            <div style={{ position: "relative", paddingBottom: "56.25%", height: 0, overflow: "hidden", borderRadius: 12, margin: "20px 0 24px", boxShadow: "0 4px 20px rgba(0,0,0,0.08)", border: "1px solid rgba(0,0,0,0.06)" }}>
+              <iframe
+                src="https://www.youtube-nocookie.com/embed/OjKj4v56cE0"
+                title="How to Setup Branded Email &amp; Slack Inventory Alerts in Shopify"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowFullScreen
+                style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", border: 0 }}
+              />
+            </div>
+
+            <h3>1. White-Label Branded Emails (Professional &amp; Enterprise)</h3>
+            <p>
+              Replace generic system notifications with custom-tailored alerts featuring your company&apos;s visual identity:
             </p>
             <ul>
-              <li><strong>Email</strong> — included on every plan.</li>
-              <li><strong>Slack</strong> — one-click Slack Connect, available on Professional and Enterprise.</li>
-              <li><strong>Multiple recipients</strong> and <strong>white-label branded emails</strong> — available on Professional and Enterprise.</li>
+              <li><strong>Store Logo:</strong> Paste your high-resolution logo URL to display directly in the email header.</li>
+              <li><strong>Brand Accent Colors:</strong> Set custom hex colors matching your brand design system for buttons, headers, and threshold badges.</li>
+              <li><strong>Custom Sender Identity:</strong> Configure sender names and footers so emails look and feel 100% native to your company.</li>
+            </ul>
+
+            <h3>2. 1-Click Slack Connect Integration (Professional &amp; Enterprise)</h3>
+            <p>
+              Send high-priority inventory alerts directly to your team&apos;s Slack channels (e.g. <code>#inventory-alerts</code> or <code>#supply-chain</code>):
+            </p>
+            <ul>
+              <li><strong>Zero-Code Setup:</strong> Connect your Slack workspace or paste an Incoming Webhook URL in seconds.</li>
+              <li><strong>Rich Message Cards:</strong> Receive interactive alert cards displaying product thumbnails, variant details, current stock vs threshold, and direct 1-click links to reorder planners or Shopify Admin.</li>
+              <li><strong>Instant Team Visibility:</strong> Eliminate email inbox clutter by notifying your entire procurement and warehouse staff simultaneously in real time.</li>
+            </ul>
+
+            <h3>3. Scheduled Daily Batch Delivery &amp; Timezone Control</h3>
+            <p>
+              Keep your team focused without notification fatigue. In <strong>Notification Center &rarr; Alert Delivery</strong>:
+            </p>
+            <ul>
+              <li><strong>Locked Daily Batch Mode:</strong> Consolidate low-stock and restock events into a single, comprehensive daily digest email.</li>
+              <li><strong>Custom Dispatch Time:</strong> Choose the exact hour (e.g., <code>09:00 AM</code>) when your daily report should be sent.</li>
+              <li><strong>Store Timezone Selector:</strong> Set your local warehouse or office timezone (e.g., <code>America/New_York</code>, <code>Europe/London</code>, <code>Asia/Dhaka</code>) so reports arrive right when your team begins their workday.</li>
+            </ul>
+
+            <h3>4. Multiple Recipients &amp; Granular Event Filtering</h3>
+            <p>
+              Route the right alerts to the right people across your organization:
+            </p>
+            <ul>
+              <li><strong>Multiple Team Recipients:</strong> Add multiple email addresses (e.g., store owner, warehouse manager, purchasing agent) so everyone stays informed.</li>
+              <li><strong>Event-Based Filtering:</strong> Choose which alerts to dispatch per recipient — <strong>Low Stock</strong> warnings, <strong>Out of Stock</strong> emergencies, or <strong>Restock</strong> confirmations.</li>
             </ul>
 
             <h2 id="auto-hide">Auto-hide & auto-republish</h2>
