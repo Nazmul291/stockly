@@ -443,13 +443,9 @@ export function TransferPackingSlipModal({
               >
                 {displayCarrier}
               </div>
-              {transfer.trackingNumber ? (
+              {transfer.trackingNumber && (
                 <div style={{ fontSize: 11, color: "#2563eb", marginTop: 2, fontFamily: "monospace" }}>
                   Tracking: {transfer.trackingNumber}
-                </div>
-              ) : (
-                <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 2 }}>
-                  Tracking: Not assigned
                 </div>
               )}
               {formattedExpectedDate && (
