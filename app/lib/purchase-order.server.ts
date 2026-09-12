@@ -1798,6 +1798,10 @@ export async function adjustPurchaseOrderLineReceipt({
 
     if (targetBatchIndex !== -1) {
       const targetBatch = { ...genuineBatches[targetBatchIndex] };
+      const hoursSinceReceipt = (Date.now() - new Date(targetBatch.receivedAt).getTime()) / (1000 * 60 * 60);
+      if (hoursSinceReceipt > 48) {
+        throw new Error("The 48-hour adjustment window for this receipt batch has closed to maintain audit and inventory integrity.");
+      }
       const updatedItems = (targetBatch.items || []).map((it) => {
         if (it.lineItemId === line.id) {
           return {

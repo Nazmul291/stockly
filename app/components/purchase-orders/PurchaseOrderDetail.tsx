@@ -2402,31 +2402,57 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                       Note: {li.rejectionNote}
                     </div>
                   )}
-                  {(li.quantityReceived > 0 || (li.quantityRejected ?? 0) > 0) && (
-                    <div style={{ marginTop: 5 }}>
-                      <button
-                        type="button"
-                        onClick={() => setAdjustingLineItem(li)}
-                        style={{
-                          background: "#fff",
-                          border: "1px solid #cbd5e1",
-                          borderRadius: 4,
-                          padding: "2px 6px",
-                          fontSize: 10.5,
-                          color: "#2563eb",
-                          fontWeight: 600,
-                          cursor: "pointer",
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 3,
-                          boxShadow: "0 1px 2px rgba(0,0,0,0.03)",
-                        }}
-                        title="Adjust accepted vs damaged counts and auto-sync Shopify inventory"
-                      >
-                        <span>✏️ Adjust Count</span>
-                      </button>
-                    </div>
-                  )}
+                  {(li.quantityReceived > 0 || (li.quantityRejected ?? 0) > 0) && (() => {
+                    const lineBatches = (po.receiptHistory || []).filter((r) => r.items?.some((it) => it.lineItemId === li.id));
+                    const isLineRecountOpen = lineBatches.length === 0 || lineBatches.some((r) => (Date.now() - new Date(r.receivedAt).getTime()) <= 48 * 3600 * 1000);
+
+                    return (
+                      <div style={{ marginTop: 5 }}>
+                        {isLineRecountOpen ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedBatchContext(null);
+                              setAdjustingLineItem(li);
+                            }}
+                            style={{
+                              background: "#fff",
+                              border: "1px solid #cbd5e1",
+                              borderRadius: 4,
+                              padding: "2px 6px",
+                              fontSize: 10.5,
+                              color: "#2563eb",
+                              fontWeight: 600,
+                              cursor: "pointer",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 3,
+                              boxShadow: "0 1px 2px rgba(0,0,0,0.03)",
+                            }}
+                            title="Adjust accepted vs damaged counts (open within 48h of receipt)"
+                          >
+                            <span>✏️ Adjust Count</span>
+                          </button>
+                        ) : (
+                          <span
+                            style={{
+                              fontSize: 10.5,
+                              color: "#94a3b8",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 3,
+                              padding: "2px 5px",
+                              background: "#f1f5f9",
+                              borderRadius: 4,
+                            }}
+                            title="Adjustment window closed: 48 hours have passed since receipt to protect audit integrity."
+                          >
+                            🔒 Locked
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </td>
                 {canReceive && (
                   <td style={{ padding: "8px 12px", verticalAlign: "top" }}>
@@ -3052,6 +3078,10 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                 minute: "2-digit",
               });
 
+              const hoursSinceReceipt = (Date.now() - new Date(receipt.receivedAt).getTime()) / (1000 * 60 * 60);
+              const isRecountOpen = hoursSinceReceipt <= 48;
+              const hoursRemaining = Math.max(0, Math.ceil(48 - hoursSinceReceipt));
+
               return (
                 <div
                   key={receipt.id || idx}
@@ -3108,31 +3138,94 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                         ⚠️ {receipt.totalUnitsRejected} Damaged/Rejected
                       </span>
                     )}
+
+                    {isRecountOpen ? (
+                      <span
+                        style={{
+                          background: "#eff6ff",
+                          color: "#1d4ed8",
+                          border: "1px solid #bfdbfe",
+                          borderRadius: 12,
+                          padding: "2px 8px",
+                          fontSize: 11,
+                          fontWeight: 600,
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 4,
+                        }}
+                        title={`Inspection & Recount window: open for another ${hoursRemaining} hours`}
+                      >
+                        ⏱️ {hoursRemaining}h recount window
+                      </span>
+                    ) : (
+                      <span
+                        style={{
+                          background: "#f1f5f9",
+                          color: "#64748b",
+                          border: "1px solid #e2e8f0",
+                          borderRadius: 12,
+                          padding: "2px 8px",
+                          fontSize: 11,
+                          fontWeight: 600,
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 4,
+                        }}
+                        title="Audit locked: 48 hours have passed since shipment receipt"
+                      >
+                        🔒 Locked (48h audit window closed)
+                      </span>
+                    )}
                   </div>
 
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <button
-                      type="button"
-                      onClick={() => handleAdjustBatch(receipt)}
-                      style={{
-                        background: "#eff6ff",
-                        border: "1px solid #bfdbfe",
-                        color: "#1d4ed8",
-                        borderRadius: 6,
-                        padding: "5px 11px",
-                        fontSize: 12,
-                        fontWeight: 600,
-                        cursor: "pointer",
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: 5,
-                        boxShadow: "0 1px 2px rgba(29, 78, 216, 0.06)",
-                      }}
-                      title="Adjust accepted & damaged counts for this batch"
-                    >
-                      <span>✏️</span>
-                      <span>Adjust Count</span>
-                    </button>
+                    {isRecountOpen ? (
+                      <button
+                        type="button"
+                        onClick={() => handleAdjustBatch(receipt)}
+                        style={{
+                          background: "#eff6ff",
+                          border: "1px solid #bfdbfe",
+                          color: "#1d4ed8",
+                          borderRadius: 6,
+                          padding: "5px 11px",
+                          fontSize: 12,
+                          fontWeight: 600,
+                          cursor: "pointer",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 5,
+                          boxShadow: "0 1px 2px rgba(29, 78, 216, 0.06)",
+                        }}
+                        title={`Adjust accepted & damaged counts for this batch (${hoursRemaining}h remaining in 48h audit window)`}
+                      >
+                        <span>✏️</span>
+                        <span>Adjust Count</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled
+                        style={{
+                          background: "#f8fafc",
+                          border: "1px solid #e2e8f0",
+                          color: "#94a3b8",
+                          borderRadius: 6,
+                          padding: "5px 11px",
+                          fontSize: 12,
+                          fontWeight: 600,
+                          cursor: "not-allowed",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 5,
+                          opacity: 0.7,
+                        }}
+                        title="The 48-hour adjustment window has expired to protect inventory audit integrity."
+                      >
+                        <span>🔒</span>
+                        <span>Locked</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setSelectedGrnReceipt(receipt)}

@@ -196,6 +196,31 @@ export function AdjustReceivedModal({
             </div>
           )}
 
+          {/* 48-Hour Inspection & Recount Policy Banner */}
+          <div
+            style={{
+              background: "#eff6ff",
+              border: "1px solid #bfdbfe",
+              borderRadius: 8,
+              padding: "10px 14px",
+              display: "flex",
+              alignItems: "flex-start",
+              gap: 10,
+              fontSize: 12,
+              color: "#1e40af",
+            }}
+          >
+            <span style={{ fontSize: 16, marginTop: -1 }}>⏱️</span>
+            <div>
+              <div style={{ fontWeight: 700, color: "#1e3a8a" }}>
+                Inspection & Recount Window (Within 48 Hours)
+              </div>
+              <div style={{ color: "#3b82f6", marginTop: 2, lineHeight: 1.4 }}>
+                You can update this damage and discrepancy report within 48 hours of shipment receipt. Corrections automatically adjust Shopify inventory and update the official Goods Receipt Note.
+              </div>
+            </div>
+          </div>
+
           {/* Product Summary Card */}
           <div
             style={{
