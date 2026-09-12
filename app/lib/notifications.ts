@@ -1690,9 +1690,11 @@ export async function sendFullDiscrepancyReportEmail(
 
           <div class="footer">
             <p style="margin:0;">Sent on behalf of ${storeName} by Stockly Inventory Management.</p>
-            <p style="margin:4px 0 0 0; font-size:11px; color:#94a3b8;">
-              Official inquiries: <a href="mailto:${replyTo || 'info@nazmulcodes.org'}" style="color:#64748b;">${replyTo || 'info@nazmulcodes.org'}</a>
-            </p>
+            ${replyTo ? `
+              <p style="margin:4px 0 0 0; font-size:11px; color:#94a3b8;">
+                Store Contact: <a href="mailto:${replyTo}" style="color:#64748b;">${replyTo}</a>
+              </p>
+            ` : ""}
           </div>
         </div>
       </body>

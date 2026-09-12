@@ -22,6 +22,8 @@ export interface GoodsReceiptNoteModalProps {
     country?: string | null;
   } | null;
   buyerName?: string | null;
+  buyerEmail?: string | null;
+  buyerPhone?: string | null;
   autoPrint?: boolean;
 }
 
@@ -39,6 +41,8 @@ export function GoodsReceiptNoteModal({
   supplier,
   shipTo,
   buyerName,
+  buyerEmail,
+  buyerPhone,
   autoPrint,
 }: GoodsReceiptNoteModalProps) {
   if (!isOpen) return null;
@@ -279,9 +283,11 @@ export function GoodsReceiptNoteModal({
               <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 2 }}>
                 Warehouse Receiving Department • Official Inbound Voucher
               </div>
-              <div style={{ fontSize: 11.5, color: "#64748b" }}>
-                Contact: info@nazmulcodes.org
-              </div>
+              {(buyerEmail || buyerPhone) && (
+                <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 2 }}>
+                  Store Contact: {[buyerEmail, buyerPhone].filter(Boolean).join(" • ")}
+                </div>
+              )}
             </div>
 
             <div style={{ textAlign: "right" }}>

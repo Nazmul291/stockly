@@ -247,6 +247,7 @@ export type PurchaseOrderDetailData = {
   buyer?: {
     name?: string | null;
     email?: string | null;
+    phone?: string | null;
     address1?: string | null;
     city?: string | null;
     country?: string | null;
@@ -3703,7 +3704,9 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
           currency={po.currency ?? "USD"}
           supplier={po.supplier}
           shipTo={po.shipTo}
-          buyerName={po.buyer?.name}
+          buyerName={po.buyer?.name || buyer?.name}
+          buyerEmail={po.buyer?.email || buyer?.email}
+          buyerPhone={po.buyer?.phone || buyer?.phone}
           autoPrint={autoPrintGrn}
         />
       )}
