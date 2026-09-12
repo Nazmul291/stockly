@@ -466,6 +466,7 @@ export interface PurchaseOrderEmailLine {
   // it was ordered. Absent on every PO created before the column existed —
   // the row then renders without a thumbnail rather than a broken image.
   imageUrl?: string | null;
+  supplierUrl?: string | null;
 }
 
 // One of the three address blocks at the top of the document.
@@ -654,7 +655,16 @@ export function getPurchaseOrderEmailTemplate(data: PurchaseOrderEmailData, bran
       <td style="padding:12px 6px;border-bottom:1px solid #eef2f7;">
         <table role="presentation" cellpadding="0" cellspacing="0"><tr>
           ${l.imageUrl ? `<td style="padding-right:10px;" valign="top"><img src="${esc(l.imageUrl)}" alt="" width="40" height="40" style="width:40px;height:40px;object-fit:cover;border-radius:6px;border:1px solid #e8edf5;display:block;" /></td>` : ''}
-          <td valign="middle"><div style="font-size:13px;font-weight:600;color:#0f172a;line-height:1.4;">${esc(l.productTitle ?? 'Unknown product')}</div></td>
+          <td valign="middle">
+            <div style="font-size:13px;font-weight:600;color:#0f172a;line-height:1.4;">${esc(l.productTitle ?? 'Unknown product')}</div>
+            ${l.supplierUrl ? `
+              <div style="margin-top:4px;font-size:11.5px;line-height:1.4;">
+                <a href="${esc(l.supplierUrl)}" target="_blank" rel="noopener noreferrer" style="color:#2563eb;text-decoration:none;font-weight:600;display:inline-flex;align-items:center;gap:3px;">
+                  <span>🔗 Sourcing Link</span>
+                  <span style="font-size:10px;">↗</span>
+                </a>
+              </div>` : ''}
+          </td>
         </tr></table>
       </td>
       <td style="padding:12px 10px;border-bottom:1px solid #eef2f7;font-size:12.5px;color:#475569;">${l.sku ? esc(l.sku) : '—'}</td>

@@ -91,6 +91,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
         quantityOrdered: li.quantityOrdered,
         unitCost: li.unitCost,
         locationName: li.locationName,
+        supplierUrl: li.supplierUrl ?? null,
       })),
     });
 

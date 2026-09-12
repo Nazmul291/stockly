@@ -3644,14 +3644,16 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
             Cancel PO
           </button>
         )}
-        <button
-          type="button"
-          onClick={() => setIsPrintLabelsModalOpen(true)}
-          style={btnStyle(false, "#fff", "#1e293b", "1px solid #cbd5e1")}
-          title="Print scannable barcode labels and stickers for warehouse items"
-        >
-          🏷️ Print Labels
-        </button>
+        {(po.status === "partially_received" || po.status === "received") && (
+          <button
+            type="button"
+            onClick={() => setIsPrintLabelsModalOpen(true)}
+            style={btnStyle(false, "#fff", "#1e293b", "1px solid #cbd5e1")}
+            title="Print scannable barcode labels and stickers for warehouse items"
+          >
+            🏷️ Print Labels
+          </button>
+        )}
       </div>
 
       {activeDiscrepancyLine && (

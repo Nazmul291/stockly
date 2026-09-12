@@ -82,9 +82,15 @@ function Thumbnail({ imageUrl, size = 36 }: { imageUrl?: string | null; size?: n
 
 export function TransferDetail({
   transfer,
+  store,
   onRefresh,
 }: {
   transfer: TransferDetailData;
+  store?: {
+    name?: string | null;
+    email?: string | null;
+    phone?: string | null;
+  } | null;
   onRefresh: () => void;
 }) {
   const [receiveModalOpen, setReceiveModalOpen] = useState(false);
@@ -1192,6 +1198,9 @@ export function TransferDetail({
         isOpen={packingSlipOpen}
         onClose={() => setPackingSlipOpen(false)}
         transfer={transfer}
+        storeName={store?.name}
+        storeEmail={store?.email}
+        storePhone={store?.phone}
       />
     </div>
   );

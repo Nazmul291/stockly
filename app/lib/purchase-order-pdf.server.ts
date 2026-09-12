@@ -69,6 +69,7 @@ export interface PurchaseOrderPdfData {
     quantityOrdered: number;
     unitCost?: number | null;
     locationName?: string | null;
+    supplierUrl?: string | null;
   }>;
 }
 
@@ -310,8 +311,13 @@ export async function generatePurchaseOrderPdf(data: PurchaseOrderPdfData): Prom
       // Rows
       let subtotal = 0;
       data.lineItems.forEach((line, index) => {
+        // Dynamic row height based on whether SKU and/or Sourcing URL are present
+        const hasSku = Boolean(line.sku);
+        const hasUrl = Boolean(line.supplierUrl?.trim());
+        const rowHeight = hasSku && hasUrl ? 38 : (hasSku || hasUrl ? 28 : 22);
+
         // Page break check
-        if (y > 720) {
+        if (y + rowHeight > 740) {
           doc.addPage();
           y = 40;
         }
@@ -320,7 +326,6 @@ export async function generatePurchaseOrderPdf(data: PurchaseOrderPdfData): Prom
         const lineTotal = line.quantityOrdered * lineCost;
         subtotal += lineTotal;
 
-        const rowHeight = line.sku ? 28 : 22;
         const isEven = index % 2 === 0;
         if (!isEven) {
           doc.rect(tableX, y, pageWidth, rowHeight).fillColor("#fafafa").fill();
@@ -330,16 +335,40 @@ export async function generatePurchaseOrderPdf(data: PurchaseOrderPdfData): Prom
         // Index
         doc.fontSize(8.5).font("Helvetica").fillColor(secondaryColor).text(String(index + 1), tableX + 6, y + 6, { width: colWidths.idx });
 
-        // Item Title & Variant & SKU
+        // Item Title & Variant & SKU & Sourcing Link
+        let textY = y + 4;
         doc.fontSize(8.5).font("Helvetica-Bold").fillColor(primaryColor);
         const titleStr = line.variantTitle && line.variantTitle !== "Default Title"
           ? `${line.productTitle || "Product"} (${line.variantTitle})`
           : (line.productTitle || "Product");
-        doc.text(titleStr, tableX + colWidths.idx + 6, y + 4, { width: colWidths.desc - 10, height: 12, ellipsis: true });
+        doc.text(titleStr, tableX + colWidths.idx + 6, textY, { width: colWidths.desc - 10, height: 12, ellipsis: true });
+        textY += 12;
 
-        if (line.sku) {
+        if (hasSku) {
           doc.fontSize(7.5).font("Helvetica").fillColor(secondaryColor);
-          doc.text(`SKU: ${line.sku}`, tableX + colWidths.idx + 6, y + 16, { width: colWidths.desc - 10 });
+          doc.text(`SKU: ${line.sku}`, tableX + colWidths.idx + 6, textY, { width: colWidths.desc - 10, height: 10, ellipsis: true });
+          textY += 11;
+        }
+
+        if (hasUrl) {
+          doc.fontSize(7.5).font("Helvetica").fillColor(accentColor);
+          const rawUrl = line.supplierUrl!.trim();
+          let displayLabel = rawUrl;
+          try {
+            const parsed = new URL(rawUrl.startsWith("http") ? rawUrl : `https://${rawUrl}`);
+            const pathSnip = parsed.pathname.length > 28 ? `${parsed.pathname.slice(0, 25)}...` : parsed.pathname;
+            displayLabel = `${parsed.hostname.replace(/^www\./, '')}${pathSnip}`;
+          } catch {
+            displayLabel = rawUrl.length > 40 ? `${rawUrl.slice(0, 37)}...` : rawUrl;
+          }
+          const clickUrl = rawUrl.startsWith("http") ? rawUrl : `https://${rawUrl}`;
+          doc.text(`Source: ${displayLabel}`, tableX + colWidths.idx + 6, textY, {
+            width: colWidths.desc - 10,
+            height: 10,
+            ellipsis: true,
+            link: clickUrl,
+            underline: true,
+          });
         }
 
         // Location
@@ -364,25 +393,36 @@ export async function generatePurchaseOrderPdf(data: PurchaseOrderPdfData): Prom
       y += 12;
 
       // ── Notes, Terms and Totals Section ──────────────────────────
-      if (y > 680) {
+      if (y > 660) {
         doc.addPage();
         y = 40;
       }
 
       const summaryY = y;
-      const notesWidth = 260;
+      const notesWidth = 270;
+      let nY = summaryY;
 
-      // Notes on the Left
+      // Notes and Terms on the Left (dynamically measured to eliminate clashes)
       if (data.supplierNote || data.terms) {
-        doc.fontSize(9).font("Helvetica-Bold").fillColor(primaryColor).text("INSTRUCTIONS & NOTES", leftMargin, summaryY);
-        let nY = summaryY + 14;
-        doc.fontSize(8.5).font("Helvetica").fillColor(secondaryColor);
+        doc.fontSize(9).font("Helvetica-Bold").fillColor(primaryColor).text("INSTRUCTIONS & TERMS", leftMargin, nY);
+        nY += 14;
+
         if (data.supplierNote) {
-          doc.text(`Notes: ${data.supplierNote}`, leftMargin, nY, { width: notesWidth });
-          nY += 22;
+          doc.fontSize(8).font("Helvetica-Bold").fillColor(primaryColor).text("Notes / Instructions:", leftMargin, nY);
+          nY += 11;
+          doc.fontSize(8).font("Helvetica").fillColor(secondaryColor);
+          const noteHeight = doc.heightOfString(data.supplierNote, { width: notesWidth, lineGap: 1.5 });
+          doc.text(data.supplierNote, leftMargin, nY, { width: notesWidth, lineGap: 1.5 });
+          nY += noteHeight + 10;
         }
+
         if (data.terms) {
-          doc.text(`Payment Terms: ${data.terms}`, leftMargin, nY, { width: notesWidth });
+          doc.fontSize(8).font("Helvetica-Bold").fillColor(primaryColor).text("Terms & Conditions / Payment Terms:", leftMargin, nY);
+          nY += 11;
+          doc.fontSize(8).font("Helvetica").fillColor(secondaryColor);
+          const termsHeight = doc.heightOfString(data.terms, { width: notesWidth, lineGap: 1.5 });
+          doc.text(data.terms, leftMargin, nY, { width: notesWidth, lineGap: 1.5 });
+          nY += termsHeight + 10;
         }
       }
 

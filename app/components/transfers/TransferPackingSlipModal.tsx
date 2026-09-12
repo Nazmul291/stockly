@@ -7,6 +7,7 @@ export interface TransferPackingSlipModalProps {
   transfer: TransferDetailData;
   storeName?: string | null;
   storeEmail?: string | null;
+  storePhone?: string | null;
   autoPrint?: boolean;
 }
 
@@ -14,8 +15,9 @@ export function TransferPackingSlipModal({
   isOpen,
   onClose,
   transfer,
-  storeName = "Stockly Merchant",
-  storeEmail = "info@nazmulcodes.org",
+  storeName,
+  storeEmail,
+  storePhone,
   autoPrint = false,
 }: TransferPackingSlipModalProps) {
   if (!isOpen) return null;
@@ -23,10 +25,12 @@ export function TransferPackingSlipModal({
   const totalTransfer = transfer.lineItems.reduce((sum, item) => sum + item.quantityTransfer, 0);
   const totalReceived = transfer.lineItems.reduce((sum, item) => sum + item.quantityReceived, 0);
 
-  const formattedCreatedDate = new Date(transfer.createdAt).toLocaleDateString("en-US", {
+  const formattedCreatedDateTime = new Date(transfer.createdAt).toLocaleString("en-US", {
     year: "numeric",
     month: "short",
     day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
   });
 
   const formattedShippedDate = transfer.shippedAt
@@ -75,25 +79,25 @@ export function TransferPackingSlipModal({
         <html>
           <head>
             <meta charset="utf-8">
-            <title>Packing Slip - ${transfer.transferNumber}</title>
+            <title></title>
             <style>
               *, *::before, *::after {
                 box-sizing: border-box;
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
               }
+              @page {
+                size: portrait;
+                margin: 0 !important;
+              }
               html, body {
-                margin: 0;
-                padding: 0;
-                background: #ffffff;
-                color: #0f172a;
+                margin: 0 !important;
+                padding: 12mm 15mm !important;
+                background: #ffffff !important;
+                color: #0f172a !important;
                 font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
                 font-size: 13px;
                 line-height: 1.4;
-              }
-              @page {
-                size: portrait;
-                margin: 12mm 14mm;
               }
               .print-container {
                 width: 100%;
@@ -263,7 +267,41 @@ export function TransferPackingSlipModal({
             background: "#fff",
           }}
         >
-          {/* Header Section */}
+          {/* ── Centered Main Document Header ── */}
+          <div
+            style={{
+              textAlign: "center",
+              borderBottom: "1px solid #e2e8f0",
+              paddingBottom: 14,
+              marginBottom: 18,
+            }}
+          >
+            <div
+              style={{
+                fontSize: 22,
+                fontWeight: 900,
+                color: "#1e3a8a",
+                textTransform: "uppercase",
+                letterSpacing: "0.06em",
+                lineHeight: 1.2,
+              }}
+            >
+              TRANSFER PACKING SLIP
+            </div>
+            <div
+              style={{
+                fontSize: 13.5,
+                fontWeight: 700,
+                color: "#2563eb",
+                marginTop: 4,
+                letterSpacing: "0.02em",
+              }}
+            >
+              Transfer #{transfer.transferNumber}
+            </div>
+          </div>
+
+          {/* ── Store Info (Left) & Date/Time + Transfer Meta (Right) ── */}
           <div
             style={{
               display: "flex",
@@ -272,48 +310,73 @@ export function TransferPackingSlipModal({
               borderBottom: "2px solid #0f172a",
               paddingBottom: 16,
               marginBottom: 20,
+              gap: 20,
             }}
           >
-            <div>
-              <div style={{ fontSize: 22, fontWeight: 800, color: "#0f172a", letterSpacing: "-0.02em" }}>
-                {storeName || "Stockly Merchant"}
+            {/* Left: Store Branding */}
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 20, fontWeight: 800, color: "#0f172a", letterSpacing: "-0.02em" }}>
+                {storeName || "Store"}
               </div>
               <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>
                 Internal Inventory Transfer &amp; Logistics Dispatch
               </div>
-              <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 2 }}>
-                Support: <strong>{storeEmail}</strong>
-              </div>
+              {(storeEmail || storePhone) && (
+                <div style={{ fontSize: 11.5, color: "#475569", marginTop: 4, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                  {storeEmail && (
+                    <span>
+                      Store Contact: <strong style={{ color: "#0f172a" }}>{storeEmail}</strong>
+                    </span>
+                  )}
+                  {storePhone && (
+                    <span>
+                      {storeEmail ? "• " : ""}Phone: <strong style={{ color: "#0f172a" }}>{storePhone}</strong>
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
-            <div style={{ textAlign: "right" }}>
-              <div
-                style={{
-                  fontSize: 18,
-                  fontWeight: 800,
-                  color: "#1e3a8a",
-                  textTransform: "uppercase",
-                  letterSpacing: 0.5,
-                }}
-              >
-                TRANSFER PACKING SLIP
-              </div>
-              <div style={{ fontSize: 14, fontWeight: 700, color: "#0f172a", marginTop: 3 }}>
-                Transfer #: <span style={{ color: "#2563eb" }}>{transfer.transferNumber}</span>
+            {/* Right: Date, Time & Dispatch Info (Aligned directly across from Store Info) */}
+            <div style={{ textAlign: "right", flexShrink: 0 }}>
+              <div style={{ fontSize: 12, color: "#475569" }}>
+                <span style={{ color: "#64748b" }}>Date &amp; Time: </span>
+                <strong style={{ color: "#0f172a" }}>{formattedCreatedDateTime}</strong>
               </div>
               {transfer.referenceNumber && (
-                <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 2 }}>
-                  Ref #: <strong>{transfer.referenceNumber}</strong>
+                <div style={{ fontSize: 12, color: "#475569", marginTop: 3 }}>
+                  <span style={{ color: "#64748b" }}>Ref #: </span>
+                  <strong style={{ color: "#0f172a" }}>{transfer.referenceNumber}</strong>
                 </div>
               )}
-              <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 2 }}>
-                Created: {formattedCreatedDate}
-              </div>
               {formattedShippedDate && (
-                <div style={{ fontSize: 11.5, color: "#059669", marginTop: 1 }}>
-                  Dispatched: {formattedShippedDate}
+                <div style={{ fontSize: 12, color: "#059669", marginTop: 3 }}>
+                  <span style={{ color: "#047857" }}>Dispatched: </span>
+                  <strong>{formattedShippedDate}</strong>
                 </div>
               )}
+              {formattedExpectedDate && (
+                <div style={{ fontSize: 12, color: "#2563eb", marginTop: 3 }}>
+                  <span style={{ color: "#1d4ed8" }}>Expected Arrival: </span>
+                  <strong>{formattedExpectedDate}</strong>
+                </div>
+              )}
+              <div style={{ fontSize: 12, color: "#475569", marginTop: 3 }}>
+                <span style={{ color: "#64748b" }}>Status: </span>
+                <strong
+                  style={{
+                    textTransform: "uppercase",
+                    color:
+                      transfer.status === "completed"
+                        ? "#16a34a"
+                        : transfer.status === "in_transit"
+                        ? "#2563eb"
+                        : "#d97706",
+                  }}
+                >
+                  {transfer.status.replace("_", " ")}
+                </strong>
+              </div>
             </div>
           </div>
 
@@ -544,6 +607,10 @@ export function TransferPackingSlipModal({
         dangerouslySetInnerHTML={{
           __html: `
             @media print {
+              @page {
+                size: portrait;
+                margin: 0 !important;
+              }
               body * {
                 visibility: hidden !important;
               }

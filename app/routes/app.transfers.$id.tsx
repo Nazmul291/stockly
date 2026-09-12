@@ -2,6 +2,12 @@ import type { LoaderFunctionArgs, ActionFunctionArgs, HeadersFunction } from "re
 import { useLoaderData, useRevalidator } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
+import prisma from "../db.server";
+import {
+  getCachedShopName,
+  getCachedShopEmail,
+  getCachedShopAddress,
+} from "../lib/shop-cache.server";
 import {
   getInventoryTransferDetail,
   shipInventoryTransfer,
@@ -19,10 +25,21 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
     throw new Response("Transfer ID required", { status: 400 });
   }
 
-  const detail = await getInventoryTransferDetail(shop, transferId, admin);
+  const [detail, shopName, shopEmail, shopAddress, settings] = await Promise.all([
+    getInventoryTransferDetail(shop, transferId, admin),
+    getCachedShopName(shop).catch(() => null),
+    getCachedShopEmail(shop).catch(() => null),
+    getCachedShopAddress(shop).catch(() => null),
+    prisma.storeSettings.findUnique({ where: { shop } }).catch(() => null),
+  ]);
+
   if (!detail || !detail.transfer) {
     throw new Response("Transfer not found", { status: 404 });
   }
+
+  const storeName = settings?.brandSenderName || shopName || shop.replace('.myshopify.com', '');
+  const storeEmail = shopEmail || settings?.notificationEmail || null;
+  const storePhone = shopAddress?.phone || null;
 
   const t = detail.transfer;
   const transferData: TransferDetailData = {
@@ -67,7 +84,14 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
     })),
   };
 
-  return { transfer: transferData };
+  return {
+    transfer: transferData,
+    store: {
+      name: storeName,
+      email: storeEmail,
+      phone: storePhone,
+    },
+  };
 };
 
 export const action = async ({ request, params }: ActionFunctionArgs) => {
@@ -114,13 +138,14 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
 };
 
 export default function TransferDetailPage() {
-  const { transfer } = useLoaderData<typeof loader>();
+  const { transfer, store } = useLoaderData<typeof loader>();
   const revalidator = useRevalidator();
 
   return (
     <div style={{ minHeight: "100vh", backgroundColor: "#f8fafc" }}>
       <TransferDetail
         transfer={transfer}
+        store={store}
         onRefresh={() => revalidator.revalidate()}
       />
     </div>
