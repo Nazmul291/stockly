@@ -1,7 +1,7 @@
 import { Prisma, type PurchaseOrderStatus } from "@prisma/client";
 import type { AdminApiContext } from "@shopify/shopify-app-react-router/server";
 import prisma from "../db.server";
-import { setInventoryQuantities, activateInventoryAtLocation, getVariantInventoryItemIds, updateInventoryItemCost, updateVariantPrice } from "./shopify-inventory.server";
+import { setInventoryQuantities, activateInventoryAtLocation, getVariantInventoryItemIds, updateInventoryItemCost, updateVariantPrice, adjustInventoryQuantity } from "./shopify-inventory.server";
 import { getPricingRuleConfigs, applyPricingRule } from "./pricing-rules.server";
 import { storeForecastParams, computeReorderTargets, maxTriggerQuantity } from "./forecast-mode";
 import { getForecastContext, resolveForRow } from "./forecast-context.server";
@@ -1673,3 +1673,169 @@ export async function receivePurchaseOrderItems(
 
   return { status, syncedCostsCount: typeof syncedCostsCount !== "undefined" ? syncedCostsCount : 0 };
 }
+
+export type AdjustLineReceiptInput = {
+  shop: string;
+  purchaseOrderId: string;
+  lineItemId: string;
+  newDamaged: number;
+  newDefective: number;
+  newWrongItem: number;
+  newMissing: number;
+  note?: string;
+  admin: AdminApiContext;
+};
+
+/**
+ * Adjusts line receipt breakdown (accepted vs damaged/defective/wrong/missing) post-receive.
+ * Synchronizes delta to Shopify inventory via inventoryAdjustQuantities.
+ * Appends an audit log into receiptHistory.
+ */
+export async function adjustPurchaseOrderLineReceipt({
+  shop,
+  purchaseOrderId,
+  lineItemId,
+  newDamaged,
+  newDefective,
+  newWrongItem,
+  newMissing,
+  note,
+  admin,
+}: AdjustLineReceiptInput): Promise<{
+  success: boolean;
+  delta: number;
+  newAccepted: number;
+  newRejected: number;
+  status: PurchaseOrderStatus;
+}> {
+  const po = await prisma.purchaseOrder.findFirst({
+    where: { id: purchaseOrderId, shop },
+    include: { lineItems: true },
+  });
+  if (!po) throw new Error("Purchase order not found.");
+
+  const line = po.lineItems.find((l) => l.id === lineItemId);
+  if (!line) throw new Error("Line item not found.");
+
+  const prevRejected =
+    line.quantityRejected ??
+    (line.quantityDamaged + line.quantityDefective + line.quantityWrongItem + line.quantityMissing);
+  const currentTotalAccounted = line.quantityReceived + prevRejected;
+
+  const validDamaged = Math.max(0, Math.floor(newDamaged));
+  const validDefective = Math.max(0, Math.floor(newDefective));
+  const validWrong = Math.max(0, Math.floor(newWrongItem));
+  const validMissing = Math.max(0, Math.floor(newMissing));
+  const newTotalRejected = validDamaged + validDefective + validWrong + validMissing;
+
+  const newAccepted = Math.max(0, currentTotalAccounted - newTotalRejected);
+  const delta = newAccepted - line.quantityReceived;
+
+  // If Shopify stock delta changed and line has a tracked variant:
+  if (delta !== 0 && line.variantId > 0n) {
+    const targetLocationId = line.locationId || po.shipToLocationId;
+    if (targetLocationId) {
+      const levelsMap = await getVariantLocationsForPicker(admin, [line.variantId]).catch(() => new Map<string, VariantLocationLevel[]>());
+      const levels = levelsMap.get(line.variantId.toString()) ?? [];
+      const level = levels.find((l: VariantLocationLevel) => l.locationId === targetLocationId) || levels[0];
+
+      if (level?.inventoryItemId) {
+        const reason = delta < 0 ? (validDamaged > line.quantityDamaged ? "damaged" : "correction") : "correction";
+        const { userErrors } = await adjustInventoryQuantity(
+          admin,
+          level.inventoryItemId,
+          level.locationId,
+          delta,
+          reason,
+        );
+        if (userErrors.length > 0) {
+          throw new Error(`Shopify Inventory Adjustment Error: ${userErrors.join(", ")}`);
+        }
+      }
+    }
+  }
+
+  // Update in database transaction
+  const status = await prisma.$transaction(async (tx) => {
+    await tx.purchaseOrderLineItem.update({
+      where: { id: line.id },
+      data: {
+        quantityReceived: newAccepted,
+        quantityDamaged: validDamaged,
+        quantityDefective: validDefective,
+        quantityWrongItem: validWrong,
+        quantityMissing: validMissing,
+        quantityRejected: newTotalRejected,
+        ...(note
+          ? {
+              rejectionNote: line.rejectionNote
+                ? `${line.rejectionNote}\n[Adjustment: ${note}]`.slice(0, 2000)
+                : `[Adjustment: ${note}]`.slice(0, 2000),
+            }
+          : {}),
+      },
+    });
+
+    const refreshedLines = await tx.purchaseOrderLineItem.findMany({ where: { purchaseOrderId } });
+    const updatedStatus = nextStatus(refreshedLines);
+
+    const rawHistory = Array.isArray(po.receiptHistory)
+      ? (po.receiptHistory as unknown as PurchaseOrderReceiptLog[])
+      : [];
+    const adjNumber = rawHistory.length + 1;
+    const adjGrnNumber = `ADJ-${po.poNumber}-${String(adjNumber).padStart(2, "0")}`;
+
+    const adjustmentLog: PurchaseOrderReceiptLog = {
+      id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `adj_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      receiptNumber: adjNumber,
+      grnNumber: adjGrnNumber,
+      receivedAt: new Date().toISOString(),
+      receivedBy: "Store Staff",
+      note: `Stock Adjustment: ${line.sku ?? line.productTitle} (${delta >= 0 ? `+${delta}` : delta} accepted stock). Reason: ${note || "Warehouse recount"}`,
+      totalUnitsReceived: delta,
+      totalUnitsDamaged: validDamaged - line.quantityDamaged,
+      totalUnitsRejected: newTotalRejected - prevRejected,
+      items: [
+        {
+          lineItemId: line.id,
+          productId: line.productId ? String(line.productId) : null,
+          variantId: line.variantId ? String(line.variantId) : null,
+          productTitle: line.productTitle,
+          variantTitle: line.variantTitle,
+          sku: line.sku,
+          quantityReceived: delta,
+          quantityDamaged: validDamaged - line.quantityDamaged,
+          quantityDefective: validDefective - line.quantityDefective,
+          quantityWrongItem: validWrong - line.quantityWrongItem,
+          quantityMissing: validMissing - line.quantityMissing,
+          quantityRejected: newTotalRejected - prevRejected,
+          rejectionNote: note || null,
+          locationId: line.locationId,
+          locationName: line.locationName,
+          unitCost: line.unitCost,
+        },
+      ],
+    };
+
+    const updatedHistory = [...rawHistory, adjustmentLog];
+
+    await tx.purchaseOrder.update({
+      where: { id: purchaseOrderId },
+      data: {
+        status: updatedStatus,
+        receiptHistory: updatedHistory as any,
+      },
+    });
+
+    return updatedStatus;
+  });
+
+  return {
+    success: true,
+    delta,
+    newAccepted,
+    newRejected: newTotalRejected,
+    status,
+  };
+}
+

@@ -6,7 +6,7 @@ import prisma from "../db.server";
 import { getCachedSession, getCachedShopAddress, getCachedShopEmail, getCachedShopName, invalidateShopCache } from "../lib/shop-cache.server";
 import { canUseFeature } from "../lib/plan-limits";
 import { sendPurchaseOrderEmail, sendDiscrepancyClaimEmail } from "../lib/notifications";
-import { receivePurchaseOrderItems, getVariantLocationsForPicker, getVariantPricing, type VariantLocationLevel, sanitizeQuantity, sanitizeUnitCost } from "../lib/purchase-order.server";
+import { receivePurchaseOrderItems, getVariantLocationsForPicker, getVariantPricing, type VariantLocationLevel, sanitizeQuantity, sanitizeUnitCost, adjustPurchaseOrderLineReceipt } from "../lib/purchase-order.server";
 import { PurchaseOrderDetail, type PurchaseOrderDetailData } from "../components/purchase-orders/PurchaseOrderDetail";
 import { canReceive as canReceiveStatus, canSendToSupplier } from "../lib/purchase-order-status";
 import { confirmationState, setConfirmedByMerchant } from "../lib/po-confirm.server";
@@ -511,6 +511,48 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       };
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to receive items.";
+      return { success: false as const, error: message };
+    }
+  }
+
+  if (intent === "adjust_line_receipt") {
+    try {
+      const lineItemId = String(form.get("lineItemId") || "");
+      const newDamaged = parseInt(String(form.get("newDamaged") || "0"), 10) || 0;
+      const newDefective = parseInt(String(form.get("newDefective") || "0"), 10) || 0;
+      const newWrongItem = parseInt(String(form.get("newWrongItem") || "0"), 10) || 0;
+      const newMissing = parseInt(String(form.get("newMissing") || "0"), 10) || 0;
+      const note = String(form.get("note") || "").trim();
+
+      const result = await adjustPurchaseOrderLineReceipt({
+        shop,
+        purchaseOrderId: id,
+        lineItemId,
+        newDamaged,
+        newDefective,
+        newWrongItem,
+        newMissing,
+        note,
+        admin,
+      });
+
+      invalidateShopCache(shop);
+
+      const deltaText =
+        result.delta > 0
+          ? ` (+${result.delta} added to Shopify stock)`
+          : result.delta < 0
+          ? ` (${result.delta} removed from Shopify stock)`
+          : ` (Shopify stock unchanged)`;
+
+      return {
+        success: true as const,
+        intent,
+        message: `Line count adjusted successfully!${deltaText}`,
+        delta: result.delta,
+      };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to adjust line count.";
       return { success: false as const, error: message };
     }
   }

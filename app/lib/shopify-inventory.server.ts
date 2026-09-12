@@ -162,3 +162,46 @@ export async function updateVariantPrice(
   const userErrors = (json.data?.productVariantsBulkUpdate?.userErrors ?? []).map((e) => e.message);
   return { userErrors };
 }
+
+export const INVENTORY_ADJUST_MUTATION = `
+  mutation inventoryAdjustQuantities($input: InventoryAdjustQuantitiesInput!) {
+    inventoryAdjustQuantities(input: $input) {
+      userErrors { field message }
+    }
+  }
+`;
+
+/**
+ * Adjusts available quantity of an inventory item at a specific location by delta (+/-).
+ * Uses official Shopify inventoryAdjustQuantities mutation.
+ */
+export async function adjustInventoryQuantity(
+  admin: AdminApiContext,
+  inventoryItemId: string,
+  locationId: string,
+  delta: number,
+  reason = "correction",
+): Promise<{ userErrors: string[] }> {
+  if (delta === 0) return { userErrors: [] };
+
+  const res = await admin.graphql(INVENTORY_ADJUST_MUTATION, {
+    variables: {
+      input: {
+        name: "available",
+        reason,
+        changes: [
+          {
+            inventoryItemId: inventoryItemId.startsWith("gid://") ? inventoryItemId : `gid://shopify/InventoryItem/${inventoryItemId}`,
+            locationId: locationId.startsWith("gid://") ? locationId : `gid://shopify/Location/${locationId}`,
+            delta,
+          },
+        ],
+      },
+    },
+  });
+
+  const json: { data?: { inventoryAdjustQuantities?: { userErrors: Array<{ message: string }> } } } = await res.json();
+  const userErrors = (json.data?.inventoryAdjustQuantities?.userErrors ?? []).map((e) => e.message);
+  return { userErrors };
+}
+

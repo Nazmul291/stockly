@@ -21,6 +21,7 @@ import { PLATFORM_THEME } from "../../lib/platform-orders";
 import { LineDiscrepancyModal } from "./LineDiscrepancyModal";
 import { PrintBarcodeLabelsModal } from "./PrintBarcodeLabelsModal";
 import { GoodsReceiptNoteModal } from "./GoodsReceiptNoteModal";
+import { AdjustReceivedModal } from "./AdjustReceivedModal";
 
 function formatMoney(n: number, curr = "USD"): string {
   const sym = curr === "EUR" ? "€" : curr === "GBP" ? "£" : curr === "JPY" || curr === "CNY" ? "¥" : curr === "BDT" ? "৳" : curr === "INR" ? "₹" : "$";
@@ -386,6 +387,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
   const [copiedClaim, setCopiedClaim] = useState(false);
   const [isPrintLabelsModalOpen, setIsPrintLabelsModalOpen] = useState(false);
   const [selectedGrnReceipt, setSelectedGrnReceipt] = useState<PurchaseOrderReceiptLog | null>(null);
+  const [adjustingLineItem, setAdjustingLineItem] = useState<PurchaseOrderDetailData["lineItems"][0] | null>(null);
 
   function handleArrivalChange(lineId: string, val: string, max: number) {
     setArrivalEdits((prev) => ({ ...prev, [lineId]: val }));
@@ -2384,6 +2386,31 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                       Note: {li.rejectionNote}
                     </div>
                   )}
+                  {(li.quantityReceived > 0 || (li.quantityRejected ?? 0) > 0) && (
+                    <div style={{ marginTop: 5 }}>
+                      <button
+                        type="button"
+                        onClick={() => setAdjustingLineItem(li)}
+                        style={{
+                          background: "#fff",
+                          border: "1px solid #cbd5e1",
+                          borderRadius: 4,
+                          padding: "2px 6px",
+                          fontSize: 10.5,
+                          color: "#2563eb",
+                          fontWeight: 600,
+                          cursor: "pointer",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 3,
+                          boxShadow: "0 1px 2px rgba(0,0,0,0.03)",
+                        }}
+                        title="Adjust accepted vs damaged counts and auto-sync Shopify inventory"
+                      >
+                        <span>✏️ Adjust Count</span>
+                      </button>
+                    </div>
+                  )}
                 </td>
                 {canReceive && (
                   <td style={{ padding: "8px 12px", verticalAlign: "top" }}>
@@ -3364,6 +3391,31 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
           supplier={po.supplier}
           shipTo={po.shipTo}
           buyerName={po.buyer?.name}
+        />
+      )}
+
+      {/* Post-Receive Stock & Discrepancy Adjustment Modal */}
+      {adjustingLineItem && (
+        <AdjustReceivedModal
+          isOpen={!!adjustingLineItem}
+          onClose={() => setAdjustingLineItem(null)}
+          lineItem={{
+            id: adjustingLineItem.id,
+            productTitle: adjustingLineItem.productTitle,
+            variantTitle: adjustingLineItem.variantTitle,
+            sku: adjustingLineItem.sku,
+            imageUrl: adjustingLineItem.imageUrl,
+            quantityOrdered: adjustingLineItem.quantityOrdered,
+            quantityReceived: adjustingLineItem.quantityReceived,
+            quantityDamaged: adjustingLineItem.quantityDamaged,
+            quantityDefective: adjustingLineItem.quantityDefective,
+            quantityWrongItem: adjustingLineItem.quantityWrongItem,
+            quantityMissing: adjustingLineItem.quantityMissing,
+            quantityRejected: adjustingLineItem.quantityRejected,
+            rejectionNote: adjustingLineItem.rejectionNote,
+            locationName: adjustingLineItem.locationName,
+          }}
+          poNumber={po.poNumber}
         />
       )}
     </div>
