@@ -5,8 +5,7 @@ import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
 import { getCachedSession, getCachedSettings, invalidateShopCache } from "../lib/shop-cache.server";
-import { canUseFeature } from "../lib/plan-limits";
-import { isValidDigestTimezone, DIGEST_TIMEZONES, WEEKDAY_OPTIONS, formatHourLabel } from "../lib/timezones";
+import { isValidDigestTimezone, DIGEST_TIMEZONES, formatHourLabel } from "../lib/timezones";
 import { renderTemplatePreview } from "../lib/email-preview.server";
 import { sendTemplatePreviewEmail } from "../lib/notifications";
 import { SSEErrorRetry } from "../components/Skeleton";
@@ -16,7 +15,6 @@ import { useSSECacheStore } from "../hooks/use-sse-cache-store";
 import { useSettingsStore, type SettingsStore } from "../stores/settings-store";
 import { useIntegrationsStore, type IntegrationsStore } from "../stores/integrations-store";
 import { useLiveEventsStore } from "../stores/live-events-store";
-import { DigestEmailsSection } from "../components/settings/DigestEmailsSection";
 import { AlertDeliverySection } from "../components/settings/AlertDeliverySection";
 import { UnsavedChangesBar } from "../components/UnsavedChangesBar";
 
@@ -86,22 +84,16 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     const n = parseInt(raw ?? "", 10);
     return !isNaN(n) && n >= 0 && n <= 23 ? n : fallback;
   };
-  const clampWeekday = (raw: string | null, fallback: number) => {
-    const n = parseInt(raw ?? "", 10);
-    return !isNaN(n) && n >= 0 && n <= 6 ? n : fallback;
-  };
 
-  const rawDigestFrequency = form.get("digestFrequency") as string;
   const rawDigestTimezone = form.get("digestTimezone") as string;
-  const rawAlertDeliveryMode = form.get("alertDeliveryMode") as string;
 
   const data = {
-    digestEnabled: bool("digestEnabled"),
-    digestFrequency: canUseFeature(plan, "dailyDigest") && rawDigestFrequency === "daily" ? "daily" : "weekly",
+    digestEnabled: false,
+    digestFrequency: "weekly",
     digestTimezone: isValidDigestTimezone(rawDigestTimezone) ? rawDigestTimezone : "UTC",
-    digestHour: clampHour(form.get("digestHour") as string, 8),
-    digestDayOfWeek: clampWeekday(form.get("digestDayOfWeek") as string, 1),
-    alertDeliveryMode: rawAlertDeliveryMode === "daily" ? "daily" : "instant",
+    digestHour: 8,
+    digestDayOfWeek: 1,
+    alertDeliveryMode: "daily",
     alertBatchHour: clampHour(form.get("alertBatchHour") as string, 23),
     lowStockMuted: bool("lowStockMuted"),
     outOfStockMuted: bool("outOfStockMuted"),
@@ -191,7 +183,6 @@ function NotificationCenterContent() {
   const shownHtml = previewData?.previewHtml ?? (activeTemplate === "inventory_report" ? previewHtml : null);
   const shownSubject = previewData?.previewSubject ?? (activeTemplate === "inventory_report" ? previewSubject : "Loading preview…");
   const loading = useSettingsStore((s) => s.data === null);
-  const plan = useSettingsStore((s) => s.data?.plan) ?? null;
   const settings = useSettingsStore((s) => s.data?.settings) ?? DEFAULT_SETTINGS;
 
   const integrationsLoading = useIntegrationsStore((s) => s.data === null);
@@ -202,12 +193,7 @@ function NotificationCenterContent() {
   const saving = saveFetcher.state !== "idle";
   const formRef = useRef<HTMLFormElement>(null);
 
-  const [digestEnabled, setDigestEnabled] = useState(settings.digestEnabled);
-  const [digestFrequency, setDigestFrequency] = useState(settings.digestFrequency);
   const [digestTimezone, setDigestTimezone] = useState(settings.digestTimezone);
-  const [digestHour, setDigestHour] = useState(settings.digestHour);
-  const [digestDayOfWeek, setDigestDayOfWeek] = useState(settings.digestDayOfWeek);
-  const [alertDeliveryMode, setAlertDeliveryMode] = useState(settings.alertDeliveryMode);
   const [alertBatchHour, setAlertBatchHour] = useState(settings.alertBatchHour);
   const [lowStockMuted, setLowStockMuted] = useState(settings.lowStockMuted);
   const [outOfStockMuted, setOutOfStockMuted] = useState(settings.outOfStockMuted);
@@ -216,12 +202,7 @@ function NotificationCenterContent() {
 
   useEffect(() => {
     if (loading) return;
-    setDigestEnabled(settings.digestEnabled);
-    setDigestFrequency(settings.digestFrequency);
     setDigestTimezone(settings.digestTimezone);
-    setDigestHour(settings.digestHour);
-    setDigestDayOfWeek(settings.digestDayOfWeek);
-    setAlertDeliveryMode(settings.alertDeliveryMode);
     setAlertBatchHour(settings.alertBatchHour);
     setLowStockMuted(settings.lowStockMuted);
     setOutOfStockMuted(settings.outOfStockMuted);
@@ -232,12 +213,7 @@ function NotificationCenterContent() {
   }, [loading]);
 
   function handleDiscard() {
-    setDigestEnabled(settings.digestEnabled);
-    setDigestFrequency(settings.digestFrequency);
     setDigestTimezone(settings.digestTimezone);
-    setDigestHour(settings.digestHour);
-    setDigestDayOfWeek(settings.digestDayOfWeek);
-    setAlertDeliveryMode(settings.alertDeliveryMode);
     setAlertBatchHour(settings.alertBatchHour);
     setLowStockMuted(settings.lowStockMuted);
     setOutOfStockMuted(settings.outOfStockMuted);
@@ -259,20 +235,14 @@ function NotificationCenterContent() {
 
   function handleSave() {
     const fd = new FormData(formRef.current ?? undefined);
-    fd.set("digestEnabled", digestEnabled ? "true" : "false");
-    fd.set("digestFrequency", digestFrequency);
     fd.set("digestTimezone", digestTimezone);
-    fd.set("digestHour", String(digestHour));
-    fd.set("digestDayOfWeek", String(digestDayOfWeek));
-    fd.set("alertDeliveryMode", alertDeliveryMode);
+    fd.set("alertDeliveryMode", "daily");
     fd.set("alertBatchHour", String(alertBatchHour));
     fd.set("lowStockMuted", lowStockMuted ? "true" : "false");
     fd.set("outOfStockMuted", outOfStockMuted ? "true" : "false");
     fd.set("restockMuted", restockMuted ? "true" : "false");
     saveFetcher.submit(fd, { method: "post" });
   }
-
-  const canDailyDigest = canUseFeature(plan, "dailyDigest");
 
   function markDirty() {
     setIsDirty(true);
@@ -323,29 +293,14 @@ function NotificationCenterContent() {
       </div>
 
       <Form method="post" ref={formRef} onChange={markDirty}>
-        <DigestEmailsSection
-          digestEnabled={digestEnabled}
-          digestFrequency={digestFrequency}
-          digestTimezone={digestTimezone}
-          digestHour={digestHour}
-          digestDayOfWeek={digestDayOfWeek}
-          canDailyDigest={canDailyDigest}
-          onDigestEnabledChange={(v) => { setDigestEnabled(v); markDirty(); }}
-          onDigestFrequencyChange={(v) => { setDigestFrequency(v); markDirty(); }}
-          onDigestTimezoneChange={(v) => { setDigestTimezone(v); markDirty(); }}
-          onDigestHourChange={(v) => { setDigestHour(v); markDirty(); }}
-          onDigestDayOfWeekChange={(v) => { setDigestDayOfWeek(v); markDirty(); }}
-        />
-
         <AlertDeliverySection
-          alertDeliveryMode={alertDeliveryMode}
           alertBatchHour={alertBatchHour}
           digestTimezone={digestTimezone}
           lowStockMuted={lowStockMuted}
           outOfStockMuted={outOfStockMuted}
           restockMuted={restockMuted}
-          onAlertDeliveryModeChange={(v) => { setAlertDeliveryMode(v); markDirty(); }}
           onAlertBatchHourChange={(v) => { setAlertBatchHour(v); markDirty(); }}
+          onDigestTimezoneChange={(v) => { setDigestTimezone(v); markDirty(); }}
           onLowStockMutedChange={(v) => { setLowStockMuted(v); markDirty(); }}
           onOutOfStockMutedChange={(v) => { setOutOfStockMuted(v); markDirty(); }}
           onRestockMutedChange={(v) => { setRestockMuted(v); markDirty(); }}
@@ -356,15 +311,8 @@ function NotificationCenterContent() {
           loaded snapshot — matches Reorder Planner's live-stat-card spirit. */}
       <div style={{ marginTop: 24 }}>
         <s-section heading="Schedule Summary">
-          <p style={{ fontSize: 14, color: "#374151", margin: "0 0 6px" }}>
-            <strong>Digest:</strong>{" "}
-            {digestEnabled
-              ? `${digestFrequency === "daily" ? "Daily" : `Weekly on ${WEEKDAY_OPTIONS[digestDayOfWeek].label}`} at ${formatHourLabel(digestHour)} (${tzLabel})`
-              : "Off"}
-          </p>
           <p style={{ fontSize: 14, color: "#374151", margin: 0 }}>
-            <strong>Instant-alert batch:</strong>{" "}
-            {alertDeliveryMode === "daily" ? `Daily at ${formatHourLabel(alertBatchHour)} (${tzLabel})` : "Off — sent immediately"}
+            <strong>Daily alert delivery:</strong> Daily at {formatHourLabel(alertBatchHour)} ({tzLabel})
           </p>
         </s-section>
       </div>
