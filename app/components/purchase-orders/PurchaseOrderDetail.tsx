@@ -379,10 +379,10 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
     () => Object.fromEntries(po.lineItems.map((li) => [li.id, { quantityOrdered: String(li.quantityOrdered), unitCost: li.unitCost != null ? String(li.unitCost) : "" }])),
   );
   const [arrivalEdits, setArrivalEdits] = useState<Record<string, string>>(
-    () => Object.fromEntries(po.lineItems.map((li) => [li.id, String(remainingToReceive(li, po.claimResolution))])),
+    () => Object.fromEntries(po.lineItems.map((li) => [li.id, String(remainingToReceive(li))])),
   );
   const [receiveEdits, setReceiveEdits] = useState<Record<string, string>>(
-    () => Object.fromEntries(po.lineItems.map((li) => [li.id, String(remainingToReceive(li, po.claimResolution))])),
+    () => Object.fromEntries(po.lineItems.map((li) => [li.id, String(remainingToReceive(li))])),
   );
   const [rejectionEdits, setRejectionEdits] = useState<Record<string, RejectionInput>>({});
   const [activeDiscrepancyLine, setActiveDiscrepancyLine] = useState<PurchaseOrderDetailData["lineItems"][0] | null>(null);
@@ -813,7 +813,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
       setScanMessage({ type: "error", text: `No matching item found in this PO for barcode / SKU "${code}".` });
       return;
     }
-    const rem = remainingToReceive(matchedLine, po.claimResolution);
+    const rem = remainingToReceive(matchedLine);
 
     setArrivalEdits((prevArrival) => {
       const currentArrival = parseInt(prevArrival[matchedLine.id] ?? "0", 10) || 0;
@@ -1866,7 +1866,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                   // Check if arrival counts are still at their default maximum (remainingToReceive).
                   // If so, zero them out so the merchant can immediately scan items +1!
                   const allAtMax = po.lineItems.every(
-                    (li) => (parseInt(arrivalEdits[li.id] ?? "0", 10) || 0) === remainingToReceive(li, po.claimResolution)
+                    (li) => (parseInt(arrivalEdits[li.id] ?? "0", 10) || 0) === remainingToReceive(li)
                   );
                   if (allAtMax) {
                     const zeroed = Object.fromEntries(po.lineItems.map((li) => [li.id, "0"]));
@@ -2107,7 +2107,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                 <button
                   type="button"
                   onClick={() => {
-                    const filled = Object.fromEntries(po.lineItems.map((li) => [li.id, String(remainingToReceive(li, po.claimResolution))]));
+                    const filled = Object.fromEntries(po.lineItems.map((li) => [li.id, String(remainingToReceive(li))]));
                     setArrivalEdits(filled);
                     setReceiveEdits(filled);
                     setScanMessage({ type: "success", text: "All arrival counts filled with remaining quantities." });
@@ -2408,18 +2408,13 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                 </td>
                 {canReceive && (
                   <td style={{ padding: "8px 12px", verticalAlign: "top" }}>
-                    {isLineFullyReceived(li, po.claimResolution) ? (
+                    {isLineFullyReceived(li) ? (
                       // Nothing outstanding — accounted for in full
                       <span style={{ display: "inline-block", background: "#d1fae5", color: "#065f46", fontSize: 11.5, fontWeight: 700, borderRadius: 20, padding: "3px 10px" }}>
                         Completed ({totalAccounted(li)}/{li.quantityOrdered})
                       </span>
                     ) : (
                       <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 175 }}>
-                        {po.claimResolution?.status === "replacement_expected" && (li.quantityRejected ?? 0) > 0 && (
-                          <div style={{ fontSize: 11, fontWeight: 700, color: "#1d4ed8", background: "#eff6ff", border: "1px solid #bfdbfe", padding: "2px 6px", borderRadius: 4, textAlign: "center" }}>
-                            🚚 Replacement Pending ({remainingToReceive(li, po.claimResolution)} units)
-                          </div>
-                        )}
                         {/* Arrival (Inbound / Sent by Supplier) */}
                         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
                           <span style={{ fontSize: 11.5, color: "#475569", fontWeight: 600 }}>
@@ -2427,9 +2422,9 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                           </span>
                           <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
                             <input
-                              type="number" min={0} max={remainingToReceive(li, po.claimResolution)}
-                              value={arrivalEdits[li.id] ?? String(remainingToReceive(li, po.claimResolution))}
-                              onChange={(e) => handleArrivalChange(li.id, e.target.value, remainingToReceive(li, po.claimResolution))}
+                              type="number" min={0} max={remainingToReceive(li)}
+                              value={arrivalEdits[li.id] ?? String(remainingToReceive(li))}
+                              onChange={(e) => handleArrivalChange(li.id, e.target.value, remainingToReceive(li))}
                               onFocus={(e) => e.target.select()}
                               onKeyDown={(e) => {
                                 if (e.key === "Enter" && isScanModeActive) {
@@ -2440,7 +2435,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                               style={{ width: 65, border: "1px solid #d1d5db", borderRadius: 6, padding: "4px 6px", fontSize: 12.5, fontWeight: 600, textAlign: "right" }}
                               title="Total arriving units sent by supplier for this line (Press Enter to finish and refocus scanner)"
                             />
-                            <span style={{ fontSize: 11, color: "#9ca3af" }}>/ {remainingToReceive(li, po.claimResolution)}</span>
+                            <span style={{ fontSize: 11, color: "#9ca3af" }}>/ {remainingToReceive(li)}</span>
                           </div>
                         </div>
 
@@ -2950,6 +2945,8 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
             const totalRejectedInPo = po.lineItems.reduce((sum, li) => sum + (li.quantityRejected ?? 0), 0);
             const estimatedLossInPo = po.lineItems.reduce((sum, li) => sum + (li.quantityRejected ?? 0) * (li.unitCost ?? 0), 0);
             const claimStatus = po.claimResolution?.status || "pending";
+            const isReplacementDone = claimStatus === "replacement_expected" && po.claimResolution?.replacement?.status === "fully_received";
+            const hasResolution = po.claimResolution?.status && po.claimResolution.status !== "pending";
 
             return (
               <>
@@ -2958,26 +2955,43 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                     <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                       <span style={{ fontSize: 16 }}>⚖️</span>
                       <span style={{ fontSize: 14, fontWeight: 700, color: "#92400e" }}>
-                        Discrepancy & Supplier Claim Resolution Center
+                        Discrepancies & Supplier Claim Resolution
                       </span>
 
                       {/* Claim Status Badge */}
-                      {claimStatus === "replacement_expected" ? (
+                      {isReplacementDone ? (
                         <span
                           style={{
-                            background: "#eff6ff",
-                            color: "#1d4ed8",
-                            border: "1px solid #bfdbfe",
-                            padding: "2px 8px",
+                            background: "#dcfce7",
+                            color: "#15803d",
+                            border: "1px solid #bbf7d0",
+                            padding: "2px 10px",
                             borderRadius: 12,
-                            fontSize: 11,
+                            fontSize: 11.5,
                             fontWeight: 700,
                             display: "inline-flex",
                             alignItems: "center",
                             gap: 4,
                           }}
                         >
-                          🚚 Replacement In-Transit ({po.claimResolution?.replacement?.expectedUnits ?? totalRejectedInPo} units)
+                          ✅ Resolution Completed: Replacement Received & Synced ({po.claimResolution?.replacement?.receivedUnits ?? totalRejectedInPo} units)
+                        </span>
+                      ) : claimStatus === "replacement_expected" ? (
+                        <span
+                          style={{
+                            background: "#eff6ff",
+                            color: "#1d4ed8",
+                            border: "1px solid #bfdbfe",
+                            padding: "2px 10px",
+                            borderRadius: 12,
+                            fontSize: 11.5,
+                            fontWeight: 700,
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 4,
+                          }}
+                        >
+                          🚚 Resolution Claimed: Replacement Expected ({po.claimResolution?.replacement?.expectedUnits ?? totalRejectedInPo} units)
                         </span>
                       ) : claimStatus === "refund_settled" ? (
                         <span
@@ -2985,16 +2999,16 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                             background: "#dcfce7",
                             color: "#15803d",
                             border: "1px solid #bbf7d0",
-                            padding: "2px 8px",
+                            padding: "2px 10px",
                             borderRadius: 12,
-                            fontSize: 11,
+                            fontSize: 11.5,
                             fontWeight: 700,
                             display: "inline-flex",
                             alignItems: "center",
                             gap: 4,
                           }}
                         >
-                          💵 Settled via {po.claimResolution?.refund?.type === "cash_refund" ? "Cash Refund" : "Credit Note"} ({formatMoney(po.claimResolution?.refund?.amount ?? estimatedLossInPo, po.currency ?? "USD")})
+                          💵 Resolution Claimed: Refund Settled ({formatMoney(po.claimResolution?.refund?.amount ?? estimatedLossInPo, po.currency ?? "USD")})
                         </span>
                       ) : claimStatus === "loss_absorbed" ? (
                         <span
@@ -3002,16 +3016,16 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                             background: "#f1f5f9",
                             color: "#475569",
                             border: "1px solid #cbd5e1",
-                            padding: "2px 8px",
+                            padding: "2px 10px",
                             borderRadius: 12,
-                            fontSize: 11,
+                            fontSize: 11.5,
                             fontWeight: 700,
                             display: "inline-flex",
                             alignItems: "center",
                             gap: 4,
                           }}
                         >
-                          📁 Loss Absorbed / Written Off
+                          📁 Resolution Claimed: Loss Absorbed / Written Off
                         </span>
                       ) : (
                         <span
@@ -3019,16 +3033,16 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                             background: "#fef3c7",
                             color: "#b45309",
                             border: "1px solid #fde68a",
-                            padding: "2px 8px",
+                            padding: "2px 10px",
                             borderRadius: 12,
-                            fontSize: 11,
+                            fontSize: 11.5,
                             fontWeight: 700,
                             display: "inline-flex",
                             alignItems: "center",
                             gap: 4,
                           }}
                         >
-                          ⏳ Claim Pending Supplier Response
+                          ⏳ Awaiting Claim Resolution
                         </span>
                       )}
                     </div>
@@ -3039,6 +3053,41 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                   </div>
 
                   <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    {/* Direct Inbound Receive Replacement Button */}
+                    {claimStatus === "replacement_expected" && !isReplacementDone && (
+                      <button
+                        type="button"
+                        disabled={actionFetcher.state !== "idle"}
+                        onClick={() => {
+                          const units = po.claimResolution?.replacement?.expectedUnits ?? totalRejectedInPo;
+                          if (window.confirm(`Mark ${units} replacement units as arrived and sync directly into Shopify stock?`)) {
+                            actionFetcher.submit({ intent: "receive_replacement" }, { method: "post" });
+                          }
+                        }}
+                        style={{
+                          padding: "6px 14px",
+                          background: "#16a34a",
+                          border: "none",
+                          borderRadius: 6,
+                          color: "#ffffff",
+                          fontSize: 12.5,
+                          fontWeight: 700,
+                          cursor: actionFetcher.state !== "idle" ? "not-allowed" : "pointer",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 6,
+                          boxShadow: "0 1px 2px rgba(22, 163, 74, 0.25)",
+                        }}
+                      >
+                        <span>📦</span>
+                        <span>
+                          {actionFetcher.state !== "idle" && actionFetcher.formData?.get("intent") === "receive_replacement"
+                            ? "Syncing Stock…"
+                            : "Mark Replacement Received & Sync Stock"}
+                        </span>
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => setIsClaimResolutionModalOpen(true)}
@@ -3058,7 +3107,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                       }}
                     >
                       <span>⚙️</span>
-                      <span>Manage Claim Resolution</span>
+                      <span>{hasResolution ? "Update Resolution" : "Claim Resolution"}</span>
                     </button>
 
                     <button
@@ -3106,30 +3155,18 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                     style={{
                       marginTop: 12,
                       padding: "10px 12px",
-                      background: "#eff6ff",
-                      border: "1px solid #bfdbfe",
+                      background: isReplacementDone ? "#f0fdf4" : "#eff6ff",
+                      border: isReplacementDone ? "1px solid #bbf7d0" : "1px solid #bfdbfe",
                       borderRadius: 6,
                       fontSize: 12,
-                      color: "#1e3a8a",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      flexWrap: "wrap",
-                      gap: 8,
+                      color: isReplacementDone ? "#166534" : "#1e3a8a",
                     }}
                   >
-                    <div>
-                      <strong>Replacement Tracker:</strong> Expecting {po.claimResolution?.replacement?.expectedUnits ?? totalRejectedInPo} units
-                      {po.claimResolution?.replacement?.carrier ? ` via ${po.claimResolution.replacement.carrier}` : ""}
-                      {po.claimResolution?.replacement?.trackingNumber ? ` (Trk: ${po.claimResolution.replacement.trackingNumber})` : ""}
-                      {po.claimResolution?.replacement?.expectedArrivalAt ? ` • ETA: ${po.claimResolution.replacement.expectedArrivalAt}` : ""}
-                      {po.claimResolution?.replacement?.receivedUnits ? ` • Received: ${po.claimResolution.replacement.receivedUnits} units` : ""}
-                      {po.claimResolution?.resolutionNote ? ` • Note: ${po.claimResolution.resolutionNote}` : ""}
-                    </div>
-
-                    <span style={{ fontSize: 11, fontWeight: 700, color: "#2563eb", background: "#fff", padding: "3px 8px", borderRadius: 4, border: "1px solid #93c5fd" }}>
-                      👇 Enter received units in Product Receiving table when delivery arrives
-                    </span>
+                    <strong>Replacement Tracker:</strong> {isReplacementDone ? "Replacement delivery completed and synced." : `Expecting ${po.claimResolution?.replacement?.expectedUnits ?? totalRejectedInPo} units.`}
+                    {po.claimResolution?.replacement?.carrier ? ` Carrier: ${po.claimResolution.replacement.carrier}` : ""}
+                    {po.claimResolution?.replacement?.trackingNumber ? ` (Trk: ${po.claimResolution.replacement.trackingNumber})` : ""}
+                    {po.claimResolution?.replacement?.expectedArrivalAt ? ` • ETA: ${po.claimResolution.replacement.expectedArrivalAt}` : ""}
+                    {po.claimResolution?.resolutionNote ? ` • Note: ${po.claimResolution.resolutionNote}` : ""}
                   </div>
                 )}
 
@@ -3552,7 +3589,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
             <button
               type="button" disabled={busy || receiveLocationMissing}
               onClick={() => {
-                const receipts = buildReceiptDrafts(po.lineItems, receiveEdits, receiveLocationEdits, rejectionEdits, po.claimResolution);
+                const receipts = buildReceiptDrafts(po.lineItems, receiveEdits, receiveLocationEdits, rejectionEdits);
                 if (receipts.length === 0) return;
                 actionFetcher.submit(
                   {
@@ -3612,7 +3649,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
           arrivalQuantity={
             arrivalEdits[activeDiscrepancyLine.id] !== undefined && arrivalEdits[activeDiscrepancyLine.id].trim() !== ""
               ? Math.max(0, parseInt(arrivalEdits[activeDiscrepancyLine.id], 10) || 0)
-              : remainingToReceive(activeDiscrepancyLine, po.claimResolution)
+              : remainingToReceive(activeDiscrepancyLine)
           }
           initialDiscrepancies={rejectionEdits[activeDiscrepancyLine.id]}
           onSave={(discrepancy, autoAccepted) => {

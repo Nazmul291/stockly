@@ -1132,12 +1132,8 @@ export function nextStatus(
     quantityWrongItem?: number;
     quantityMissing?: number;
   }[],
-  claimResolution?: { status?: string } | null,
 ): PurchaseOrderStatus {
   return lineItems.every((li) => {
-    if (claimResolution?.status === "replacement_expected") {
-      return li.quantityReceived >= li.quantityOrdered;
-    }
     const rejected =
       li.quantityRejected ??
       ((li.quantityDamaged ?? 0) +
@@ -1442,16 +1438,14 @@ export async function receivePurchaseOrderItems(
     locationId?: string;
   };
 
-  const isReplacementMode = ((po as any).claimResolution as any)?.status === "replacement_expected";
   const validReceipts: ValidPoReceipt[] = [];
   for (const r of receipts) {
     const line = lineItemsById.get(r.lineItemId);
     if (!line) continue;
-    const totalAccounted = isReplacementMode
-      ? line.quantityReceived
-      : line.quantityReceived +
-        (line.quantityRejected ??
-          (line.quantityDamaged + line.quantityDefective + line.quantityWrongItem + line.quantityMissing));
+    const totalAccounted =
+      line.quantityReceived +
+      (line.quantityRejected ??
+        (line.quantityDamaged + line.quantityDefective + line.quantityWrongItem + line.quantityMissing));
     const remaining = Math.max(0, line.quantityOrdered - totalAccounted);
 
     const rawRec = Math.max(0, r.quantityReceived || 0);
@@ -1612,12 +1606,11 @@ export async function receivePurchaseOrderItems(
       });
     }
     const refreshedLines = await tx.purchaseOrderLineItem.findMany({ where: { purchaseOrderId } });
+    const status = nextStatus(refreshedLines);
     const existingPo = await tx.purchaseOrder.findUnique({
       where: { id: purchaseOrderId },
-      select: { confirmedAt: true, receiptHistory: true, poNumber: true, claimResolution: true },
+      select: { confirmedAt: true, receiptHistory: true, poNumber: true },
     });
-    const claimRes = (existingPo?.claimResolution as any) || null;
-    const status = nextStatus(refreshedLines, claimRes);
     const shouldSetConfirmedAt =
       !existingPo?.confirmedAt && (status === "partially_received" || status === "received");
 
@@ -1651,15 +1644,13 @@ export async function receivePurchaseOrderItems(
     const totalBatchDamaged = receiptItems.reduce((sum, item) => sum + item.quantityDamaged, 0);
     const totalBatchRejected = receiptItems.reduce((sum, item) => sum + item.quantityRejected, 0);
 
-    const isReplacementBatch = isReplacementMode && totalBatchReceived > 0;
-
     const newReceiptLog: PurchaseOrderReceiptLog = {
       id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `rcpt_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       receiptNumber,
       grnNumber,
       receivedAt: new Date().toISOString(),
       receivedBy: "Store Staff",
-      note: isReplacementBatch ? "Replacement delivery for reported discrepancies" : null,
+      note: null,
       totalUnitsReceived: totalBatchReceived,
       totalUnitsDamaged: totalBatchDamaged,
       totalUnitsRejected: totalBatchRejected,
@@ -1668,31 +1659,11 @@ export async function receivePurchaseOrderItems(
 
     const updatedReceiptHistory = [...rawHistory, newReceiptLog];
 
-    let updatedClaimResolution = claimRes;
-    if (claimRes?.status === "replacement_expected" && totalBatchReceived > 0) {
-      const prevRcv = claimRes.replacement?.receivedUnits ?? 0;
-      const newRcv = prevRcv + totalBatchReceived;
-      const expected = claimRes.replacement?.expectedUnits ?? totalBatchReceived;
-      const isFullyRcv = newRcv >= expected;
-      updatedClaimResolution = {
-        ...claimRes,
-        replacement: {
-          ...claimRes.replacement,
-          receivedUnits: newRcv,
-          status: isFullyRcv ? "fully_received" : "partially_received",
-        },
-        resolutionNote: isFullyRcv
-          ? `${claimRes.resolutionNote ? claimRes.resolutionNote + " · " : ""}Replacement shipment received in full (${newRcv}/${expected} units).`
-          : claimRes.resolutionNote,
-      };
-    }
-
     await tx.purchaseOrder.update({
       where: { id: purchaseOrderId },
       data: {
         status,
         receiptHistory: updatedReceiptHistory as any,
-        ...(updatedClaimResolution ? { claimResolution: updatedClaimResolution } : {}),
         ...(status === "received" ? { receivedAt: new Date() } : {}),
         ...(shouldSetConfirmedAt ? { confirmedAt: new Date() } : {}),
       },
@@ -1912,4 +1883,132 @@ export async function adjustPurchaseOrderLineReceipt({
     status,
   };
 }
+
+/**
+ * Handles receiving replacement units directly from the Discrepancy Claim section.
+ * Automatically syncs received replacement units into Shopify available inventory,
+ * creates a dedicated GRN replacement log, and updates claimResolution.
+ */
+export async function receivePurchaseOrderReplacements(
+  shop: string,
+  purchaseOrderId: string,
+  admin: any,
+  options?: { note?: string }
+): Promise<{ success: boolean; receivedUnits: number; grnNumber: string }> {
+  const po = await prisma.purchaseOrder.findFirst({
+    where: { id: purchaseOrderId, shop },
+    include: { lineItems: true },
+  });
+  if (!po) throw new Error("Purchase order not found.");
+
+  const damagedLines = po.lineItems.filter((li) => (li.quantityRejected ?? 0) > 0);
+  if (damagedLines.length === 0) {
+    throw new Error("No rejected or damaged items found to replace on this purchase order.");
+  }
+
+  const existingClaim = (po.claimResolution as any) || {};
+  const expectedUnits = existingClaim.replacement?.expectedUnits ?? damagedLines.reduce((sum, li) => sum + (li.quantityRejected ?? 0), 0);
+  const unitsToReceive = expectedUnits;
+
+  // Sync to Shopify inventory for variants linked to Shopify
+  const shopifyLines = damagedLines.filter((li) => li.productId > 0n && li.variantId > 0n);
+  if (shopifyLines.length > 0) {
+    const uniqueVariantIds = Array.from(new Set(shopifyLines.map((li) => li.variantId)));
+    const levelsByVariant = await getVariantLocationLevels(admin, uniqueVariantIds);
+
+    const quantities: Array<{ inventoryItemId: string; locationId: string; quantity: number; changeFromQuantity: null }> = [];
+    for (const line of shopifyLines) {
+      const replacementQty = line.quantityRejected ?? 0;
+      if (replacementQty <= 0) continue;
+      const levels = levelsByVariant.get(line.variantId.toString()) ?? [];
+      const targetLocationId = line.locationId ?? (levels[0]?.locationId || null);
+      const existing = targetLocationId ? levels.find((l) => l.locationId === targetLocationId) : levels[0];
+      if (existing) {
+        quantities.push({
+          inventoryItemId: existing.inventoryItemId,
+          locationId: existing.locationId,
+          quantity: existing.available + replacementQty,
+          changeFromQuantity: null,
+        });
+      }
+    }
+
+    if (quantities.length > 0) {
+      const { userErrors: invErrs } = await setInventoryQuantities(admin, quantities, "received");
+      if (invErrs.length > 0) throw new Error(invErrs.join(", "));
+    }
+  }
+
+  // Create new GRN receipt log for replacement delivery
+  const rawHistory = Array.isArray(po.receiptHistory)
+    ? (po.receiptHistory as unknown as PurchaseOrderReceiptLog[])
+    : [];
+  const receiptNumber = rawHistory.length + 1;
+  const grnNumber = `GRN-${po.poNumber}-${String(receiptNumber).padStart(2, "0")}`;
+
+  const receiptItems: PurchaseOrderReceiptItemLog[] = damagedLines.map((li) => ({
+    lineItemId: li.id,
+    productId: li.productId ? String(li.productId) : null,
+    variantId: li.variantId ? String(li.variantId) : null,
+    productTitle: li.productTitle,
+    variantTitle: li.variantTitle,
+    sku: li.sku,
+    quantityReceived: li.quantityRejected ?? 0,
+    quantityDamaged: 0,
+    quantityDefective: 0,
+    quantityWrongItem: 0,
+    quantityMissing: 0,
+    quantityRejected: 0,
+    rejectionNote: "Replacement delivery received in good condition",
+    locationId: li.locationId || null,
+    locationName: li.locationName || null,
+    unitCost: li.unitCost,
+  }));
+
+  const newReceiptLog: PurchaseOrderReceiptLog = {
+    id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `rcpt_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+    receiptNumber,
+    grnNumber,
+    receivedAt: new Date().toISOString(),
+    receivedBy: "Store Staff",
+    note: options?.note || "Replacement delivery for previous discrepancies",
+    totalUnitsReceived: unitsToReceive,
+    totalUnitsDamaged: 0,
+    totalUnitsRejected: 0,
+    items: receiptItems,
+  };
+
+  const updatedClaimResolution = {
+    ...existingClaim,
+    status: "replacement_expected",
+    replacement: {
+      ...existingClaim.replacement,
+      receivedUnits: (existingClaim.replacement?.receivedUnits ?? 0) + unitsToReceive,
+      status: "fully_received",
+    },
+    resolutionNote: `${existingClaim.resolutionNote ? existingClaim.resolutionNote + " · " : ""}Replacement delivery of ${unitsToReceive} units received & synced to Shopify inventory.`,
+  };
+
+  await prisma.$transaction([
+    ...damagedLines.map((li) =>
+      prisma.purchaseOrderLineItem.update({
+        where: { id: li.id },
+        data: {
+          quantityReceived: { increment: li.quantityRejected ?? 0 },
+        },
+      })
+    ),
+    prisma.purchaseOrder.update({
+      where: { id: purchaseOrderId },
+      data: {
+        receiptHistory: [...rawHistory, newReceiptLog] as any,
+        claimResolution: updatedClaimResolution,
+        status: "received",
+      },
+    }),
+  ]);
+
+  return { success: true, receivedUnits: unitsToReceive, grnNumber };
+}
+
 

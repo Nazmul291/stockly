@@ -6,7 +6,7 @@ import prisma from "../db.server";
 import { getCachedSession, getCachedShopAddress, getCachedShopEmail, getCachedShopName, invalidateShopCache } from "../lib/shop-cache.server";
 import { canUseFeature } from "../lib/plan-limits";
 import { sendPurchaseOrderEmail, sendDiscrepancyClaimEmail } from "../lib/notifications";
-import { receivePurchaseOrderItems, getVariantLocationsForPicker, getVariantPricing, type VariantLocationLevel, sanitizeQuantity, sanitizeUnitCost, adjustPurchaseOrderLineReceipt } from "../lib/purchase-order.server";
+import { receivePurchaseOrderItems, getVariantLocationsForPicker, getVariantPricing, type VariantLocationLevel, sanitizeQuantity, sanitizeUnitCost, adjustPurchaseOrderLineReceipt, receivePurchaseOrderReplacements } from "../lib/purchase-order.server";
 import { PurchaseOrderDetail, type PurchaseOrderDetailData } from "../components/purchase-orders/PurchaseOrderDetail";
 import { canReceive as canReceiveStatus, canSendToSupplier } from "../lib/purchase-order-status";
 import { confirmationState, setConfirmedByMerchant } from "../lib/po-confirm.server";
@@ -632,23 +632,15 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       };
 
       // If switching to replacement_expected and PO was marked received,
-      // flip status back to partially_received so warehouse can receive the replacement delivery!
+      // Keep PO status intact (never flip received orders back to partially_received)
       let newPoStatus = po.status;
-      if (resolutionStatus === "replacement_expected") {
-        const totalReceived = po.lineItems.reduce((acc, li) => acc + li.quantityReceived, 0);
-        const totalOrdered = po.lineItems.reduce((acc, li) => acc + li.quantityOrdered, 0);
-        if (totalReceived < totalOrdered) {
-          newPoStatus = "partially_received";
-        }
-      } else if (resolutionStatus === "refund_settled" || resolutionStatus === "loss_absorbed") {
-        const totalAccounted = po.lineItems.reduce(
-          (acc, li) => acc + li.quantityReceived + (li.quantityRejected ?? 0),
-          0
-        );
-        const totalOrdered = po.lineItems.reduce((acc, li) => acc + li.quantityOrdered, 0);
-        if (totalAccounted >= totalOrdered) {
-          newPoStatus = "received";
-        }
+      const totalAccounted = po.lineItems.reduce(
+        (acc, li) => acc + li.quantityReceived + (li.quantityRejected ?? 0),
+        0
+      );
+      const totalOrdered = po.lineItems.reduce((acc, li) => acc + li.quantityOrdered, 0);
+      if (totalAccounted >= totalOrdered) {
+        newPoStatus = "received";
       }
 
       await prisma.purchaseOrder.update({
@@ -666,7 +658,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
         intent,
         message:
           resolutionStatus === "replacement_expected"
-            ? `Replacement claim logged! ${expectedUnits} units are now open for inbound receiving.`
+            ? `Replacement claim recorded for ${expectedUnits} units.`
             : resolutionStatus === "refund_settled"
             ? `Claim marked as settled via ${refundType === "cash_refund" ? "Cash Refund" : "Credit Note"} (${refundAmount.toFixed(2)}).`
             : resolutionStatus === "loss_absorbed"
@@ -675,6 +667,21 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       };
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to update claim resolution.";
+      return { success: false as const, error: message };
+    }
+  }
+
+  if (intent === "receive_replacement") {
+    try {
+      const result = await receivePurchaseOrderReplacements(shop, id, admin);
+      invalidateShopCache(shop);
+      return {
+        success: true as const,
+        intent,
+        message: `Successfully received ${result.receivedUnits} replacement unit(s) and synced to Shopify stock! Generated ${result.grnNumber}.`,
+      };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to receive replacement units.";
       return { success: false as const, error: message };
     }
   }

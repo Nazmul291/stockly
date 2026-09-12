@@ -74,21 +74,15 @@ export function totalAccounted(li: {
 // How many units of a line are still outstanding. Never negative: the server
 // clamps receipts to the remainder, but a line edited down after a receipt
 // could otherwise report a negative remainder to the UI.
-export function remainingToReceive(
-  li: {
-    quantityOrdered: number;
-    quantityReceived: number;
-    quantityRejected?: number;
-    quantityDamaged?: number;
-    quantityDefective?: number;
-    quantityWrongItem?: number;
-    quantityMissing?: number;
-  },
-  claimResolution?: { status?: string } | null
-): number {
-  if (claimResolution?.status === "replacement_expected") {
-    return Math.max(0, li.quantityOrdered - li.quantityReceived);
-  }
+export function remainingToReceive(li: {
+  quantityOrdered: number;
+  quantityReceived: number;
+  quantityRejected?: number;
+  quantityDamaged?: number;
+  quantityDefective?: number;
+  quantityWrongItem?: number;
+  quantityMissing?: number;
+}): number {
   return Math.max(0, li.quantityOrdered - totalAccounted(li));
 }
 
@@ -96,19 +90,16 @@ export function remainingToReceive(
 // "Received / Completed" state instead of an input — offering a box that can only be
 // ignored (the server clamps to the remainder) invites the merchant to type
 // a number that silently does nothing.
-export function isLineFullyReceived(
-  li: {
-    quantityOrdered: number;
-    quantityReceived: number;
-    quantityRejected?: number;
-    quantityDamaged?: number;
-    quantityDefective?: number;
-    quantityWrongItem?: number;
-    quantityMissing?: number;
-  },
-  claimResolution?: { status?: string } | null
-): boolean {
-  return li.quantityOrdered > 0 && remainingToReceive(li, claimResolution) === 0;
+export function isLineFullyReceived(li: {
+  quantityOrdered: number;
+  quantityReceived: number;
+  quantityRejected?: number;
+  quantityDamaged?: number;
+  quantityDefective?: number;
+  quantityWrongItem?: number;
+  quantityMissing?: number;
+}): boolean {
+  return li.quantityOrdered > 0 && remainingToReceive(li) === 0;
 }
 
 // A variant stocked at more than one location needs the merchant to pick
@@ -135,11 +126,10 @@ export function buildReceiptDrafts(
   quantities: Record<string, string>,
   locationEdits: Record<string, string>,
   rejections?: Record<string, RejectionInput>,
-  claimResolution?: { status?: string } | null,
 ): ReceiptDraft[] {
   return lineItems
     .map((li) => {
-      const remaining = remainingToReceive(li, claimResolution);
+      const remaining = remainingToReceive(li);
       const rawRec = Math.max(0, parseInt(quantities[li.id] ?? "0") || 0);
       const rej = rejections?.[li.id];
       const rawDamaged = Math.max(0, parseInt(rej?.damaged ?? "0") || 0);

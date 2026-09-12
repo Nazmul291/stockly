@@ -18,6 +18,7 @@ export interface ClaimResolutionData {
     carrier?: string;
     trackingNumber?: string;
     expectedArrivalAt?: string;
+    status?: "expected" | "fully_received";
   };
   refund?: {
     type: "credit_note" | "cash_refund";
