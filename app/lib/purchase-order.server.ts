@@ -1132,8 +1132,12 @@ export function nextStatus(
     quantityWrongItem?: number;
     quantityMissing?: number;
   }[],
+  claimResolution?: { status?: string } | null,
 ): PurchaseOrderStatus {
   return lineItems.every((li) => {
+    if (claimResolution?.status === "replacement_expected") {
+      return li.quantityReceived >= li.quantityOrdered;
+    }
     const rejected =
       li.quantityRejected ??
       ((li.quantityDamaged ?? 0) +
@@ -1438,14 +1442,16 @@ export async function receivePurchaseOrderItems(
     locationId?: string;
   };
 
+  const isReplacementMode = ((po as any).claimResolution as any)?.status === "replacement_expected";
   const validReceipts: ValidPoReceipt[] = [];
   for (const r of receipts) {
     const line = lineItemsById.get(r.lineItemId);
     if (!line) continue;
-    const totalAccounted =
-      line.quantityReceived +
-      (line.quantityRejected ??
-        (line.quantityDamaged + line.quantityDefective + line.quantityWrongItem + line.quantityMissing));
+    const totalAccounted = isReplacementMode
+      ? line.quantityReceived
+      : line.quantityReceived +
+        (line.quantityRejected ??
+          (line.quantityDamaged + line.quantityDefective + line.quantityWrongItem + line.quantityMissing));
     const remaining = Math.max(0, line.quantityOrdered - totalAccounted);
 
     const rawRec = Math.max(0, r.quantityReceived || 0);
@@ -1606,11 +1612,12 @@ export async function receivePurchaseOrderItems(
       });
     }
     const refreshedLines = await tx.purchaseOrderLineItem.findMany({ where: { purchaseOrderId } });
-    const status = nextStatus(refreshedLines);
     const existingPo = await tx.purchaseOrder.findUnique({
       where: { id: purchaseOrderId },
-      select: { confirmedAt: true, receiptHistory: true, poNumber: true },
+      select: { confirmedAt: true, receiptHistory: true, poNumber: true, claimResolution: true },
     });
+    const claimRes = (existingPo?.claimResolution as any) || null;
+    const status = nextStatus(refreshedLines, claimRes);
     const shouldSetConfirmedAt =
       !existingPo?.confirmedAt && (status === "partially_received" || status === "received");
 
@@ -1644,13 +1651,15 @@ export async function receivePurchaseOrderItems(
     const totalBatchDamaged = receiptItems.reduce((sum, item) => sum + item.quantityDamaged, 0);
     const totalBatchRejected = receiptItems.reduce((sum, item) => sum + item.quantityRejected, 0);
 
+    const isReplacementBatch = isReplacementMode && totalBatchReceived > 0;
+
     const newReceiptLog: PurchaseOrderReceiptLog = {
       id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `rcpt_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       receiptNumber,
       grnNumber,
       receivedAt: new Date().toISOString(),
       receivedBy: "Store Staff",
-      note: null,
+      note: isReplacementBatch ? "Replacement delivery for reported discrepancies" : null,
       totalUnitsReceived: totalBatchReceived,
       totalUnitsDamaged: totalBatchDamaged,
       totalUnitsRejected: totalBatchRejected,
@@ -1659,11 +1668,31 @@ export async function receivePurchaseOrderItems(
 
     const updatedReceiptHistory = [...rawHistory, newReceiptLog];
 
+    let updatedClaimResolution = claimRes;
+    if (claimRes?.status === "replacement_expected" && totalBatchReceived > 0) {
+      const prevRcv = claimRes.replacement?.receivedUnits ?? 0;
+      const newRcv = prevRcv + totalBatchReceived;
+      const expected = claimRes.replacement?.expectedUnits ?? totalBatchReceived;
+      const isFullyRcv = newRcv >= expected;
+      updatedClaimResolution = {
+        ...claimRes,
+        replacement: {
+          ...claimRes.replacement,
+          receivedUnits: newRcv,
+          status: isFullyRcv ? "fully_received" : "partially_received",
+        },
+        resolutionNote: isFullyRcv
+          ? `${claimRes.resolutionNote ? claimRes.resolutionNote + " · " : ""}Replacement shipment received in full (${newRcv}/${expected} units).`
+          : claimRes.resolutionNote,
+      };
+    }
+
     await tx.purchaseOrder.update({
       where: { id: purchaseOrderId },
       data: {
         status,
         receiptHistory: updatedReceiptHistory as any,
+        ...(updatedClaimResolution ? { claimResolution: updatedClaimResolution } : {}),
         ...(status === "received" ? { receivedAt: new Date() } : {}),
         ...(shouldSetConfirmedAt ? { confirmedAt: new Date() } : {}),
       },

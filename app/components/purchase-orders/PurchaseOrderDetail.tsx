@@ -22,6 +22,7 @@ import { LineDiscrepancyModal } from "./LineDiscrepancyModal";
 import { PrintBarcodeLabelsModal } from "./PrintBarcodeLabelsModal";
 import { GoodsReceiptNoteModal } from "./GoodsReceiptNoteModal";
 import { AdjustReceivedModal } from "./AdjustReceivedModal";
+import { ClaimResolutionModal, type ClaimResolutionData } from "./ClaimResolutionModal";
 
 function formatMoney(n: number, curr = "USD"): string {
   const sym = curr === "EUR" ? "€" : curr === "GBP" ? "£" : curr === "JPY" || curr === "CNY" ? "¥" : curr === "BDT" ? "৳" : curr === "INR" ? "₹" : "$";
@@ -241,6 +242,7 @@ export type PurchaseOrderDetailData = {
     locations: { id: string; name: string; available: number }[];
   }[];
   receiptHistory?: PurchaseOrderReceiptLog[];
+  claimResolution?: ClaimResolutionData | null;
   buyer?: {
     name?: string | null;
     email?: string | null;
@@ -377,10 +379,10 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
     () => Object.fromEntries(po.lineItems.map((li) => [li.id, { quantityOrdered: String(li.quantityOrdered), unitCost: li.unitCost != null ? String(li.unitCost) : "" }])),
   );
   const [arrivalEdits, setArrivalEdits] = useState<Record<string, string>>(
-    () => Object.fromEntries(po.lineItems.map((li) => [li.id, String(remainingToReceive(li))])),
+    () => Object.fromEntries(po.lineItems.map((li) => [li.id, String(remainingToReceive(li, po.claimResolution))])),
   );
   const [receiveEdits, setReceiveEdits] = useState<Record<string, string>>(
-    () => Object.fromEntries(po.lineItems.map((li) => [li.id, String(remainingToReceive(li))])),
+    () => Object.fromEntries(po.lineItems.map((li) => [li.id, String(remainingToReceive(li, po.claimResolution))])),
   );
   const [rejectionEdits, setRejectionEdits] = useState<Record<string, RejectionInput>>({});
   const [activeDiscrepancyLine, setActiveDiscrepancyLine] = useState<PurchaseOrderDetailData["lineItems"][0] | null>(null);
@@ -390,6 +392,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
   const [adjustingLineItem, setAdjustingLineItem] = useState<PurchaseOrderDetailData["lineItems"][0] | null>(null);
   const [selectedBatchContext, setSelectedBatchContext] = useState<{ batchNumber?: number; grnNumber?: string } | null>(null);
   const [batchToSelectLineItem, setBatchToSelectLineItem] = useState<PurchaseOrderReceiptLog | null>(null);
+  const [isClaimResolutionModalOpen, setIsClaimResolutionModalOpen] = useState(false);
 
   function handleAdjustBatch(receipt: PurchaseOrderReceiptLog) {
     const items = receipt.items || [];
@@ -810,7 +813,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
       setScanMessage({ type: "error", text: `No matching item found in this PO for barcode / SKU "${code}".` });
       return;
     }
-    const rem = remainingToReceive(matchedLine);
+    const rem = remainingToReceive(matchedLine, po.claimResolution);
 
     setArrivalEdits((prevArrival) => {
       const currentArrival = parseInt(prevArrival[matchedLine.id] ?? "0", 10) || 0;
@@ -1863,7 +1866,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                   // Check if arrival counts are still at their default maximum (remainingToReceive).
                   // If so, zero them out so the merchant can immediately scan items +1!
                   const allAtMax = po.lineItems.every(
-                    (li) => (parseInt(arrivalEdits[li.id] ?? "0", 10) || 0) === remainingToReceive(li)
+                    (li) => (parseInt(arrivalEdits[li.id] ?? "0", 10) || 0) === remainingToReceive(li, po.claimResolution)
                   );
                   if (allAtMax) {
                     const zeroed = Object.fromEntries(po.lineItems.map((li) => [li.id, "0"]));
@@ -2104,7 +2107,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                 <button
                   type="button"
                   onClick={() => {
-                    const filled = Object.fromEntries(po.lineItems.map((li) => [li.id, String(remainingToReceive(li))]));
+                    const filled = Object.fromEntries(po.lineItems.map((li) => [li.id, String(remainingToReceive(li, po.claimResolution))]));
                     setArrivalEdits(filled);
                     setReceiveEdits(filled);
                     setScanMessage({ type: "success", text: "All arrival counts filled with remaining quantities." });
@@ -2405,13 +2408,18 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                 </td>
                 {canReceive && (
                   <td style={{ padding: "8px 12px", verticalAlign: "top" }}>
-                    {isLineFullyReceived(li) ? (
+                    {isLineFullyReceived(li, po.claimResolution) ? (
                       // Nothing outstanding — accounted for in full
                       <span style={{ display: "inline-block", background: "#d1fae5", color: "#065f46", fontSize: 11.5, fontWeight: 700, borderRadius: 20, padding: "3px 10px" }}>
                         Completed ({totalAccounted(li)}/{li.quantityOrdered})
                       </span>
                     ) : (
                       <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 175 }}>
+                        {po.claimResolution?.status === "replacement_expected" && (li.quantityRejected ?? 0) > 0 && (
+                          <div style={{ fontSize: 11, fontWeight: 700, color: "#1d4ed8", background: "#eff6ff", border: "1px solid #bfdbfe", padding: "2px 6px", borderRadius: 4, textAlign: "center" }}>
+                            🚚 Replacement Pending ({remainingToReceive(li, po.claimResolution)} units)
+                          </div>
+                        )}
                         {/* Arrival (Inbound / Sent by Supplier) */}
                         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
                           <span style={{ fontSize: 11.5, color: "#475569", fontWeight: 600 }}>
@@ -2419,9 +2427,10 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                           </span>
                           <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
                             <input
-                              type="number" min={0} max={remainingToReceive(li)}
-                              value={arrivalEdits[li.id] ?? String(remainingToReceive(li))}
-                              onChange={(e) => handleArrivalChange(li.id, e.target.value, remainingToReceive(li))}
+                              type="number" min={0} max={remainingToReceive(li, po.claimResolution)}
+                              value={arrivalEdits[li.id] ?? String(remainingToReceive(li, po.claimResolution))}
+                              onChange={(e) => handleArrivalChange(li.id, e.target.value, remainingToReceive(li, po.claimResolution))}
+                              onFocus={(e) => e.target.select()}
                               onKeyDown={(e) => {
                                 if (e.key === "Enter" && isScanModeActive) {
                                   e.preventDefault();
@@ -2431,7 +2440,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                               style={{ width: 65, border: "1px solid #d1d5db", borderRadius: 6, padding: "4px 6px", fontSize: 12.5, fontWeight: 600, textAlign: "right" }}
                               title="Total arriving units sent by supplier for this line (Press Enter to finish and refocus scanner)"
                             />
-                            <span style={{ fontSize: 11, color: "#9ca3af" }}>/ {remainingToReceive(li)}</span>
+                            <span style={{ fontSize: 11, color: "#9ca3af" }}>/ {remainingToReceive(li, po.claimResolution)}</span>
                           </div>
                         </div>
 
@@ -2937,59 +2946,232 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
             borderRadius: 8,
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
-            <div>
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <span style={{ fontSize: 16 }}>⚠️</span>
-                <span style={{ fontSize: 14, fontWeight: 700, color: "#92400e" }}>
-                  Discrepancies & Rejections Recorded
-                </span>
-              </div>
-              <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "#78350f" }}>
-                Total Rejected / Damaged:{" "}
-                <strong>
-                  {po.lineItems.reduce((sum, li) => sum + (li.quantityRejected ?? 0), 0)} units
-                </strong>{" "}
-                (Excluded from sellable inventory).
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                const lines = po.lineItems
-                  .filter((li) => (li.quantityRejected ?? 0) > 0)
-                  .map((li) => {
-                    const parts = [];
-                    if ((li.quantityDamaged ?? 0) > 0) parts.push(`${li.quantityDamaged} Damaged in transit`);
-                    if ((li.quantityDefective ?? 0) > 0) parts.push(`${li.quantityDefective} Defective (QC Failed)`);
-                    if ((li.quantityWrongItem ?? 0) > 0) parts.push(`${li.quantityWrongItem} Wrong Item Sent`);
-                    if ((li.quantityMissing ?? 0) > 0) parts.push(`${li.quantityMissing} Missing / Shortage`);
-                    return `• ${li.productTitle ?? "Product"} (SKU: ${li.sku ?? "—"}): Ordered ${li.quantityOrdered}, Accepted ${li.quantityReceived}, Issues: ${parts.join(", ")}${li.rejectionNote ? ` | Note: ${li.rejectionNote}` : ""}`;
-                  })
-                  .join("\n");
+          {(() => {
+            const totalRejectedInPo = po.lineItems.reduce((sum, li) => sum + (li.quantityRejected ?? 0), 0);
+            const estimatedLossInPo = po.lineItems.reduce((sum, li) => sum + (li.quantityRejected ?? 0) * (li.unitCost ?? 0), 0);
+            const claimStatus = po.claimResolution?.status || "pending";
 
-                const claimText = `DISCREPANCY & REJECTION INSPECTION REPORT\nPurchase Order: #${po.poNumber}\nVendor/Supplier: ${po.supplier?.name ?? po.platformName ?? "Supplier"}\nDate: ${new Date().toLocaleDateString()}\n\nItem Discrepancies:\n${lines}\n\nPlease issue a credit note, refund, or replacement shipment for the rejected items.`;
-                navigator.clipboard.writeText(claimText);
-                setCopiedClaim(true);
-                setTimeout(() => setCopiedClaim(false), 3000);
-              }}
-              style={{
-                padding: "6px 12px",
-                background: "#ffffff",
-                border: "1px solid #d97706",
-                borderRadius: 6,
-                color: "#92400e",
-                fontSize: 12.5,
-                fontWeight: 600,
-                cursor: "pointer",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 5,
-              }}
-            >
-              <span>{copiedClaim ? "✓ Copied Claim Report!" : "📋 Copy Supplier Claim Report"}</span>
-            </button>
-          </div>
+            return (
+              <>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+                  <div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <span style={{ fontSize: 16 }}>⚖️</span>
+                      <span style={{ fontSize: 14, fontWeight: 700, color: "#92400e" }}>
+                        Discrepancy & Supplier Claim Resolution Center
+                      </span>
+
+                      {/* Claim Status Badge */}
+                      {claimStatus === "replacement_expected" ? (
+                        <span
+                          style={{
+                            background: "#eff6ff",
+                            color: "#1d4ed8",
+                            border: "1px solid #bfdbfe",
+                            padding: "2px 8px",
+                            borderRadius: 12,
+                            fontSize: 11,
+                            fontWeight: 700,
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 4,
+                          }}
+                        >
+                          🚚 Replacement In-Transit ({po.claimResolution?.replacement?.expectedUnits ?? totalRejectedInPo} units)
+                        </span>
+                      ) : claimStatus === "refund_settled" ? (
+                        <span
+                          style={{
+                            background: "#dcfce7",
+                            color: "#15803d",
+                            border: "1px solid #bbf7d0",
+                            padding: "2px 8px",
+                            borderRadius: 12,
+                            fontSize: 11,
+                            fontWeight: 700,
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 4,
+                          }}
+                        >
+                          💵 Settled via {po.claimResolution?.refund?.type === "cash_refund" ? "Cash Refund" : "Credit Note"} ({formatMoney(po.claimResolution?.refund?.amount ?? estimatedLossInPo, po.currency ?? "USD")})
+                        </span>
+                      ) : claimStatus === "loss_absorbed" ? (
+                        <span
+                          style={{
+                            background: "#f1f5f9",
+                            color: "#475569",
+                            border: "1px solid #cbd5e1",
+                            padding: "2px 8px",
+                            borderRadius: 12,
+                            fontSize: 11,
+                            fontWeight: 700,
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 4,
+                          }}
+                        >
+                          📁 Loss Absorbed / Written Off
+                        </span>
+                      ) : (
+                        <span
+                          style={{
+                            background: "#fef3c7",
+                            color: "#b45309",
+                            border: "1px solid #fde68a",
+                            padding: "2px 8px",
+                            borderRadius: 12,
+                            fontSize: 11,
+                            fontWeight: 700,
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 4,
+                          }}
+                        >
+                          ⏳ Claim Pending Supplier Response
+                        </span>
+                      )}
+                    </div>
+
+                    <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "#78350f" }}>
+                      Total Discrepancies: <strong>{totalRejectedInPo} units</strong> ({formatMoney(estimatedLossInPo, po.currency ?? "USD")}) • Excluded from sellable inventory.
+                    </p>
+                  </div>
+
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      onClick={() => setIsClaimResolutionModalOpen(true)}
+                      style={{
+                        padding: "6px 12px",
+                        background: "#2563eb",
+                        border: "none",
+                        borderRadius: 6,
+                        color: "#ffffff",
+                        fontSize: 12.5,
+                        fontWeight: 600,
+                        cursor: "pointer",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 5,
+                        boxShadow: "0 1px 2px rgba(37, 99, 235, 0.2)",
+                      }}
+                    >
+                      <span>⚙️</span>
+                      <span>Manage Claim Resolution</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const lines = po.lineItems
+                          .filter((li) => (li.quantityRejected ?? 0) > 0)
+                          .map((li) => {
+                            const parts = [];
+                            if ((li.quantityDamaged ?? 0) > 0) parts.push(`${li.quantityDamaged} Damaged in transit`);
+                            if ((li.quantityDefective ?? 0) > 0) parts.push(`${li.quantityDefective} Defective (QC Failed)`);
+                            if ((li.quantityWrongItem ?? 0) > 0) parts.push(`${li.quantityWrongItem} Wrong Item Sent`);
+                            if ((li.quantityMissing ?? 0) > 0) parts.push(`${li.quantityMissing} Missing / Shortage`);
+                            return `• ${li.productTitle ?? "Product"} (SKU: ${li.sku ?? "—"}): Ordered ${li.quantityOrdered}, Accepted ${li.quantityReceived}, Issues: ${parts.join(", ")}${li.rejectionNote ? ` | Note: ${li.rejectionNote}` : ""}`;
+                          })
+                          .join("\n");
+
+                        const claimText = `DISCREPANCY & REJECTION INSPECTION REPORT\nPurchase Order: #${po.poNumber}\nVendor/Supplier: ${po.supplier?.name ?? po.platformName ?? "Supplier"}\nDate: ${new Date().toLocaleDateString()}\n\nItem Discrepancies:\n${lines}\n\nPlease issue a credit note, refund, or replacement shipment for the rejected items.`;
+                        navigator.clipboard.writeText(claimText);
+                        setCopiedClaim(true);
+                        setTimeout(() => setCopiedClaim(false), 3000);
+                      }}
+                      style={{
+                        padding: "6px 12px",
+                        background: "#ffffff",
+                        border: "1px solid #d97706",
+                        borderRadius: 6,
+                        color: "#92400e",
+                        fontSize: 12.5,
+                        fontWeight: 600,
+                        cursor: "pointer",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 5,
+                      }}
+                    >
+                      <span>{copiedClaim ? "✓ Copied Claim Report!" : "📋 Copy Supplier Claim Report"}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Claim Detail Strip */}
+                {claimStatus === "replacement_expected" && (
+                  <div
+                    style={{
+                      marginTop: 12,
+                      padding: "10px 12px",
+                      background: "#eff6ff",
+                      border: "1px solid #bfdbfe",
+                      borderRadius: 6,
+                      fontSize: 12,
+                      color: "#1e3a8a",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      flexWrap: "wrap",
+                      gap: 8,
+                    }}
+                  >
+                    <div>
+                      <strong>Replacement Tracker:</strong> Expecting {po.claimResolution?.replacement?.expectedUnits ?? totalRejectedInPo} units
+                      {po.claimResolution?.replacement?.carrier ? ` via ${po.claimResolution.replacement.carrier}` : ""}
+                      {po.claimResolution?.replacement?.trackingNumber ? ` (Trk: ${po.claimResolution.replacement.trackingNumber})` : ""}
+                      {po.claimResolution?.replacement?.expectedArrivalAt ? ` • ETA: ${po.claimResolution.replacement.expectedArrivalAt}` : ""}
+                      {po.claimResolution?.replacement?.receivedUnits ? ` • Received: ${po.claimResolution.replacement.receivedUnits} units` : ""}
+                      {po.claimResolution?.resolutionNote ? ` • Note: ${po.claimResolution.resolutionNote}` : ""}
+                    </div>
+
+                    <span style={{ fontSize: 11, fontWeight: 700, color: "#2563eb", background: "#fff", padding: "3px 8px", borderRadius: 4, border: "1px solid #93c5fd" }}>
+                      👇 Enter received units in Product Receiving table when delivery arrives
+                    </span>
+                  </div>
+                )}
+
+                {claimStatus === "refund_settled" && (
+                  <div
+                    style={{
+                      marginTop: 12,
+                      padding: "10px 12px",
+                      background: "#f0fdf4",
+                      border: "1px solid #bbf7d0",
+                      borderRadius: 6,
+                      fontSize: 12,
+                      color: "#166534",
+                    }}
+                  >
+                    <strong>Claim Settled:</strong> Vendor issued {po.claimResolution?.refund?.type === "cash_refund" ? "cash/bank refund" : "credit note"} of{" "}
+                    <strong>{formatMoney(po.claimResolution?.refund?.amount ?? estimatedLossInPo, po.currency ?? "USD")}</strong>
+                    {po.claimResolution?.refund?.referenceNumber ? ` (Ref: ${po.claimResolution.refund.referenceNumber})` : ""}
+                    {po.claimResolution?.refund?.settledAt ? ` on ${new Date(po.claimResolution.refund.settledAt).toLocaleDateString()}` : ""}
+                    {po.claimResolution?.resolutionNote ? ` • Note: ${po.claimResolution.resolutionNote}` : ""}
+                  </div>
+                )}
+
+                {claimStatus === "loss_absorbed" && (
+                  <div
+                    style={{
+                      marginTop: 12,
+                      padding: "10px 12px",
+                      background: "#f8fafc",
+                      border: "1px solid #e2e8f0",
+                      borderRadius: 6,
+                      fontSize: 12,
+                      color: "#475569",
+                    }}
+                  >
+                    <strong>Claim Closed (Loss Absorbed):</strong> Loss absorbed by store without vendor reimbursement.
+                    {po.claimResolution?.resolutionNote ? ` Note: ${po.claimResolution.resolutionNote}` : ""}
+                  </div>
+                )}
+              </>
+            );
+          })()}
         </div>
       )}
 
@@ -3370,7 +3552,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
             <button
               type="button" disabled={busy || receiveLocationMissing}
               onClick={() => {
-                const receipts = buildReceiptDrafts(po.lineItems, receiveEdits, receiveLocationEdits, rejectionEdits);
+                const receipts = buildReceiptDrafts(po.lineItems, receiveEdits, receiveLocationEdits, rejectionEdits, po.claimResolution);
                 if (receipts.length === 0) return;
                 actionFetcher.submit(
                   {
@@ -3430,7 +3612,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
           arrivalQuantity={
             arrivalEdits[activeDiscrepancyLine.id] !== undefined && arrivalEdits[activeDiscrepancyLine.id].trim() !== ""
               ? Math.max(0, parseInt(arrivalEdits[activeDiscrepancyLine.id], 10) || 0)
-              : remainingToReceive(activeDiscrepancyLine)
+              : remainingToReceive(activeDiscrepancyLine, po.claimResolution)
           }
           initialDiscrepancies={rejectionEdits[activeDiscrepancyLine.id]}
           onSave={(discrepancy, autoAccepted) => {
@@ -3457,6 +3639,19 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
             quantityOrdered: li.quantityOrdered,
             quantityReceived: li.quantityReceived,
           }))}
+        />
+      )}
+
+      {/* Discrepancy Claim Resolution Modal */}
+      {isClaimResolutionModalOpen && (
+        <ClaimResolutionModal
+          isOpen={isClaimResolutionModalOpen}
+          onClose={() => setIsClaimResolutionModalOpen(false)}
+          poNumber={po.poNumber}
+          totalRejectedUnits={po.lineItems.reduce((sum, li) => sum + (li.quantityRejected ?? 0), 0)}
+          estimatedLossAmount={po.lineItems.reduce((sum, li) => sum + (li.quantityRejected ?? 0) * (li.unitCost ?? 0), 0)}
+          currency={po.currency ?? "USD"}
+          existingResolution={po.claimResolution}
         />
       )}
 

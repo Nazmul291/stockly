@@ -59,6 +59,7 @@ export function GoodsReceiptNoteModal({
 
   return (
     <div
+      className="stockly-grn-modal-overlay"
       style={{
         position: "fixed",
         inset: 0,
@@ -75,6 +76,7 @@ export function GoodsReceiptNoteModal({
       }}
     >
       <div
+        className="stockly-grn-modal-dialog"
         style={{
           background: "#fff",
           borderRadius: 12,
@@ -90,6 +92,7 @@ export function GoodsReceiptNoteModal({
       >
         {/* Modal Action Bar (Screen Only) */}
         <div
+          className="stockly-grn-action-bar"
           style={{
             padding: "12px 20px",
             borderBottom: "1px solid #e2e8f0",
@@ -356,25 +359,63 @@ export function GoodsReceiptNoteModal({
         dangerouslySetInnerHTML={{
           __html: `
             @media print {
+              html, body {
+                width: 100% !important;
+                height: auto !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                overflow: visible !important;
+                background: #fff !important;
+                color: #000 !important;
+              }
               body * {
                 visibility: hidden !important;
+              }
+              .stockly-grn-modal-overlay,
+              .stockly-grn-modal-dialog {
+                position: static !important;
+                overflow: visible !important;
+                max-height: none !important;
+                max-width: 100% !important;
+                width: 100% !important;
+                box-shadow: none !important;
+                border: none !important;
+                background: transparent !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                display: block !important;
+              }
+              .stockly-grn-action-bar {
+                display: none !important;
               }
               #stockly-grn-document-area,
               #stockly-grn-document-area * {
                 visibility: visible !important;
               }
               #stockly-grn-document-area {
-                position: absolute !important;
+                position: relative !important;
                 left: 0 !important;
                 top: 0 !important;
                 width: 100% !important;
+                max-width: 100% !important;
+                box-sizing: border-box !important;
                 margin: 0 !important;
-                padding: 10mm !important;
+                padding: 0 !important;
+                overflow: visible !important;
                 background: #fff !important;
+              }
+              #stockly-grn-document-area table {
+                width: 100% !important;
+                table-layout: auto !important;
+                box-sizing: border-box !important;
+              }
+              #stockly-grn-document-area th,
+              #stockly-grn-document-area td {
+                box-sizing: border-box !important;
               }
               @page {
                 size: portrait;
-                margin: 8mm;
+                margin: 10mm 12mm;
               }
             }
           `,
