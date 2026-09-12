@@ -2402,57 +2402,6 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                       Note: {li.rejectionNote}
                     </div>
                   )}
-                  {(li.quantityReceived > 0 || (li.quantityRejected ?? 0) > 0) && (() => {
-                    const lineBatches = (po.receiptHistory || []).filter((r) => r.items?.some((it) => it.lineItemId === li.id));
-                    const isLineRecountOpen = lineBatches.length === 0 || lineBatches.some((r) => (Date.now() - new Date(r.receivedAt).getTime()) <= 48 * 3600 * 1000);
-
-                    return (
-                      <div style={{ marginTop: 5 }}>
-                        {isLineRecountOpen ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedBatchContext(null);
-                              setAdjustingLineItem(li);
-                            }}
-                            style={{
-                              background: "#fff",
-                              border: "1px solid #cbd5e1",
-                              borderRadius: 4,
-                              padding: "2px 6px",
-                              fontSize: 10.5,
-                              color: "#2563eb",
-                              fontWeight: 600,
-                              cursor: "pointer",
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: 3,
-                              boxShadow: "0 1px 2px rgba(0,0,0,0.03)",
-                            }}
-                            title="Adjust accepted vs damaged counts (open within 48h of receipt)"
-                          >
-                            <span>✏️ Adjust Count</span>
-                          </button>
-                        ) : (
-                          <span
-                            style={{
-                              fontSize: 10.5,
-                              color: "#94a3b8",
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: 3,
-                              padding: "2px 5px",
-                              background: "#f1f5f9",
-                              borderRadius: 4,
-                            }}
-                            title="Adjustment window closed: 48 hours have passed since receipt to protect audit integrity."
-                          >
-                            🔒 Locked
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })()}
                 </td>
                 {canReceive && (
                   <td style={{ padding: "8px 12px", verticalAlign: "top" }}>
