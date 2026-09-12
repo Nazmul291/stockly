@@ -1783,48 +1783,88 @@ export async function adjustPurchaseOrderLineReceipt({
     const rawHistory = Array.isArray(po.receiptHistory)
       ? (po.receiptHistory as unknown as PurchaseOrderReceiptLog[])
       : [];
-    const adjNumber = rawHistory.length + 1;
-    const adjGrnNumber = `ADJ-${po.poNumber}-${String(adjNumber).padStart(2, "0")}`;
 
-    const adjustmentLog: PurchaseOrderReceiptLog = {
-      id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `adj_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-      receiptNumber: adjNumber,
-      grnNumber: adjGrnNumber,
-      receivedAt: new Date().toISOString(),
-      receivedBy: "Store Staff",
-      note: `Stock Adjustment: ${line.sku ?? line.productTitle} (${delta >= 0 ? `+${delta}` : delta} accepted stock). Reason: ${note || "Warehouse recount"}`,
-      totalUnitsReceived: delta,
-      totalUnitsDamaged: validDamaged - line.quantityDamaged,
-      totalUnitsRejected: newTotalRejected - prevRejected,
-      items: [
-        {
-          lineItemId: line.id,
-          productId: line.productId ? String(line.productId) : null,
-          variantId: line.variantId ? String(line.variantId) : null,
-          productTitle: line.productTitle,
-          variantTitle: line.variantTitle,
-          sku: line.sku,
-          quantityReceived: delta,
-          quantityDamaged: validDamaged - line.quantityDamaged,
-          quantityDefective: validDefective - line.quantityDefective,
-          quantityWrongItem: validWrong - line.quantityWrongItem,
-          quantityMissing: validMissing - line.quantityMissing,
-          quantityRejected: newTotalRejected - prevRejected,
-          rejectionNote: note || null,
-          locationId: line.locationId,
-          locationName: line.locationName,
-          unitCost: line.unitCost,
-        },
-      ],
-    };
+    // Filter out any previous ADJ- entries to maintain clean physical receipt batches
+    const genuineBatches = rawHistory.filter((b) => !b.grnNumber?.startsWith("ADJ-"));
 
-    const updatedHistory = [...rawHistory, adjustmentLog];
+    // Locate the batch that received this line item (starting from latest batch)
+    let targetBatchIndex = -1;
+    for (let i = genuineBatches.length - 1; i >= 0; i--) {
+      if (genuineBatches[i].items?.some((it) => it.lineItemId === line.id)) {
+        targetBatchIndex = i;
+        break;
+      }
+    }
+
+    if (targetBatchIndex !== -1) {
+      const targetBatch = { ...genuineBatches[targetBatchIndex] };
+      const updatedItems = (targetBatch.items || []).map((it) => {
+        if (it.lineItemId === line.id) {
+          return {
+            ...it,
+            quantityReceived: Math.max(0, it.quantityReceived + delta),
+            quantityDamaged: Math.max(0, it.quantityDamaged + (validDamaged - line.quantityDamaged)),
+            quantityDefective: Math.max(0, it.quantityDefective + (validDefective - line.quantityDefective)),
+            quantityWrongItem: Math.max(0, it.quantityWrongItem + (validWrong - line.quantityWrongItem)),
+            quantityMissing: Math.max(0, it.quantityMissing + (validMissing - line.quantityMissing)),
+            quantityRejected: Math.max(0, it.quantityRejected + (newTotalRejected - prevRejected)),
+            rejectionNote: note || it.rejectionNote || null,
+          };
+        }
+        return it;
+      });
+
+      targetBatch.items = updatedItems;
+      targetBatch.totalUnitsReceived = updatedItems.reduce((sum, it) => sum + (it.quantityReceived || 0), 0);
+      targetBatch.totalUnitsDamaged = updatedItems.reduce((sum, it) => sum + (it.quantityDamaged || 0), 0);
+      targetBatch.totalUnitsRejected = updatedItems.reduce((sum, it) => sum + (it.quantityRejected || 0), 0);
+      if (note) {
+        targetBatch.note = targetBatch.note ? `${targetBatch.note} • Recount: ${note}` : `Recount: ${note}`;
+      }
+
+      genuineBatches[targetBatchIndex] = targetBatch;
+    } else {
+      // Fallback: If no previous batch had this item or history was empty, create Batch #1
+      const batchNumber = genuineBatches.length + 1;
+      const grnNumber = `GRN-${po.poNumber}-${String(batchNumber).padStart(2, "0")}`;
+      genuineBatches.push({
+        id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `rcpt_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        receiptNumber: batchNumber,
+        grnNumber,
+        receivedAt: new Date().toISOString(),
+        receivedBy: "Store Staff",
+        note: note ? `Recount: ${note}` : null,
+        totalUnitsReceived: newAccepted,
+        totalUnitsDamaged: validDamaged,
+        totalUnitsRejected: newTotalRejected,
+        items: [
+          {
+            lineItemId: line.id,
+            productId: line.productId ? String(line.productId) : null,
+            variantId: line.variantId ? String(line.variantId) : null,
+            productTitle: line.productTitle,
+            variantTitle: line.variantTitle,
+            sku: line.sku,
+            quantityReceived: newAccepted,
+            quantityDamaged: validDamaged,
+            quantityDefective: validDefective,
+            quantityWrongItem: validWrong,
+            quantityMissing: validMissing,
+            quantityRejected: newTotalRejected,
+            rejectionNote: note || null,
+            locationId: line.locationId,
+            locationName: line.locationName,
+            unitCost: line.unitCost,
+          },
+        ],
+      });
+    }
 
     await tx.purchaseOrder.update({
       where: { id: purchaseOrderId },
       data: {
         status: updatedStatus,
-        receiptHistory: updatedHistory as any,
+        receiptHistory: genuineBatches as any,
       },
     });
 

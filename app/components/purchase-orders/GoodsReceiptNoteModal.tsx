@@ -231,7 +231,7 @@ export function GoodsReceiptNoteModal({
                 <tr style={{ background: "#f1f5f9", color: "#334155", fontWeight: 700, borderBottom: "1px solid #cbd5e1" }}>
                   <th style={{ padding: "8px 10px", textAlign: "center", width: 35 }}>#</th>
                   <th style={{ padding: "8px 10px", textAlign: "left" }}>Item & SKU Description</th>
-                  <th style={{ padding: "8px 10px", textAlign: "center" }}>Batch Recv</th>
+                  <th style={{ padding: "8px 10px", textAlign: "center" }}>Total Arrived</th>
                   <th style={{ padding: "8px 10px", textAlign: "center" }}>Discrepancies</th>
                   <th style={{ padding: "8px 10px", textAlign: "center" }}>Net Accepted</th>
                   <th style={{ padding: "8px 10px", textAlign: "right" }}>Unit Cost</th>
@@ -240,8 +240,9 @@ export function GoodsReceiptNoteModal({
               </thead>
               <tbody>
                 {receipt.items.map((item, idx) => {
-                  const netAccepted = Math.max(0, item.quantityReceived - item.quantityRejected);
-                  const lineTotal = item.quantityReceived * (item.unitCost ?? 0);
+                  const totalArrived = item.quantityReceived + (item.quantityRejected ?? 0);
+                  const netAccepted = item.quantityReceived;
+                  const lineTotal = netAccepted * (item.unitCost ?? 0);
                   const hasDiscrepancies = item.quantityRejected > 0;
 
                   return (
@@ -265,7 +266,7 @@ export function GoodsReceiptNoteModal({
                         )}
                       </td>
                       <td style={{ padding: "8px 10px", textAlign: "center", fontWeight: 700, color: "#0f172a" }}>
-                        {item.quantityReceived}
+                        {totalArrived}
                       </td>
                       <td style={{ padding: "8px 10px", textAlign: "center" }}>
                         {hasDiscrepancies ? (
