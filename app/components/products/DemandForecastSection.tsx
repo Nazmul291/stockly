@@ -360,7 +360,22 @@ export function DemandForecastSection({
           {statCard(
             "Sales Velocity",
             <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-              <SalesVelocityBadge unitsPerDay={ai?.dynamicVelocity ?? avgDailySales} />
+              <SalesVelocityBadge unitsPerDay={avgDailySales} />
+              {ai && typeof ai.dynamicVelocity === "number" && (avgDailySales == null || Math.abs(ai.dynamicVelocity - avgDailySales) >= 0.05) && (
+                <span
+                  style={{
+                    fontSize: 10.5,
+                    fontWeight: 500,
+                    color: "#6b7280",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 3,
+                  }}
+                  title="AI forward projected velocity based on recent momentum"
+                >
+                  AI Projected: <strong>{ai.dynamicVelocity.toFixed(2)}/d</strong>
+                </span>
+              )}
               {ai?.acceleration !== undefined && Math.abs(ai.acceleration) >= 0.05 && (
                 <span
                   style={{

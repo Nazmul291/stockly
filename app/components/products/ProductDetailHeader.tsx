@@ -10,8 +10,6 @@ export function ProductDetailHeader({
   onOpenAiSupplierModal,
   onSyncProduct,
   isSyncing = false,
-  effectiveSalesVelocity,
-  effectiveStockOutDays,
 }: {
   product: ProductRow;
   loading?: boolean;
@@ -174,7 +172,7 @@ export function ProductDetailHeader({
             <p style={{ margin: 0, fontSize: 12, color: "#6b7280" }}>Sales Velocity</p>
             <span className={loading ? "skeleton-text" : undefined}>
               <SalesVelocityBadge
-                unitsPerDay={product.manualDailySales ? product.manualDailySales : ((effectiveSalesVelocity !== undefined ? effectiveSalesVelocity : product.avgDailySales) ?? null)}
+                unitsPerDay={product.manualDailySales ?? product.avgDailySales ?? null}
                 isManual={!!product.manualDailySales}
               />
             </span>
@@ -183,7 +181,7 @@ export function ProductDetailHeader({
             <p style={{ margin: 0, fontSize: 12, color: "#6b7280" }}>Days Left</p>
             <span className={loading ? "skeleton-text" : undefined}>
               <StockOutBadge
-                days={product.manualDailySales ? (product.stockOutDays ?? null) : ((effectiveStockOutDays !== undefined ? effectiveStockOutDays : product.stockOutDays) ?? null)}
+                days={product.stockOutDays ?? null}
                 isManual={!!product.manualDailySales}
               />
             </span>

@@ -106,7 +106,7 @@ export async function refreshShopVelocity(shop: string, admin: AdminApiContext):
   const velocity = await calcSalesVelocity(admin);
   const rows = await prisma.inventoryTracking.findMany({
     where: { shop },
-    select: { id: true, productId: true, currentQuantity: true, zeroSalesSinceAt: true },
+    select: { id: true, productId: true, currentQuantity: true, zeroSalesSinceAt: true, manualDailySales: true },
   });
   if (rows.length === 0) return { updatedProducts: 0 };
 
@@ -121,6 +121,7 @@ export async function refreshShopVelocity(shop: string, admin: AdminApiContext):
         // actually reflects that instead of keeping a stale number from the
         // last time it sold.
         const avg = velocity.get(r.productId.toString()) ?? 0;
+        const effectiveVelocity = r.manualDailySales ?? avg;
         // Dead-stock detection (Enterprise reporting): preserve the original
         // transition-to-zero timestamp across repeated zero readings rather
         // than resetting it every sync, so "days since zero sales" actually
@@ -131,7 +132,7 @@ export async function refreshShopVelocity(shop: string, admin: AdminApiContext):
           data: {
             avgDailySales: avg,
             velocityUpdatedAt: now,
-            stockOutDays: computeStockOutDays(r.currentQuantity, avg),
+            stockOutDays: computeStockOutDays(r.currentQuantity, effectiveVelocity),
             zeroSalesSinceAt,
           },
         });
@@ -207,6 +208,12 @@ export async function syncSingleProduct(
   const featuredAlt = product.featuredMedia?.preview?.image?.altText || null;
   const threshold = settings?.lowStockThreshold ?? 5;
 
+  const existingRows = await prisma.inventoryTracking.findMany({
+    where: { shop, productId: BigInt(productIdClean) },
+    select: { variantId: true, manualDailySales: true },
+  });
+  const manualSalesMap = new Map(existingRows.map((r) => [r.variantId.toString(), r.manualDailySales]));
+
   const avgSales = velocityMap.get(productIdClean) ?? 0;
   let variantsSynced = 0;
 
@@ -231,7 +238,9 @@ export async function syncSingleProduct(
     const inventoryStatus: "in_stock" | "low_stock" | "out_of_stock" =
       qty <= 0 ? "out_of_stock" : qty <= threshold ? "low_stock" : "in_stock";
 
-    const stockOutDays = computeStockOutDays(qty, avgSales);
+    const manualSales = manualSalesMap.get(variantId) ?? null;
+    const effectiveSales = manualSales ?? avgSales;
+    const stockOutDays = computeStockOutDays(qty, effectiveSales);
 
     await prisma.inventoryTracking.upsert({
       where: {

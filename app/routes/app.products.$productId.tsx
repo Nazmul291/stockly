@@ -442,9 +442,7 @@ function ProductDetailContent({ plan }: { plan: string | null }) {
   const addPurchaseOrder = useProductDetailStore((s) => s.addPurchaseOrder);
   const bumpLiveEvents = useLiveEventsStore((s) => s.bump);
 
-  const effectiveVelocity = streamForecast?.aiPrediction?.dynamicVelocity ?? data?.demandForecast?.avgDailySales ?? product.avgDailySales;
   const effectiveReorderQty = streamForecast?.aiPrediction?.recommendedReorderQty ?? data?.demandForecast?.recommendedQuantity ?? 0;
-  const effectiveStockoutDays = streamForecast?.aiPrediction?.predictedStockoutDays ?? data?.demandForecast?.stockOutDays ?? product.stockOutDays;
   const effectiveOrderByDate = streamForecast?.aiPrediction ? (streamForecast.stockOutDate || data?.demandForecast?.orderByDate) : data?.demandForecast?.orderByDate;
 
   const syncFetcher = useFetcher<{ success: boolean; message?: string; error?: string }>();
@@ -531,8 +529,6 @@ function ProductDetailContent({ plan }: { plan: string | null }) {
           <ProductDetailHeader
             product={product}
             loading={loading}
-            effectiveSalesVelocity={effectiveVelocity}
-            effectiveStockOutDays={effectiveStockoutDays}
             onOpenAiSupplierModal={canManageSupplier ? () => setShowAiSupplierModal(true) : undefined}
             onSyncProduct={handleSyncProduct}
             isSyncing={isSyncing}
