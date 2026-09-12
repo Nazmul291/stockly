@@ -116,6 +116,7 @@ export function TransferDetail({
 
   const [groupView, setGroupView] = useState<"by_order" | "by_product">("by_order");
   const [copiedClaim, setCopiedClaim] = useState(false);
+  const [copiedTracking, setCopiedTracking] = useState(false);
 
   const [loadingAction, setLoadingAction] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -457,89 +458,186 @@ export function TransferDetail({
             border: "1px solid #e2e8f0",
             borderRadius: 10,
             padding: 20,
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "space-between",
           }}
         >
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <h3 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: "#1e293b" }}>
-                🚚 Shipment & Tracking
-              </h3>
-              {transfer.carrier && (
-                <span style={{ fontSize: 11, fontWeight: 600, background: "#f1f5f9", color: "#475569", padding: "2px 8px", borderRadius: 12 }}>
-                  {transfer.carrier}
-                </span>
-              )}
-            </div>
-
-            {canEditTracking ? (
-              <button
-                type="button"
-                onClick={() => setEditTrackingOpen(true)}
-                style={{
-                  background: "#fff",
-                  border: "1px solid #cbd5e1",
-                  borderRadius: 6,
-                  padding: "4px 10px",
-                  fontSize: 12,
-                  fontWeight: 600,
-                  color: "#2563eb",
-                  cursor: "pointer",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 4,
-                }}
-              >
-                ✏️ {transfer.trackingNumber ? "Edit Tracking" : "+ Add Tracking"}
-              </button>
-            ) : (
-              <span style={{ fontSize: 11, fontWeight: 600, color: "#64748b", background: "#f1f5f9", border: "1px solid #e2e8f0", padding: "2px 8px", borderRadius: 12 }}>
-                👁️ View Tracking (Locked)
-              </span>
-            )}
-          </div>
-
-          {transfer.trackingNumber ? (
-            <div>
-              <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 6 }}>
-                <span style={{ fontSize: 16, fontWeight: 700, color: "#0f172a", fontFamily: "monospace" }}>
-                  {transfer.trackingNumber}
-                </span>
-                {transfer.trackingUrl && (
-                  <a
-                    href={transfer.trackingUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: 4,
-                      fontSize: 12,
-                      fontWeight: 600,
-                      color: "#2563eb",
-                      background: "#eff6ff",
-                      border: "1px solid #bfdbfe",
-                      borderRadius: 6,
-                      padding: "4px 10px",
-                      textDecoration: "none",
-                    }}
-                  >
-                    Track via {transfer.carrier || "17TRACK"} ↗
-                  </a>
-                )}
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "flex-start",
+              gap: 16,
+            }}
+          >
+            {/* Column 1 (Left): Vertically stacked Shipment Tracking info */}
+            <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0, flex: 1 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <h3 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: "#1e293b" }}>
+                  🚚 Shipment Tracking
+                </h3>
               </div>
-              {transfer.expectedArrivalAt && (
-                <div style={{ fontSize: 12, color: "#64748b", marginTop: 8 }}>
-                  Estimated Arrival: <strong>{new Date(transfer.expectedArrivalAt).toLocaleDateString()}</strong>
+
+              {transfer.trackingNumber ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 4 }}>
+                  {/* Tracking Number with Copy */}
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <span
+                      style={{
+                        fontSize: 16,
+                        fontWeight: 700,
+                        color: "#0f172a",
+                        fontFamily: "monospace",
+                        letterSpacing: "0.04em",
+                        wordBreak: "break-all",
+                      }}
+                    >
+                      {transfer.trackingNumber}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (transfer.trackingNumber) {
+                          navigator.clipboard.writeText(transfer.trackingNumber);
+                          setCopiedTracking(true);
+                          setTimeout(() => setCopiedTracking(false), 2000);
+                        }
+                      }}
+                      title="Copy tracking number"
+                      style={{
+                        background: copiedTracking ? "#dcfce7" : "#f1f5f9",
+                        border: `1px solid ${copiedTracking ? "#86efac" : "#cbd5e1"}`,
+                        borderRadius: 4,
+                        padding: "2px 7px",
+                        fontSize: 11,
+                        fontWeight: 600,
+                        color: copiedTracking ? "#15803d" : "#475569",
+                        cursor: "pointer",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 3,
+                        transition: "all 0.15s ease",
+                      }}
+                    >
+                      {copiedTracking ? "✓ Copied" : "📋 Copy"}
+                    </button>
+                  </div>
+
+                  {/* Logistics Carrier & Arrival info arranged vertically */}
+                  <div style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 12, color: "#64748b" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <span style={{ color: "#64748b" }}>Logistics Carrier:</span>
+                      <span
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 600,
+                          background: "#f1f5f9",
+                          color: "#1e293b",
+                          padding: "1px 8px",
+                          borderRadius: 6,
+                          border: "1px solid #e2e8f0",
+                        }}
+                      >
+                        📦 {transfer.carrier || "17TRACK"}
+                      </span>
+                    </div>
+                    {transfer.expectedArrivalAt && (
+                      <div>
+                        <span style={{ color: "#64748b" }}>Estimated Arrival:</span>{" "}
+                        <strong style={{ color: "#1e293b" }}>
+                          {new Date(transfer.expectedArrivalAt).toLocaleDateString()}
+                        </strong>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div style={{ color: "#94a3b8", fontSize: 13, marginTop: 4 }}>
+                  {isTransferReceived
+                    ? "No tracking information was added for this transfer."
+                    : "No tracking information provided yet. Click \"+ Add Tracking\" to add tracking details."}
                 </div>
               )}
             </div>
-          ) : (
-            <div style={{ color: "#94a3b8", fontSize: 13 }}>
-              {isTransferReceived
-                ? "No tracking information was added for this transfer."
-                : "No tracking information provided yet. Click \"+ Add Tracking\" to add tracking details."}
+
+            {/* Column 2 (Right): View Tracking and Edit / Lock Action buttons */}
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "flex-end",
+                gap: 8,
+                flexShrink: 0,
+              }}
+            >
+              {transfer.trackingNumber && (
+                <a
+                  href={transfer.trackingUrl || `https://t.17track.net/en#nums=${encodeURIComponent(transfer.trackingNumber)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                    fontSize: 12,
+                    fontWeight: 600,
+                    color: "#2563eb",
+                    background: "#eff6ff",
+                    border: "1px solid #bfdbfe",
+                    borderRadius: 6,
+                    padding: "6px 12px",
+                    textDecoration: "none",
+                    whiteSpace: "nowrap",
+                    boxShadow: "0 1px 2px rgba(37,99,235,0.05)",
+                  }}
+                >
+                  Track via {transfer.carrier || "17TRACK"} ↗
+                </a>
+              )}
+
+              {canEditTracking ? (
+                <button
+                  type="button"
+                  onClick={() => setEditTrackingOpen(true)}
+                  style={{
+                    background: "#fff",
+                    border: "1px solid #cbd5e1",
+                    borderRadius: 6,
+                    padding: "5px 12px",
+                    fontSize: 12,
+                    fontWeight: 600,
+                    color: "#334155",
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 4,
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  ✏️ {transfer.trackingNumber ? "Edit Tracking" : "+ Add Tracking"}
+                </button>
+              ) : (
+                <span
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 600,
+                    color: "#64748b",
+                    background: "#f1f5f9",
+                    border: "1px solid #e2e8f0",
+                    padding: "4px 8px",
+                    borderRadius: 6,
+                    whiteSpace: "nowrap",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 4,
+                  }}
+                >
+                  👁️ View Tracking (Locked)
+                </span>
+              )}
             </div>
-          )}
+          </div>
         </div>
 
         {/* Receipt Progress Card */}
