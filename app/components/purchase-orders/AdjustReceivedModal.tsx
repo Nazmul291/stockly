@@ -23,6 +23,7 @@ export interface AdjustReceivedModalProps {
   onClose: () => void;
   lineItem: AdjustReceivedLineItem;
   poNumber: number | string;
+  batchInfo?: { batchNumber?: number; grnNumber?: string } | null;
   onSuccess?: () => void;
 }
 
@@ -31,6 +32,7 @@ export function AdjustReceivedModal({
   onClose,
   lineItem,
   poNumber,
+  batchInfo,
   onSuccess,
 }: AdjustReceivedModalProps) {
   const [damaged, setDamaged] = useState(lineItem.quantityDamaged ?? 0);
@@ -151,7 +153,11 @@ export function AdjustReceivedModal({
                 Adjust Received & Damage Count
               </h2>
               <div style={{ fontSize: 12, color: "#64748b" }}>
-                PO #{poNumber} • Fix counting mistakes & auto-sync Shopify inventory
+                PO #{poNumber}
+                {batchInfo?.grnNumber
+                  ? ` • ${batchInfo.grnNumber}${batchInfo.batchNumber ? ` (Batch #${batchInfo.batchNumber})` : ""}`
+                  : ""}
+                {" • Fix counting mistakes & auto-sync Shopify inventory"}
               </div>
             </div>
           </div>

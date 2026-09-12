@@ -388,6 +388,22 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
   const [isPrintLabelsModalOpen, setIsPrintLabelsModalOpen] = useState(false);
   const [selectedGrnReceipt, setSelectedGrnReceipt] = useState<PurchaseOrderReceiptLog | null>(null);
   const [adjustingLineItem, setAdjustingLineItem] = useState<PurchaseOrderDetailData["lineItems"][0] | null>(null);
+  const [selectedBatchContext, setSelectedBatchContext] = useState<{ batchNumber?: number; grnNumber?: string } | null>(null);
+  const [batchToSelectLineItem, setBatchToSelectLineItem] = useState<PurchaseOrderReceiptLog | null>(null);
+
+  function handleAdjustBatch(receipt: PurchaseOrderReceiptLog) {
+    const items = receipt.items || [];
+    if (items.length === 0) return;
+    if (items.length === 1) {
+      const targetLine = po.lineItems.find((l) => l.id === items[0].lineItemId);
+      if (targetLine) {
+        setSelectedBatchContext({ batchNumber: receipt.receiptNumber, grnNumber: receipt.grnNumber });
+        setAdjustingLineItem(targetLine);
+      }
+    } else {
+      setBatchToSelectLineItem(receipt);
+    }
+  }
 
   function handleArrivalChange(lineId: string, val: string, max: number) {
     setArrivalEdits((prev) => ({ ...prev, [lineId]: val }));
@@ -3097,6 +3113,28 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     <button
                       type="button"
+                      onClick={() => handleAdjustBatch(receipt)}
+                      style={{
+                        background: "#eff6ff",
+                        border: "1px solid #bfdbfe",
+                        color: "#1d4ed8",
+                        borderRadius: 6,
+                        padding: "5px 11px",
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: "pointer",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 5,
+                        boxShadow: "0 1px 2px rgba(29, 78, 216, 0.06)",
+                      }}
+                      title="Adjust accepted & damaged counts for this batch"
+                    >
+                      <span>✏️</span>
+                      <span>Adjust Count</span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setSelectedGrnReceipt(receipt)}
                       style={{
                         background: "#fff",
@@ -3394,11 +3432,130 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
         />
       )}
 
+      {/* Batch Item Selector Modal (When a batch has multiple line items) */}
+      {batchToSelectLineItem && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            backgroundColor: "rgba(15, 23, 42, 0.65)",
+            backdropFilter: "blur(4px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 9999,
+            padding: "16px",
+          }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setBatchToSelectLineItem(null);
+          }}
+        >
+          <div
+            style={{
+              background: "#fff",
+              borderRadius: 12,
+              boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.2)",
+              width: "100%",
+              maxWidth: 520,
+              display: "flex",
+              flexDirection: "column",
+              overflow: "hidden",
+              border: "1px solid #e2e8f0",
+            }}
+          >
+            <div
+              style={{
+                padding: "14px 20px",
+                borderBottom: "1px solid #e2e8f0",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                background: "#f8fafc",
+              }}
+            >
+              <div>
+                <h3 style={{ fontSize: 15, fontWeight: 700, color: "#0f172a", margin: 0 }}>
+                  Select Item to Adjust in Batch #{batchToSelectLineItem.receiptNumber}
+                </h3>
+                <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>
+                  {batchToSelectLineItem.grnNumber} • Choose which product count to correct
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBatchToSelectLineItem(null)}
+                style={{ background: "none", border: "none", fontSize: 18, color: "#64748b", cursor: "pointer" }}
+              >
+                ✕
+              </button>
+            </div>
+            <div style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 10, maxHeight: "60vh", overflowY: "auto" }}>
+              {batchToSelectLineItem.items.map((item) => {
+                const targetLine = po.lineItems.find((l) => l.id === item.lineItemId);
+                return (
+                  <div
+                    key={item.lineItemId}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      padding: "10px 12px",
+                      borderRadius: 8,
+                      border: "1px solid #e2e8f0",
+                      background: "#f8fafc",
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: "#0f172a" }}>
+                        {item.productTitle}
+                      </div>
+                      <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 2 }}>
+                        SKU: <strong>{item.sku || "N/A"}</strong> • Recv: {item.quantityReceived} accepted
+                        {item.quantityRejected > 0 && ` • ⚠️ ${item.quantityRejected} rejected`}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={!targetLine}
+                      onClick={() => {
+                        if (targetLine) {
+                          setSelectedBatchContext({
+                            batchNumber: batchToSelectLineItem.receiptNumber,
+                            grnNumber: batchToSelectLineItem.grnNumber,
+                          });
+                          setAdjustingLineItem(targetLine);
+                          setBatchToSelectLineItem(null);
+                        }
+                      }}
+                      style={{
+                        background: "#2563eb",
+                        color: "#fff",
+                        border: "none",
+                        borderRadius: 6,
+                        padding: "5px 12px",
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: "pointer",
+                      }}
+                    >
+                      Adjust
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Post-Receive Stock & Discrepancy Adjustment Modal */}
       {adjustingLineItem && (
         <AdjustReceivedModal
           isOpen={!!adjustingLineItem}
-          onClose={() => setAdjustingLineItem(null)}
+          onClose={() => {
+            setAdjustingLineItem(null);
+            setSelectedBatchContext(null);
+          }}
           lineItem={{
             id: adjustingLineItem.id,
             productTitle: adjustingLineItem.productTitle,
@@ -3416,6 +3573,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
             locationName: adjustingLineItem.locationName,
           }}
           poNumber={po.poNumber}
+          batchInfo={selectedBatchContext}
         />
       )}
     </div>
