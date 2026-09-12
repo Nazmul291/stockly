@@ -105,10 +105,14 @@ export function GoodsReceiptNoteModal({
                 font-size: 13px;
                 line-height: 1.4;
               }
+              @page {
+                size: portrait;
+                margin: 0;
+              }
               .print-container {
-                padding: 24px 28px;
+                padding: 14mm 16mm;
                 width: 100%;
-                max-width: 820px;
+                max-width: 100%;
                 margin: 0 auto;
               }
               table {
@@ -121,9 +125,12 @@ export function GoodsReceiptNoteModal({
               tr {
                 page-break-inside: avoid;
               }
-              @page {
-                size: portrait;
-                margin: 10mm 12mm;
+              a {
+                text-decoration: none !important;
+                color: inherit !important;
+              }
+              a[href]::after {
+                content: "" !important;
               }
             </style>
           </head>
@@ -536,9 +543,16 @@ export function GoodsReceiptNoteModal({
               #stockly-grn-document-area tr {
                 page-break-inside: avoid !important;
               }
+              a {
+                text-decoration: none !important;
+                color: inherit !important;
+              }
+              a[href]::after {
+                content: "" !important;
+              }
               @page {
                 size: portrait;
-                margin: 10mm 12mm;
+                margin: 0 !important;
               }
             }
           `,
