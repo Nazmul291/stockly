@@ -68,6 +68,13 @@ export default function App() {
               }
               .skeleton-text * { visibility: hidden; }
               .skeleton-text svg { display: none; }
+
+              @media print {
+                .no-print, .stockly-chat-widget, .sa-marketingChatWrapper {
+                  display: none !important;
+                  visibility: hidden !important;
+                }
+              }
             `,
           }}
         />

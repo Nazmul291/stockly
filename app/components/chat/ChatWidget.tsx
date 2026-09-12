@@ -177,6 +177,7 @@ export function ChatWidget({ shop }: { shop: string }) {
     return (
       <button
         type="button"
+        className="no-print stockly-chat-widget"
         onClick={() => setOpen(true)}
         aria-label="Open support chat"
         style={{
@@ -196,6 +197,7 @@ export function ChatWidget({ shop }: { shop: string }) {
 
   return (
     <div
+      className="no-print stockly-chat-widget"
       style={{
         position: "fixed", right: 20, bottom: 20, zIndex: 999,
         width: 348, maxWidth: "calc(100vw - 40px)", height: 520, maxHeight: "calc(100vh - 40px)",
