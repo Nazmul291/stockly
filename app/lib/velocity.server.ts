@@ -1,5 +1,6 @@
 import prisma from "../db.server";
 import type { AdminApiContext } from "@shopify/shopify-app-react-router/server";
+import { syncState } from "./sync-state.server";
 
 type OrdersQueryResponse = {
   data?: {
@@ -281,6 +282,8 @@ export async function syncSingleProduct(
 
     variantsSynced++;
   }
+
+  await syncState.recordProductSynced(shop).catch(() => {});
 
   return { success: true, variantsSynced, avgDailySales: avgSales, productTitle: product.title };
 }

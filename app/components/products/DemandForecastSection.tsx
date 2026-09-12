@@ -30,6 +30,8 @@ export type ForecastStreamData = {
   history: ForecastPoint[];
   forecast: ForecastPoint[];
   stockOutDate: string | null;
+  orderByDate?: string | null;
+  leadTimeDays?: number;
   currentQuantity: number;
   avgDailySales: number | null;
   aiPrediction?: AIPrediction | null;
@@ -353,6 +355,16 @@ export function DemandForecastSection({
   const ai = data?.aiPrediction;
   const seasonality = data?.seasonality;
 
+  const activeDaysLeft = ai?.predictedStockoutDays ?? stockOutDays;
+  const activeLeadTime = data?.leadTimeDays ?? demandForecast.leadTimeDays ?? 7;
+  const activeOrderByDate = data?.orderByDate ?? (() => {
+    if (activeDaysLeft === null || activeDaysLeft === undefined) return orderByDate;
+    const daysUntil = Math.max(0, activeDaysLeft - activeLeadTime);
+    const d = new Date();
+    d.setDate(d.getDate() + daysUntil);
+    return d.toISOString().slice(0, 10);
+  })();
+
   return (
     <div id="demand-forecast" style={{ scrollMarginTop: 16 }}>
       <s-section heading="Demand Forecast">
@@ -394,9 +406,9 @@ export function DemandForecastSection({
             </div>,
             "⚡",
           )}
-          {statCard("Days of Stock Left", <StockOutBadge days={ai?.predictedStockoutDays ?? stockOutDays} />, "⏳")}
+          {statCard("Days of Stock Left", <StockOutBadge days={activeDaysLeft} />, "⏳")}
           {statCard("Reorder Target", `${ai?.recommendedReorderQty ?? recommendedQuantity} unit${(ai?.recommendedReorderQty ?? recommendedQuantity) === 1 ? "" : "s"}`, "🎯")}
-          {statCard("Order By Date", orderByDate ? formatShortDate(orderByDate) : "—", "📅")}
+          {statCard("Order By Date", activeOrderByDate ? formatShortDate(activeOrderByDate) : "—", "📅")}
         </div>
 
         {/* Stockly Demand Intelligence & Seasonality Banner */}

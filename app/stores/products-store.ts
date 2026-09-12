@@ -94,15 +94,27 @@ export type InventoryDelta = {
   variantId: string;
   currentQuantity: number;
   inventoryStatus: string;
+  avgDailySales?: number | null;
+  stockOutDays?: number | null;
 };
 
 function applyInventoryDeltaToProduct(p: ProductRow, delta: InventoryDelta): ProductRow {
   const variants = (p.variants ?? []).map((v) =>
     v.variantId === delta.variantId
-      ? { ...v, currentQuantity: delta.currentQuantity, inventoryStatus: delta.inventoryStatus }
+      ? {
+          ...v,
+          currentQuantity: delta.currentQuantity,
+          inventoryStatus: delta.inventoryStatus,
+          stockOutDays: delta.stockOutDays !== undefined ? delta.stockOutDays : v.stockOutDays,
+        }
       : v,
   );
-  return rollupFromVariants(p, variants);
+  const rolled = rollupFromVariants(p, variants);
+  return {
+    ...rolled,
+    ...(delta.avgDailySales !== undefined ? { avgDailySales: delta.avgDailySales } : {}),
+    ...(delta.stockOutDays !== undefined ? { stockOutDays: delta.stockOutDays } : {}),
+  };
 }
 
 export type ProductsStore = SSECacheSlice<ProductsData> & {

@@ -4,6 +4,7 @@ import { getCachedSession } from "../lib/shop-cache.server";
 import { canUseFeature } from "../lib/plan-limits";
 import prisma from "../db.server";
 import { getProductSalesHistory, buildForecastCurves } from "../lib/sales-history.server";
+import { computeStockOutDays } from "../lib/velocity.server";
 import {
   analyzeProductDemandBatchWithGemini,
   classifyProductSeasonality,
@@ -19,6 +20,8 @@ type ForecastStreamResult = {
   history: ReturnType<typeof buildForecastCurves>["history"];
   forecast: ReturnType<typeof buildForecastCurves>["forecast"];
   stockOutDate: string | null;
+  orderByDate: string | null;
+  leadTimeDays: number;
   currentQuantity: number;
   avgDailySales: number | null;
   aiPrediction: AIForecastPrediction | null;
@@ -63,6 +66,7 @@ export const loader = ({ request }: LoaderFunctionArgs) => {
           manualDailySales: true,
           tags: true,
           vendor: true,
+          supplier: { select: { leadTimeDays: true } },
         },
       }),
       prisma.storeSettings.findUnique({
@@ -84,11 +88,25 @@ export const loader = ({ request }: LoaderFunctionArgs) => {
 
     const productTitle = rows[0].productTitle || "Product";
     const sku = rows[0].sku || null;
-    const leadTimeDays = settings?.supplierLeadTimeDays ?? 7;
+    const assignedLeadTime = rows[0]?.supplier?.leadTimeDays ?? null;
+    const leadTimeDays = (assignedLeadTime !== null && assignedLeadTime > 0)
+      ? assignedLeadTime
+      : (settings?.supplierLeadTimeDays ?? 7);
     const effectiveThreshold = settings?.lowStockThreshold ?? 5;
 
     const salesHistory = await getProductSalesHistory(admin, productId, HISTORY_DAYS);
     const { history, forecast, stockOutDate } = buildForecastCurves(currentQuantity, avgDailySales, salesHistory);
+
+    // Dynamic Reorder By Date calculation: Today + Math.max(0, Days Left - Lead Time)
+    const hasVelocity = avgDailySales !== null && avgDailySales > 0;
+    const stockOutDays = hasVelocity ? computeStockOutDays(currentQuantity, avgDailySales) : null;
+    const orderByDate = (() => {
+      if (stockOutDays === null) return null;
+      const daysUntilOrder = Math.max(0, stockOutDays - leadTimeDays);
+      const d = new Date();
+      d.setDate(d.getDate() + daysUntilOrder);
+      return d.toISOString().slice(0, 10);
+    })();
 
     // Compute AI Demand Prediction & Seasonality Classification
     const dailySalesLast30d = salesHistory.map((s) => s.units);
@@ -115,6 +133,8 @@ export const loader = ({ request }: LoaderFunctionArgs) => {
       history,
       forecast,
       stockOutDate,
+      orderByDate,
+      leadTimeDays,
       currentQuantity,
       avgDailySales,
       aiPrediction,

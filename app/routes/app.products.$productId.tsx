@@ -443,7 +443,17 @@ function ProductDetailContent({ plan }: { plan: string | null }) {
   const bumpLiveEvents = useLiveEventsStore((s) => s.bump);
 
   const effectiveReorderQty = streamForecast?.aiPrediction?.recommendedReorderQty ?? data?.demandForecast?.recommendedQuantity ?? 0;
-  const effectiveOrderByDate = streamForecast?.aiPrediction ? (streamForecast.stockOutDate || data?.demandForecast?.orderByDate) : data?.demandForecast?.orderByDate;
+  const effectiveLeadTime = streamForecast?.leadTimeDays ?? data?.demandForecast?.leadTimeDays ?? 7;
+  const effectiveDaysLeft = streamForecast?.aiPrediction?.predictedStockoutDays ?? product.stockOutDays;
+  const effectiveOrderByDate = streamForecast?.orderByDate ?? (() => {
+    if (effectiveDaysLeft !== null && effectiveDaysLeft !== undefined) {
+      const daysUntilOrder = Math.max(0, effectiveDaysLeft - effectiveLeadTime);
+      const d = new Date();
+      d.setDate(d.getDate() + daysUntilOrder);
+      return d.toISOString().slice(0, 10);
+    }
+    return data?.demandForecast?.orderByDate ?? null;
+  })();
 
   const syncFetcher = useFetcher<{ success: boolean; message?: string; error?: string }>();
   const isSyncing = syncFetcher.state !== "idle";

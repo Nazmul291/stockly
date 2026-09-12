@@ -147,6 +147,7 @@ export type ProductDemandForecast = {
   stockOutDays: number | null;
   recommendedQuantity: number;
   orderByDate: string | null;
+  leadTimeDays: number;
 };
 
 // Pure — no Shopify/Prisma calls — so it's unit-testable with plain fixture
@@ -195,7 +196,7 @@ export function computeDemandForecast(
     // recommend, which the caller renders as "no forecast" rather than a
     // zero-quantity suggestion.
     if (recommendedQuantity <= 0) return null;
-    return { avgDailySales, stockOutDays, recommendedQuantity, orderByDate };
+    return { avgDailySales, stockOutDays, recommendedQuantity, orderByDate, leadTimeDays };
   }
 
   if (!hasVelocity) return null;
@@ -206,7 +207,7 @@ export function computeDemandForecast(
     effectiveThreshold,
   }).suggestedQuantity;
 
-  return { avgDailySales, stockOutDays, recommendedQuantity, orderByDate };
+  return { avgDailySales, stockOutDays, recommendedQuantity, orderByDate, leadTimeDays };
 }
 
 export type ProductDetailData = {
@@ -284,10 +285,13 @@ export async function getProductDetail(shop: string, productId: string, plan: st
   }
 
   const [rows, settings, supplierRows, metafields] = await Promise.all([
-    prisma.inventoryTracking.findMany({ where: { shop, productId: productIdBigInt } }),
+    prisma.inventoryTracking.findMany({
+      where: { shop, productId: productIdBigInt },
+      include: { supplier: { select: { id: true, name: true, leadTimeDays: true } } },
+    }),
     getCachedSettings(shop),
     canManageSupplier
-      ? prisma.supplier.findMany({ where: { shop }, select: { id: true, name: true }, orderBy: { name: "asc" } })
+      ? prisma.supplier.findMany({ where: { shop }, select: { id: true, name: true, leadTimeDays: true }, orderBy: { name: "asc" } })
       : Promise.resolve([]),
     admin.graphql(PRODUCT_METAFIELDS_QUERY, { variables: { id: `gid://shopify/Product/${productId}` } })
       .then((res) => res.json())
@@ -376,13 +380,18 @@ export async function getProductDetail(shop: string, productId: string, plan: st
   };
 
   const defaultLeadTime = settings?.supplierLeadTimeDays ?? 7;
+  const assignedSupplierLeadTime = rows[0]?.supplier?.leadTimeDays ?? null;
+  const effectiveLeadTime = (assignedSupplierLeadTime !== null && assignedSupplierLeadTime > 0)
+    ? assignedSupplierLeadTime
+    : defaultLeadTime;
+
   // Per-product custom_threshold (read into `configure` above) wins over the
   // store default, so "classic" mode honors a product's own threshold here
   // even though the Reorder Planner can't (see forecast-mode.ts).
   const effectiveThreshold = parseInt(configure.customThreshold) || settings?.lowStockThreshold || 5;
   const forecastParams: ForecastParams = storeForecastParams({
     forecastMode: settings?.forecastMode ?? "smart",
-    supplierLeadTimeDays: defaultLeadTime,
+    supplierLeadTimeDays: effectiveLeadTime,
     safetyStockDays: settings?.safetyStockDays ?? 0,
     minStockLevel: settings?.minStockLevel ?? null,
   });
