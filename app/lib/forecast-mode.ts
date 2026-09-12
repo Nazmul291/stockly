@@ -118,11 +118,12 @@ export function computeReorderTargets(params: ForecastParams, input: ReorderInpu
   }
 
   const level = Math.ceil(coverDays * (avgDailySales as number));
+  const shouldReorder = isOutOfStock || (stockOutDays !== null && stockOutDays <= coverDays);
   return {
     reorderPoint: level,
     orderUpToLevel: level,
-    shouldReorder: isOutOfStock || (stockOutDays !== null && stockOutDays <= coverDays),
-    suggestedQuantity: Math.max(1, level - currentQuantity),
+    shouldReorder,
+    suggestedQuantity: shouldReorder ? Math.max(1, level - currentQuantity) : 0,
   };
 }
 

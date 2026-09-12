@@ -549,7 +549,7 @@ function ProductDetailContent({ plan }: { plan: string | null }) {
         {canManageSupplier ? (
           <s-section heading="Purchase Orders">
             <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-              {effectiveReorderQty > 0 && (
+              {effectiveReorderQty > 0 ? (
                 <div
                   style={{
                     background: "linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%)",
@@ -617,26 +617,53 @@ function ProductDetailContent({ plan }: { plan: string | null }) {
                     Create Purchase Order →
                   </button>
                 </div>
-              )}
-
-              <ProductPurchaseOrdersList purchaseOrders={purchaseOrders} suppliers={suppliers} productTitle={product.productTitle} loading={loading} />
-
-              {(!data?.demandForecast || data.demandForecast.recommendedQuantity <= 0) && (
-                <div>
+              ) : (
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    background: "#f8fafc",
+                    border: "1px solid #e2e8f0",
+                    borderRadius: 10,
+                    padding: "12px 18px",
+                    flexWrap: "wrap",
+                    gap: 12,
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <span style={{ fontSize: 20 }}>✅</span>
+                    <div>
+                      <div style={{ fontWeight: 700, color: "#166534", fontSize: 13.5 }}>
+                        Optimal Inventory Level — Reorder Target: 0 units
+                      </div>
+                      <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>
+                        Current stock ({product.currentQuantity} units) provides healthy runway until approx. {effectiveOrderByDate ? formatShortDate(effectiveOrderByDate) : "next month"}.
+                      </div>
+                    </div>
+                  </div>
                   <button
                     type="button"
                     disabled={loading}
                     onClick={() => setShowCreatePoModal(true)}
                     style={{
-                      padding: "8px 16px", borderRadius: 8, border: "none",
-                      background: loading ? "#9ca3af" : "#111827", color: "#fff",
-                      cursor: loading ? "not-allowed" : "pointer", fontSize: 13, fontWeight: 600,
+                      padding: "8px 16px",
+                      borderRadius: 8,
+                      border: "1px solid #cbd5e1",
+                      background: "#fff",
+                      color: "#1e293b",
+                      cursor: loading ? "not-allowed" : "pointer",
+                      fontSize: 13,
+                      fontWeight: 600,
+                      whiteSpace: "nowrap",
                     }}
                   >
-                    Create Purchase Order
+                    + Create Purchase Order
                   </button>
                 </div>
               )}
+
+              <ProductPurchaseOrdersList purchaseOrders={purchaseOrders} suppliers={suppliers} productTitle={product.productTitle} loading={loading} />
               {showCreatePoModal && data && (
                 <CreatePurchaseOrderModal
                   // This page's supplier list doesn't carry paymentTerms (see
