@@ -96,19 +96,19 @@ export function TransferDetail({
   const [receiveModalOpen, setReceiveModalOpen] = useState(false);
   const [shipModalOpen, setShipModalOpen] = useState(false);
   const [packingSlipOpen, setPackingSlipOpen] = useState(false);
-  const [shipCarrier, setShipCarrier] = useState(transfer.carrier || "17TRACK");
+  const [shipCarrier, setShipCarrier] = useState(transfer.carrier || "");
   const [shipTrackingNumber, setShipTrackingNumber] = useState(transfer.trackingNumber || "");
   const [shipExpectedDate, setShipExpectedDate] = useState(transfer.expectedArrivalAt ? transfer.expectedArrivalAt.split("T")[0] : "");
   
   // Tracking edit states
   const [editTrackingOpen, setEditTrackingOpen] = useState(false);
-  const [trackingCarrier, setTrackingCarrier] = useState(transfer.carrier || "17TRACK");
+  const [trackingCarrier, setTrackingCarrier] = useState(transfer.carrier || "");
   const [trackingNum, setTrackingNum] = useState(transfer.trackingNumber || "");
   const [trackingUrl, setTrackingUrl] = useState(transfer.trackingUrl || "");
   const [expectedDate, setExpectedDate] = useState(transfer.expectedArrivalAt ? transfer.expectedArrivalAt.split("T")[0] : "");
 
   useEffect(() => {
-    setTrackingCarrier(transfer.carrier || "17TRACK");
+    setTrackingCarrier(transfer.carrier || "");
     setTrackingNum(transfer.trackingNumber || "");
     setTrackingUrl(transfer.trackingUrl || "");
     setExpectedDate(transfer.expectedArrivalAt ? transfer.expectedArrivalAt.split("T")[0] : "");
@@ -539,7 +539,7 @@ export function TransferDetail({
                           border: "1px solid #e2e8f0",
                         }}
                       >
-                        📦 {transfer.carrier || "17TRACK"}
+                        📦 {transfer.carrier ? transfer.carrier.replace(/\s*\(Universal.*?\)/, "") : "17TRACK"}
                       </span>
                     </div>
                     {transfer.expectedArrivalAt && (
@@ -592,7 +592,7 @@ export function TransferDetail({
                     boxShadow: "0 1px 2px rgba(37,99,235,0.05)",
                   }}
                 >
-                  Track via {transfer.carrier || "17TRACK"} ↗
+                  Track via {transfer.carrier ? transfer.carrier.replace(/\s*\(Universal.*?\)/, "") : "17TRACK"} ↗
                 </a>
               )}
 

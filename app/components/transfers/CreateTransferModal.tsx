@@ -78,7 +78,7 @@ type TransferLineState = {
 };
 
 const CARRIERS = [
-  { value: "17track", label: "17TRACK (Universal / Auto-detect)" },
+  { value: "", label: "None / Not Assigned" },
   { value: "yunexpress", label: "YunExpress" },
   { value: "4px", label: "4PX Express" },
   { value: "cainiao", label: "Cainiao Global" },
@@ -87,6 +87,7 @@ const CARRIERS = [
   { value: "fedex", label: "FedEx" },
   { value: "ups", label: "UPS" },
   { value: "usps", label: "USPS" },
+  { value: "17track", label: "17TRACK" },
   { value: "custom", label: "Other / Custom Carrier" },
 ];
 
@@ -160,7 +161,7 @@ export function CreateTransferModal({
 
   const originLocName = locations.find((l) => l.id === originLocationId)?.name || "Origin Location";
 
-  const [carrier, setCarrier] = useState<string>("17track");
+  const [carrier, setCarrier] = useState<string>("");
   const [customCarrier, setCustomCarrier] = useState<string>("");
   const [trackingNumber, setTrackingNumber] = useState<string>("");
   const [expectedArrivalAt, setExpectedArrivalAt] = useState<string>("");
@@ -409,7 +410,11 @@ export function CreateTransferModal({
 
     const originLoc = locations.find((l) => l.id === originLocationId);
     const destLoc = locations.find((l) => l.id === destinationLocationId);
-    const finalCarrier = carrier === "custom" ? customCarrier.trim() : (CARRIERS.find((c) => c.value === carrier)?.label || carrier);
+    const finalCarrier = !carrier
+      ? null
+      : carrier === "custom"
+      ? customCarrier.trim() || null
+      : (CARRIERS.find((c) => c.value === carrier)?.label || carrier);
 
     const payload = {
       transferType: transferMode === "orders" ? "order_based" : "product_based",

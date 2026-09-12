@@ -49,6 +49,19 @@ export function TransferPackingSlipModal({
       })
     : null;
 
+  const hasCustomCarrier = Boolean(
+    transfer.carrier &&
+    transfer.carrier.trim() !== "" &&
+    !transfer.carrier.toLowerCase().includes("auto-detect") &&
+    transfer.carrier.trim().toLowerCase() !== "17track"
+  );
+
+  const displayCarrier = hasCustomCarrier
+    ? transfer.carrier
+    : transfer.trackingNumber
+    ? (transfer.carrier?.replace(/\s*\(Universal.*?\)/, "") || "17TRACK")
+    : "Not assigned";
+
   function handlePrint() {
     const printArea = document.getElementById("stockly-transfer-packing-slip-area");
     if (!printArea) {
@@ -421,8 +434,14 @@ export function TransferPackingSlipModal({
               <div style={{ fontSize: 10.5, fontWeight: 700, color: "#64748b", textTransform: "uppercase", marginBottom: 3 }}>
                 Logistics &amp; Carrier
               </div>
-              <div style={{ fontSize: 13, fontWeight: 600, color: "#0f172a" }}>
-                {transfer.carrier || "Standard Freight"}
+              <div
+                style={{
+                  fontSize: 13,
+                  fontWeight: 600,
+                  color: displayCarrier === "Not assigned" ? "#64748b" : "#0f172a",
+                }}
+              >
+                {displayCarrier}
               </div>
               {transfer.trackingNumber ? (
                 <div style={{ fontSize: 11, color: "#2563eb", marginTop: 2, fontFamily: "monospace" }}>
