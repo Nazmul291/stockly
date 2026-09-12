@@ -23,6 +23,7 @@ import { PrintBarcodeLabelsModal } from "./PrintBarcodeLabelsModal";
 import { GoodsReceiptNoteModal } from "./GoodsReceiptNoteModal";
 import { AdjustReceivedModal } from "./AdjustReceivedModal";
 import { ClaimResolutionModal, type ClaimResolutionData } from "./ClaimResolutionModal";
+import { DiscrepancyReportModal } from "./DiscrepancyReportModal";
 
 function formatMoney(n: number, curr = "USD"): string {
   const sym = curr === "EUR" ? "€" : curr === "GBP" ? "£" : curr === "JPY" || curr === "CNY" ? "¥" : curr === "BDT" ? "৳" : curr === "INR" ? "₹" : "$";
@@ -386,7 +387,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
   );
   const [rejectionEdits, setRejectionEdits] = useState<Record<string, RejectionInput>>({});
   const [activeDiscrepancyLine, setActiveDiscrepancyLine] = useState<PurchaseOrderDetailData["lineItems"][0] | null>(null);
-  const [copiedClaim, setCopiedClaim] = useState(false);
+  const [isDiscrepancyReportModalOpen, setIsDiscrepancyReportModalOpen] = useState(false);
   const [isPrintLabelsModalOpen, setIsPrintLabelsModalOpen] = useState(false);
   const [selectedGrnReceipt, setSelectedGrnReceipt] = useState<PurchaseOrderReceiptLog | null>(null);
   const [adjustingLineItem, setAdjustingLineItem] = useState<PurchaseOrderDetailData["lineItems"][0] | null>(null);
@@ -3112,24 +3113,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
 
                     <button
                       type="button"
-                      onClick={() => {
-                        const lines = po.lineItems
-                          .filter((li) => (li.quantityRejected ?? 0) > 0)
-                          .map((li) => {
-                            const parts = [];
-                            if ((li.quantityDamaged ?? 0) > 0) parts.push(`${li.quantityDamaged} Damaged in transit`);
-                            if ((li.quantityDefective ?? 0) > 0) parts.push(`${li.quantityDefective} Defective (QC Failed)`);
-                            if ((li.quantityWrongItem ?? 0) > 0) parts.push(`${li.quantityWrongItem} Wrong Item Sent`);
-                            if ((li.quantityMissing ?? 0) > 0) parts.push(`${li.quantityMissing} Missing / Shortage`);
-                            return `• ${li.productTitle ?? "Product"} (SKU: ${li.sku ?? "—"}): Ordered ${li.quantityOrdered}, Accepted ${li.quantityReceived}, Issues: ${parts.join(", ")}${li.rejectionNote ? ` | Note: ${li.rejectionNote}` : ""}`;
-                          })
-                          .join("\n");
-
-                        const claimText = `DISCREPANCY & REJECTION INSPECTION REPORT\nPurchase Order: #${po.poNumber}\nVendor/Supplier: ${po.supplier?.name ?? po.platformName ?? "Supplier"}\nDate: ${new Date().toLocaleDateString()}\n\nItem Discrepancies:\n${lines}\n\nPlease issue a credit note, refund, or replacement shipment for the rejected items.`;
-                        navigator.clipboard.writeText(claimText);
-                        setCopiedClaim(true);
-                        setTimeout(() => setCopiedClaim(false), 3000);
-                      }}
+                      onClick={() => setIsDiscrepancyReportModalOpen(true)}
                       style={{
                         padding: "6px 12px",
                         background: "#ffffff",
@@ -3144,7 +3128,8 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                         gap: 5,
                       }}
                     >
-                      <span>{copiedClaim ? "✓ Copied Claim Report!" : "📋 Copy Supplier Claim Report"}</span>
+                      <span>📄</span>
+                      <span>View Report</span>
                     </button>
                   </div>
                 </div>
@@ -3689,6 +3674,15 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
           estimatedLossAmount={po.lineItems.reduce((sum, li) => sum + (li.quantityRejected ?? 0) * (li.unitCost ?? 0), 0)}
           currency={po.currency ?? "USD"}
           existingResolution={po.claimResolution}
+        />
+      )}
+
+      {/* Discrepancy & Inspection Claim Report Modal */}
+      {isDiscrepancyReportModalOpen && (
+        <DiscrepancyReportModal
+          isOpen={isDiscrepancyReportModalOpen}
+          onClose={() => setIsDiscrepancyReportModalOpen(false)}
+          po={po}
         />
       )}
 

@@ -5,7 +5,7 @@ import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
 import { getCachedSession, getCachedShopAddress, getCachedShopEmail, getCachedShopName, invalidateShopCache } from "../lib/shop-cache.server";
 import { canUseFeature } from "../lib/plan-limits";
-import { sendPurchaseOrderEmail, sendDiscrepancyClaimEmail } from "../lib/notifications";
+import { sendPurchaseOrderEmail, sendDiscrepancyClaimEmail, sendFullDiscrepancyReportEmail } from "../lib/notifications";
 import { receivePurchaseOrderItems, getVariantLocationsForPicker, getVariantPricing, type VariantLocationLevel, sanitizeQuantity, sanitizeUnitCost, adjustPurchaseOrderLineReceipt, receivePurchaseOrderReplacements } from "../lib/purchase-order.server";
 import { PurchaseOrderDetail, type PurchaseOrderDetailData } from "../components/purchase-orders/PurchaseOrderDetail";
 import { canReceive as canReceiveStatus, canSendToSupplier } from "../lib/purchase-order-status";
@@ -581,6 +581,25 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to process discrepancy claim email.";
+      return { success: false as const, error: message };
+    }
+  }
+
+  if (intent === "send_full_discrepancy_report") {
+    try {
+      const customNote = (form.get("customNote") as string) || undefined;
+      const res = await sendFullDiscrepancyReportEmail(shop, id, { customNote });
+      if (res.success) {
+        return {
+          success: true as const,
+          intent,
+          message: `Discrepancy claim report sent successfully to ${res.recipientEmail}!`,
+        };
+      } else {
+        return { success: false as const, error: res.error || "Failed to send discrepancy report email to supplier." };
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to process discrepancy report email.";
       return { success: false as const, error: message };
     }
   }

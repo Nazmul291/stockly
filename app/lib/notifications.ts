@@ -1496,3 +1496,226 @@ export async function sendDiscrepancyClaimEmail(
   }
 }
 
+export async function sendFullDiscrepancyReportEmail(
+  shop: string,
+  purchaseOrderId: string,
+  options?: { customNote?: string }
+): Promise<{ success: boolean; error?: string; recipientEmail?: string }> {
+  const [po, settings, shopIdentity] = await Promise.all([
+    prisma.purchaseOrder.findFirst({
+      where: { id: purchaseOrderId, shop },
+      include: { supplier: true, lineItems: true },
+    }),
+    prisma.storeSettings.findUnique({ where: { shop } }),
+    getShopIdentity(shop),
+  ]);
+
+  if (!po) return { success: false, error: "Purchase order not found." };
+  if (!po.supplier || po.orderType === "platform") {
+    return {
+      success: false,
+      error: "Platform purchase orders cannot be sent via supplier email. Please copy the report and submit directly through the platform.",
+    };
+  }
+  if (!po.supplier.email) {
+    return {
+      success: false,
+      error: "Supplier has no email on file. Please add an email to the supplier record.",
+    };
+  }
+
+  const discrepantLines = po.lineItems.filter(
+    (li) =>
+      (li.quantityRejected ?? 0) > 0 ||
+      (li.quantityDamaged ?? 0) > 0 ||
+      (li.quantityDefective ?? 0) > 0 ||
+      (li.quantityWrongItem ?? 0) > 0 ||
+      (li.quantityMissing ?? 0) > 0
+  );
+
+  if (discrepantLines.length === 0) {
+    return { success: false, error: "No discrepancy items recorded on this purchase order." };
+  }
+
+  const totalRejectedUnits = discrepantLines.reduce((acc, li) => acc + (li.quantityRejected ?? 0), 0);
+  const totalDamaged = discrepantLines.reduce((acc, li) => acc + (li.quantityDamaged ?? 0), 0);
+  const totalDefective = discrepantLines.reduce((acc, li) => acc + (li.quantityDefective ?? 0), 0);
+  const totalWrongItem = discrepantLines.reduce((acc, li) => acc + (li.quantityWrongItem ?? 0), 0);
+  const totalMissing = discrepantLines.reduce((acc, li) => acc + (li.quantityMissing ?? 0), 0);
+  const totalLoss = discrepantLines.reduce(
+    (acc, li) => acc + (li.quantityRejected ?? 0) * (li.unitCost ?? 0),
+    0
+  );
+
+  const storeName = settings?.brandSenderName || shopIdentity.name || shop.replace(".myshopify.com", "");
+  const replyTo = shopIdentity.email || settings?.notificationEmail || undefined;
+  const bcc = settings?.notificationEmail || undefined;
+
+  const currency = po.currency || "USD";
+  const currencySymbol =
+    currency === "EUR" ? "€" : currency === "GBP" ? "£" : currency === "JPY" || currency === "CNY" ? "¥" : currency === "BDT" ? "৳" : currency === "INR" ? "₹" : "$";
+
+  const claimResolution = (po.claimResolution as any) || {};
+  let resolutionSummary = "";
+  if (claimResolution.status === "replacement_expected") {
+    resolutionSummary = `
+      <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; padding:12px; margin:16px 0; color:#1e3a8a;">
+        <strong>Proposed Resolution:</strong> Replacement delivery of ${claimResolution.replacement?.expectedUnits ?? totalRejectedUnits} units requested.
+        ${claimResolution.resolutionNote ? `<br><span style="font-size:12.5px; color:#3b82f6;">Note: ${claimResolution.resolutionNote}</span>` : ""}
+      </div>
+    `;
+  } else if (claimResolution.status === "refund_settled") {
+    resolutionSummary = `
+      <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:6px; padding:12px; margin:16px 0; color:#166534;">
+        <strong>Settlement:</strong> ${claimResolution.refund?.type === "cash_refund" ? "Cash Refund" : "Credit Note"} (${currencySymbol}${(claimResolution.refund?.amount ?? totalLoss).toFixed(2)}).
+      </div>
+    `;
+  }
+
+  const tableRows = discrepantLines
+    .map((li) => {
+      const issues = [];
+      if ((li.quantityDamaged ?? 0) > 0) issues.push(`📦 ${li.quantityDamaged} Damaged`);
+      if ((li.quantityDefective ?? 0) > 0) issues.push(`⚠️ ${li.quantityDefective} Defective`);
+      if ((li.quantityWrongItem ?? 0) > 0) issues.push(`🔀 ${li.quantityWrongItem} Wrong Item`);
+      if ((li.quantityMissing ?? 0) > 0) issues.push(`❓ ${li.quantityMissing} Missing`);
+
+      return `
+        <tr style="border-bottom: 1px solid #e2e8f0;">
+          <td style="padding: 10px 8px; vertical-align: top;">
+            <strong style="color: #0f172a; font-size: 13px;">${li.productTitle ?? "Product"}</strong>
+            ${li.variantTitle && li.variantTitle !== "Default Title" ? `<div style="color: #64748b; font-size: 12px;">${li.variantTitle}</div>` : ""}
+            ${li.sku ? `<div style="color: #94a3b8; font-size: 11px;">SKU: ${li.sku}</div>` : ""}
+          </td>
+          <td style="padding: 10px 8px; text-align: center; vertical-align: top; font-size: 13px; color: #334155;">
+            ${li.quantityOrdered}
+          </td>
+          <td style="padding: 10px 8px; text-align: center; vertical-align: top; font-size: 13px; color: #16a34a; font-weight: 600;">
+            ${li.quantityReceived}
+          </td>
+          <td style="padding: 10px 8px; text-align: center; vertical-align: top; font-size: 13px; color: #dc2626; font-weight: 700;">
+            ${li.quantityRejected ?? 0}
+          </td>
+          <td style="padding: 10px 8px; vertical-align: top; font-size: 12px; color: #b45309;">
+            <div>${issues.join("<br>")}</div>
+            ${li.rejectionNote ? `<div style="margin-top:4px; font-style:italic; color:#64748b;">${li.rejectionNote}</div>` : ""}
+          </td>
+          <td style="padding: 10px 8px; text-align: right; vertical-align: top; font-size: 13px; color: #334155; font-weight: 600;">
+            ${currencySymbol}${((li.quantityRejected ?? 0) * (li.unitCost ?? 0)).toFixed(2)}
+          </td>
+        </tr>
+      `;
+    })
+    .join("");
+
+  const subject = `[Discrepancy Claim Report] PO #${po.poNumber} — ${totalRejectedUnits} unit${totalRejectedUnits !== 1 ? "s" : ""} discrepancy noted`;
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <meta charset="utf-8">
+        <style>
+          body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1e293b; background-color: #f8fafc; margin: 0; padding: 20px; }
+          .container { max-width: 650px; margin: 0 auto; background: #ffffff; border-radius: 8px; border: 1px solid #e2e8f0; padding: 24px; }
+          .header { border-bottom: 2px solid #e2e8f0; padding-bottom: 16px; margin-bottom: 20px; }
+          .footer { margin-top: 30px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: 12px; color: #64748b; text-align: center; }
+        </style>
+      </head>
+      <body>
+        <div class="container">
+          <div class="header">
+            <h2 style="margin:0; color:#0f172a; font-size:20px;">${storeName}</h2>
+            <p style="margin:4px 0 0 0; color:#64748b; font-size:13px;">Receiving Inspection & Discrepancy Claim Report · PO #${po.poNumber}</p>
+          </div>
+
+          <p style="font-size:14px; color:#334155;">Hello ${po.supplier.name || "Supplier Team"},</p>
+          <p style="font-size:13.5px; color:#334155; line-height:1.6;">
+            Please find below the receiving inspection discrepancy report recorded for <strong>Purchase Order #${po.poNumber}</strong> (Inspection Date: ${new Date().toLocaleDateString()}).
+          </p>
+
+          ${
+            options?.customNote
+              ? `
+            <div style="background:#f1f5f9; border-left:4px solid #3b82f6; border-radius:4px; padding:12px 14px; margin:16px 0;">
+              <strong style="font-size:12.5px; color:#1e293b;">Message from Merchant:</strong>
+              <p style="margin:4px 0 0 0; font-size:13px; color:#334155; white-space:pre-wrap;">${options.customNote}</p>
+            </div>
+          `
+              : ""
+          }
+
+          <table style="width:100%; border-collapse:collapse; margin:16px 0; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px;">
+            <tr>
+              <td style="padding:10px; text-align:center; border-right:1px solid #e2e8f0;">
+                <div style="font-size:11px; color:#64748b; font-weight:600; text-transform:uppercase;">Total Rejected</div>
+                <div style="font-size:16px; font-weight:800; color:#dc2626;">${totalRejectedUnits} units</div>
+              </td>
+              <td style="padding:10px; text-align:center; border-right:1px solid #e2e8f0;">
+                <div style="font-size:11px; color:#64748b; font-weight:600; text-transform:uppercase;">Damaged / Defective</div>
+                <div style="font-size:16px; font-weight:800; color:#b45309;">${totalDamaged + totalDefective} units</div>
+              </td>
+              <td style="padding:10px; text-align:center; border-right:1px solid #e2e8f0;">
+                <div style="font-size:11px; color:#64748b; font-weight:600; text-transform:uppercase;">Wrong / Missing</div>
+                <div style="font-size:16px; font-weight:800; color:#475569;">${totalWrongItem + totalMissing} units</div>
+              </td>
+              <td style="padding:10px; text-align:center;">
+                <div style="font-size:11px; color:#64748b; font-weight:600; text-transform:uppercase;">Financial Impact</div>
+                <div style="font-size:16px; font-weight:800; color:#0f172a;">${currencySymbol}${totalLoss.toFixed(2)}</div>
+              </td>
+            </tr>
+          </table>
+
+          ${resolutionSummary}
+
+          <table style="width:100%; border-collapse:collapse; margin:20px 0; font-size:12.5px;">
+            <thead>
+              <tr style="background:#f1f5f9; border-bottom:2px solid #cbd5e1; text-align:left;">
+                <th style="padding:8px; color:#475569; font-weight:700;">Item</th>
+                <th style="padding:8px; text-align:center; color:#475569; font-weight:700;">Ordered</th>
+                <th style="padding:8px; text-align:center; color:#475569; font-weight:700;">Accepted</th>
+                <th style="padding:8px; text-align:center; color:#dc2626; font-weight:700;">Rejected</th>
+                <th style="padding:8px; color:#475569; font-weight:700;">Discrepancy Details</th>
+                <th style="padding:8px; text-align:right; color:#475569; font-weight:700;">Est. Impact</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${tableRows}
+            </tbody>
+          </table>
+
+          <p style="font-size:13.5px; color:#334155; line-height:1.6; margin-top:20px;">
+            Please review the above discrepancies and advise on next steps (replacement shipment, credit note, or refund).
+          </p>
+
+          <div class="footer">
+            <p style="margin:0;">Sent on behalf of ${storeName} by Stockly Inventory Management.</p>
+            <p style="margin:4px 0 0 0; font-size:11px; color:#94a3b8;">
+              Official inquiries: <a href="mailto:${replyTo || 'info@nazmulcodes.org'}" style="color:#64748b;">${replyTo || 'info@nazmulcodes.org'}</a>
+            </p>
+          </div>
+        </div>
+      </body>
+    </html>
+  `;
+
+  try {
+    await sendMail({
+      from: { name: `${storeName} via Stockly`, address: FROM_ADDRESS },
+      to: po.supplier.email,
+      replyTo,
+      bcc,
+      subject,
+      html,
+      text: htmlToPlainText(html),
+    });
+    console.log(`[Notifications] Full discrepancy claim report for PO #${po.poNumber} sent to ${po.supplier.email} for ${shop}`);
+    return { success: true, recipientEmail: po.supplier.email };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Failed to send claim report email.";
+    console.error(`[Notifications] Full discrepancy claim report for PO #${po.poNumber} failed:`, err);
+    return { success: false, error: message };
+  }
+}
+
+
