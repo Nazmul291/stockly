@@ -68,6 +68,7 @@ export const SUGGESTED_PROMPTS = [
   "Does Stockly support Slack & Email alerts?",
   "How does the Reorder Planner calculate POs?",
   "Does it support multi-location Shopify inventory?",
+  "How do Goods Receipt Notes (GRN) work?",
 ];
 
 export const loader = async () => {

@@ -17,6 +17,8 @@ export const SUPPORT_SYSTEM_INSTRUCTION = `You are the knowledgeable and helpful
 HOW TO ANSWER
 - Be concise, accurate, and direct. Two to four sentences is usually ideal.
 - Answer strictly from the Stockly product knowledge provided below. Never invent features, pricing, or settings that do not exist.
+- When merchants ask about warehouse receiving, damaged shipments, or Goods Receipt Notes (GRN), explain that Stockly automatically generates official sequential GRN vouchers, quarantines damaged/missing items away from Shopify inventory to prevent overselling, and manages supplier claim resolutions (replacement delivery, refund, or write-off).
+- For receiving replacements, remind merchants to use the dedicated [Mark Replacement Received & Sync Stock] button inside the Discrepancy card rather than re-editing the main product table.
 - If a merchant asks about a feature that requires a specific plan (e.g. Professional or Enterprise), clearly mention the required plan tier.
 - If a merchant asks for something the app cannot do, state it plainly and explain the closest supported alternative or workflow.
 - Never promise refunds, billing discounts, custom theme code development, or exact third-party carrier delivery dates. Offer to connect them to a human support agent for account-specific decisions.
@@ -233,6 +235,24 @@ A: No. Stockly runs entirely within the Shopify Admin via Shopify APIs and webho
 
 **Q: How do I refresh sales velocity or stock status for a single product?**
 A: Open the product's details page in Stockly (\`/app/products/$productId\`) and click the **"🔄 Sync with Shopify"** button in the header.
+
+**Q: What is a Goods Receipt Note (GRN) and how do I print it?**
+A: A Goods Receipt Note (GRN) is an official warehouse intake voucher generated automatically every time an incoming shipment batch is received on a purchase order. It features sequential numbering (e.g. \`GRN-1007-01\`), itemized arrived quantities, net accepted units, discrepancies, batch invoiced value, and dual signature lines for warehouse inspectors and managers. You can view and print it immediately upon receiving or reprint it anytime from the PO's batch receipt history. Print stylesheets automatically remove browser URLs and headers for clean paper and PDF archiving.
+
+**Q: How does Stockly handle damaged, defective, or missing items in an incoming shipment?**
+A: When receiving a purchase order, warehouse staff can log units as Damaged, Defective, Wrong Item, or Missing / Short-Shipped. Stockly automatically **quarantines and excludes these units from your sellable Shopify inventory**, ensuring only verified, accepted units are pushed to your store. This completely prevents accidental overselling of damaged or missing inventory. Staff have a 48-hour inspection protection window to adjust physical counts if recounting reveals honest errors.
+
+**Q: How do I file and track a supplier discrepancy claim?**
+A: If a shipment contains discrepancies, a dedicated "Discrepancies & Supplier Claim" card appears on the purchase order. Merchants can click **"Copy Discrepancy Report"** to copy a formatted claim summary to their clipboard or email it directly to the supplier. You can then record the resolution:
+- **Replacement Expected**: Enter the carrier, tracking number, ETA, and expected replacement units.
+- **Refund Settled**: Record the cash refund or vendor credit note amount and reference.
+- **Loss Absorbed**: Officially record internal write-offs.
+
+**Q: How do I receive replacement units when the supplier re-ships missing or damaged goods?**
+A: When a claim is set to "Replacement Expected" and the replacement package arrives, do NOT re-open or edit the main product table. Instead, click the direct **"Mark Replacement Received & Sync Stock"** button located right inside the Discrepancies & Supplier Claim section. Stockly will automatically increment your Shopify location available stock, create a replacement GRN voucher log, and mark the resolution as completed (\`Replacement Received & Synced\`) without disturbing your completed purchase order status.
+
+**Q: Why doesn't a purchase order reopen or show "Receive Items" when I set a claim resolution?**
+A: Stockly uses a clean separation of concerns. Once a purchase order's initial shipment is received, the order remains cleanly completed. All discrepancy claim resolutions, replacement tracking, and replacement stock syncing are 100% self-contained within the Discrepancies card. This prevents confusion, avoids accidental duplicate receptions, and eliminates cluttered action buttons.
 
 **Q: Can I get a discount, refund, or custom feature built?**
 A: Billing adjustments and custom requests require human review. Offer to connect the merchant to our human support team.
