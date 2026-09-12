@@ -2949,6 +2949,7 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
             const claimStatus = po.claimResolution?.status || "pending";
             const isReplacementDone = claimStatus === "replacement_expected" && po.claimResolution?.replacement?.status === "fully_received";
             const hasResolution = po.claimResolution?.status && po.claimResolution.status !== "pending";
+            const isResolutionCompleted = isReplacementDone || claimStatus === "refund_settled" || claimStatus === "loss_absorbed";
 
             return (
               <>
@@ -3054,85 +3055,87 @@ export function PurchaseOrderDetail({ po, buyer }: { po: PurchaseOrderDetailData
                     </p>
                   </div>
 
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    {/* Direct Inbound Receive Replacement Button */}
-                    {claimStatus === "replacement_expected" && !isReplacementDone && (
+                  {!isResolutionCompleted && (
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      {/* Direct Inbound Receive Replacement Button */}
+                      {claimStatus === "replacement_expected" && !isReplacementDone && (
+                        <button
+                          type="button"
+                          disabled={actionFetcher.state !== "idle"}
+                          onClick={() => {
+                            const units = po.claimResolution?.replacement?.expectedUnits ?? totalRejectedInPo;
+                            if (window.confirm(`Mark ${units} replacement units as arrived and sync directly into Shopify stock?`)) {
+                              actionFetcher.submit({ intent: "receive_replacement" }, { method: "post" });
+                            }
+                          }}
+                          style={{
+                            padding: "6px 14px",
+                            background: "#16a34a",
+                            border: "none",
+                            borderRadius: 6,
+                            color: "#ffffff",
+                            fontSize: 12.5,
+                            fontWeight: 700,
+                            cursor: actionFetcher.state !== "idle" ? "not-allowed" : "pointer",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 6,
+                            boxShadow: "0 1px 2px rgba(22, 163, 74, 0.25)",
+                          }}
+                        >
+                          <span>📦</span>
+                          <span>
+                            {actionFetcher.state !== "idle" && actionFetcher.formData?.get("intent") === "receive_replacement"
+                              ? "Syncing Stock…"
+                              : "Mark Replacement Received & Sync Stock"}
+                          </span>
+                        </button>
+                      )}
+
                       <button
                         type="button"
-                        disabled={actionFetcher.state !== "idle"}
-                        onClick={() => {
-                          const units = po.claimResolution?.replacement?.expectedUnits ?? totalRejectedInPo;
-                          if (window.confirm(`Mark ${units} replacement units as arrived and sync directly into Shopify stock?`)) {
-                            actionFetcher.submit({ intent: "receive_replacement" }, { method: "post" });
-                          }
-                        }}
+                        onClick={() => setIsClaimResolutionModalOpen(true)}
                         style={{
-                          padding: "6px 14px",
-                          background: "#16a34a",
+                          padding: "6px 12px",
+                          background: "#2563eb",
                           border: "none",
                           borderRadius: 6,
                           color: "#ffffff",
                           fontSize: 12.5,
-                          fontWeight: 700,
-                          cursor: actionFetcher.state !== "idle" ? "not-allowed" : "pointer",
+                          fontWeight: 600,
+                          cursor: "pointer",
                           display: "inline-flex",
                           alignItems: "center",
-                          gap: 6,
-                          boxShadow: "0 1px 2px rgba(22, 163, 74, 0.25)",
+                          gap: 5,
+                          boxShadow: "0 1px 2px rgba(37, 99, 235, 0.2)",
                         }}
                       >
-                        <span>📦</span>
-                        <span>
-                          {actionFetcher.state !== "idle" && actionFetcher.formData?.get("intent") === "receive_replacement"
-                            ? "Syncing Stock…"
-                            : "Mark Replacement Received & Sync Stock"}
-                        </span>
+                        <span>⚙️</span>
+                        <span>{hasResolution ? "Update Resolution" : "Claim Resolution"}</span>
                       </button>
-                    )}
 
-                    <button
-                      type="button"
-                      onClick={() => setIsClaimResolutionModalOpen(true)}
-                      style={{
-                        padding: "6px 12px",
-                        background: "#2563eb",
-                        border: "none",
-                        borderRadius: 6,
-                        color: "#ffffff",
-                        fontSize: 12.5,
-                        fontWeight: 600,
-                        cursor: "pointer",
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: 5,
-                        boxShadow: "0 1px 2px rgba(37, 99, 235, 0.2)",
-                      }}
-                    >
-                      <span>⚙️</span>
-                      <span>{hasResolution ? "Update Resolution" : "Claim Resolution"}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setIsDiscrepancyReportModalOpen(true)}
-                      style={{
-                        padding: "6px 12px",
-                        background: "#ffffff",
-                        border: "1px solid #d97706",
-                        borderRadius: 6,
-                        color: "#92400e",
-                        fontSize: 12.5,
-                        fontWeight: 600,
-                        cursor: "pointer",
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: 5,
-                      }}
-                    >
-                      <span>📄</span>
-                      <span>View Report</span>
-                    </button>
-                  </div>
+                      <button
+                        type="button"
+                        onClick={() => setIsDiscrepancyReportModalOpen(true)}
+                        style={{
+                          padding: "6px 12px",
+                          background: "#ffffff",
+                          border: "1px solid #d97706",
+                          borderRadius: 6,
+                          color: "#92400e",
+                          fontSize: 12.5,
+                          fontWeight: 600,
+                          cursor: "pointer",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 5,
+                        }}
+                      >
+                        <span>📄</span>
+                        <span>View Report</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {/* Claim Detail Strip */}
