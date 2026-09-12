@@ -52,6 +52,7 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
   return [
     { title: TITLE },
     { name: "description", content: DESCRIPTION },
+    { name: "naver-site-verification", content: "" },
     { tagName: "link", rel: "canonical", href: appUrl },
     { property: "og:type", content: "website" },
     { property: "og:title", content: TITLE },
