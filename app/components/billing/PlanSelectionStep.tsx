@@ -66,7 +66,7 @@ export function PlanSelectionStep({
                   <div>✓ Unlimited products & suppliers</div>
                   <div>✓ Smart Reorder Planner & AI forecasts</div>
                   <div>✓ Instant Slack, Klaviyo & Webhooks</div>
-                  <div>✓ 7-Day extra trial if you upgrade later</div>
+                  <div>✓ {TRIAL_DAYS}-Day extra trial if you upgrade later</div>
                 </div>
               </div>
 
