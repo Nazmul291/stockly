@@ -1,12 +1,15 @@
 import prisma from "../db.server";
 import type { AdminApiContext } from "@shopify/shopify-app-react-router/server";
 import { syncState } from "./sync-state.server";
+import { computeKinematicMetrics } from "./kinematic-forecast";
+import { gapFillDailySales } from "./sales-history.server";
 
 type OrdersQueryResponse = {
   data?: {
     orders: {
       edges: Array<{
         node: {
+          createdAt?: string;
           lineItems: {
             edges: Array<{ node: { quantity: number; product: { legacyResourceId: string } | null } }>;
           } | null;
@@ -23,6 +26,7 @@ const ORDERS_QUERY = `
     orders(first: 250, query: $query, after: $after) {
       edges {
         node {
+          createdAt
           lineItems(first: 100) {
             edges {
               node {
@@ -42,9 +46,9 @@ const WINDOW_DAYS = 30;
 const MAX_ORDERS = 2000;
 
 /**
- * Fetches the last 30 days of orders from Shopify and returns a map of
- * productId → average units sold per day.  Caps at MAX_ORDERS to avoid
- * runaway GraphQL cost on large stores.
+ * Fetches the last 30 days of orders from Shopify and computes the AI projected
+ * kinematic velocity (dynamicVelocity) for each product. This serves as the
+ * single source of truth across the entire app.
  */
 export async function calcSalesVelocity(
   admin: AdminApiContext,
@@ -52,7 +56,7 @@ export async function calcSalesVelocity(
   const since = new Date(Date.now() - WINDOW_DAYS * 24 * 60 * 60 * 1000);
   const queryStr = `created_at:>'${since.toISOString()}' -status:cancelled`;
 
-  const unitsSold = new Map<string, number>();
+  const unitsByDateByProduct = new Map<string, Map<string, number>>();
   let cursor: string | null = null;
   let total = 0;
 
@@ -72,10 +76,16 @@ export async function calcSalesVelocity(
     if (!page) break;
 
     for (const { node: order } of page.edges) {
+      const dateStr = order.createdAt ? order.createdAt.slice(0, 10) : "";
       for (const { node: item } of order.lineItems?.edges ?? []) {
         const pid: string | undefined = item.product?.legacyResourceId;
         if (pid && item.quantity > 0) {
-          unitsSold.set(pid, (unitsSold.get(pid) ?? 0) + item.quantity);
+          let dateMap = unitsByDateByProduct.get(pid);
+          if (!dateMap) {
+            dateMap = new Map<string, number>();
+            unitsByDateByProduct.set(pid, dateMap);
+          }
+          dateMap.set(dateStr, (dateMap.get(dateStr) ?? 0) + item.quantity);
         }
       }
       total++;
@@ -86,8 +96,11 @@ export async function calcSalesVelocity(
   }
 
   const velocity = new Map<string, number>();
-  for (const [pid, units] of unitsSold) {
-    velocity.set(pid, units / WINDOW_DAYS);
+  for (const [pid, dateMap] of unitsByDateByProduct) {
+    const daily = gapFillDailySales(dateMap, WINDOW_DAYS);
+    const dailyUnits = daily.map((d) => d.units);
+    const metrics = computeKinematicMetrics(dailyUnits, 0);
+    velocity.set(pid, metrics.dynamicVelocity);
   }
   return velocity;
 }

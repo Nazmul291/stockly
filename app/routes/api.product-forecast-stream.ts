@@ -97,17 +97,6 @@ export const loader = ({ request }: LoaderFunctionArgs) => {
     const salesHistory = await getProductSalesHistory(admin, productId, HISTORY_DAYS);
     const { history, forecast, stockOutDate } = buildForecastCurves(currentQuantity, avgDailySales, salesHistory);
 
-    // Dynamic Reorder By Date calculation: Today + Math.max(0, Days Left - Lead Time)
-    const hasVelocity = avgDailySales !== null && avgDailySales > 0;
-    const stockOutDays = hasVelocity ? computeStockOutDays(currentQuantity, avgDailySales) : null;
-    const orderByDate = (() => {
-      if (stockOutDays === null) return null;
-      const daysUntilOrder = Math.max(0, stockOutDays - leadTimeDays);
-      const d = new Date();
-      d.setDate(d.getDate() + daysUntilOrder);
-      return d.toISOString().slice(0, 10);
-    })();
-
     // Compute AI Demand Prediction & Seasonality Classification
     const dailySalesLast30d = salesHistory.map((s) => s.units);
     const productSalesData: ProductSalesData = {
@@ -127,8 +116,37 @@ export const loader = ({ request }: LoaderFunctionArgs) => {
 
     const aiPrediction = aiMap.get(productId) ?? null;
 
-    // The canonical sales velocity (avgDailySales) is strictly the 30-day historical order velocity
-    // (or manualDailySales). It must NEVER be overwritten in the database by kinematic forward projections.
+    // AI Projected Dynamic Velocity and Stockout Days are the immutable single source of truth
+    const hasManual = rows[0].manualDailySales !== null && rows[0].manualDailySales !== undefined;
+    const effectiveVelocity = hasManual ? rows[0].manualDailySales : (aiPrediction?.dynamicVelocity ?? avgDailySales);
+    const effectiveStockoutDays = hasManual
+      ? (effectiveVelocity ? computeStockOutDays(currentQuantity, effectiveVelocity) : null)
+      : (aiPrediction?.predictedStockoutDays ?? (effectiveVelocity ? computeStockOutDays(currentQuantity, effectiveVelocity) : null));
+
+    // Dynamic Reorder By Date calculation: Today + Math.max(0, Days Left - Lead Time)
+    const orderByDate = (() => {
+      if (effectiveStockoutDays === null || effectiveStockoutDays === undefined) return null;
+      const daysUntilOrder = Math.max(0, effectiveStockoutDays - leadTimeDays);
+      const d = new Date();
+      d.setDate(d.getDate() + daysUntilOrder);
+      return d.toISOString().slice(0, 10);
+    })();
+
+    // Persist the AI projected dynamic velocity as the single source of truth in the DB
+    // so the Products table, rollups, and subsequent loads display the exact same numbers
+    if (aiPrediction && !hasManual) {
+      await prisma.inventoryTracking.updateMany({
+        where: { shop, productId: BigInt(productId) },
+        data: {
+          avgDailySales: aiPrediction.dynamicVelocity,
+          stockOutDays: effectiveStockoutDays,
+          velocityUpdatedAt: new Date(),
+        },
+      }).catch((err) => {
+        console.error("[api.product-forecast-stream] Failed to persist AI velocity to DB:", err);
+      });
+    }
+
     const result: ForecastStreamResult = {
       history,
       forecast,
@@ -136,7 +154,7 @@ export const loader = ({ request }: LoaderFunctionArgs) => {
       orderByDate,
       leadTimeDays,
       currentQuantity,
-      avgDailySales,
+      avgDailySales: effectiveVelocity,
       aiPrediction,
       seasonality,
     };

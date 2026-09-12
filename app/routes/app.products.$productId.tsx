@@ -444,6 +444,7 @@ function ProductDetailContent({ plan }: { plan: string | null }) {
 
   const effectiveReorderQty = streamForecast?.aiPrediction?.recommendedReorderQty ?? data?.demandForecast?.recommendedQuantity ?? 0;
   const effectiveLeadTime = streamForecast?.leadTimeDays ?? data?.demandForecast?.leadTimeDays ?? 7;
+  const effectiveSalesVelocity = streamForecast?.aiPrediction?.dynamicVelocity ?? streamForecast?.avgDailySales ?? product.avgDailySales;
   const effectiveDaysLeft = streamForecast?.aiPrediction?.predictedStockoutDays ?? product.stockOutDays;
   const effectiveOrderByDate = streamForecast?.orderByDate ?? (() => {
     if (effectiveDaysLeft !== null && effectiveDaysLeft !== undefined) {
@@ -542,6 +543,8 @@ function ProductDetailContent({ plan }: { plan: string | null }) {
             onOpenAiSupplierModal={canManageSupplier ? () => setShowAiSupplierModal(true) : undefined}
             onSyncProduct={handleSyncProduct}
             isSyncing={isSyncing}
+            effectiveSalesVelocity={effectiveSalesVelocity}
+            effectiveStockOutDays={effectiveDaysLeft}
           />
         </s-section>
 
