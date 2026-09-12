@@ -24,7 +24,7 @@ import { CreatePurchaseOrderModal, type CandidateRow } from "../components/purch
 import { ProductTransfersSection } from "../components/products/ProductTransfersSection";
 import { CreateTransferModal, type ProductCandidate } from "../components/transfers/CreateTransferModal";
 import { AiSupplierExtractorModal } from "../components/suppliers/AiSupplierExtractorModal";
-import { DemandForecastSection, formatShortDate } from "../components/products/DemandForecastSection";
+import { DemandForecastSection, formatShortDate, type ForecastStreamData } from "../components/products/DemandForecastSection";
 import type { ProductRow } from "../components/products/ProductEditModal";
 
 // Only the auth check + plan lookup block the response — hands off to
@@ -438,8 +438,14 @@ function ProductDetailContent({ plan }: { plan: string | null }) {
   const [showCreatePoModal, setShowCreatePoModal] = useState(() => searchParams.get("openPO") === "1");
   const [showCreateTransferModal, setShowCreateTransferModal] = useState(false);
   const [showAiSupplierModal, setShowAiSupplierModal] = useState(false);
+  const [streamForecast, setStreamForecast] = useState<ForecastStreamData | null>(null);
   const addPurchaseOrder = useProductDetailStore((s) => s.addPurchaseOrder);
   const bumpLiveEvents = useLiveEventsStore((s) => s.bump);
+
+  const effectiveVelocity = streamForecast?.aiPrediction?.dynamicVelocity ?? data?.demandForecast?.avgDailySales ?? product.avgDailySales;
+  const effectiveReorderQty = streamForecast?.aiPrediction?.recommendedReorderQty ?? data?.demandForecast?.recommendedQuantity ?? 0;
+  const effectiveStockoutDays = streamForecast?.aiPrediction?.predictedStockoutDays ?? data?.demandForecast?.stockOutDays ?? product.stockOutDays;
+  const effectiveOrderByDate = streamForecast?.aiPrediction ? (streamForecast.stockOutDate || data?.demandForecast?.orderByDate) : data?.demandForecast?.orderByDate;
 
   const syncFetcher = useFetcher<{ success: boolean; message?: string; error?: string }>();
   const isSyncing = syncFetcher.state !== "idle";
@@ -476,26 +482,30 @@ function ProductDetailContent({ plan }: { plan: string | null }) {
     [data],
   );
   const poRows: CandidateRow[] = useMemo(
-    () => (data?.variantsForPo ?? []).map((v) => ({
-      productId: data!.product.productId,
-      variantId: v.variantId,
-      productTitle: data!.product.productTitle,
-      variantTitle: v.variantTitle,
-      sku: v.sku,
-      imageUrl: data!.product.imageUrl,
-      imageAlt: data!.product.imageAlt,
-      currentQuantity: v.currentQuantity,
-      suggestedQuantity: v.suggestedQuantity,
-      unitCost: v.unitCost,
-      lastUnitCost: v.lastUnitCost ?? null,
-      price: v.price,
-      compareAtPrice: v.compareAtPrice,
-      supplierUrl: data!.product.supplierUrl ?? null,
-      lastOrderType: data!.product.lastOrderType ?? (data!.product.supplierUrl ? "platform" : "direct"),
-      lastPlatformName: data!.product.lastPlatformName ?? null,
-      lastCurrency: v.lastCurrency ?? data!.product.lastCurrency ?? null,
-    })),
-    [data],
+    () => (data?.variantsForPo ?? []).map((v) => {
+      const isSingleVariant = (data?.variantsForPo ?? []).length === 1;
+      const suggestedQuantity = (isSingleVariant && effectiveReorderQty > 0) ? effectiveReorderQty : v.suggestedQuantity;
+      return {
+        productId: data!.product.productId,
+        variantId: v.variantId,
+        productTitle: data!.product.productTitle,
+        variantTitle: v.variantTitle,
+        sku: v.sku,
+        imageUrl: data!.product.imageUrl,
+        imageAlt: data!.product.imageAlt,
+        currentQuantity: v.currentQuantity,
+        suggestedQuantity,
+        unitCost: v.unitCost,
+        lastUnitCost: v.lastUnitCost ?? null,
+        price: v.price,
+        compareAtPrice: v.compareAtPrice,
+        supplierUrl: data!.product.supplierUrl ?? null,
+        lastOrderType: data!.product.lastOrderType ?? (data!.product.supplierUrl ? "platform" : "direct"),
+        lastPlatformName: data!.product.lastPlatformName ?? null,
+        lastCurrency: v.lastCurrency ?? data!.product.lastCurrency ?? null,
+      };
+    }),
+    [data, effectiveReorderQty],
   );
 
   const transferCandidates: ProductCandidate[] = useMemo(
@@ -521,6 +531,8 @@ function ProductDetailContent({ plan }: { plan: string | null }) {
           <ProductDetailHeader
             product={product}
             loading={loading}
+            effectiveSalesVelocity={effectiveVelocity}
+            effectiveStockOutDays={effectiveStockoutDays}
             onOpenAiSupplierModal={canManageSupplier ? () => setShowAiSupplierModal(true) : undefined}
             onSyncProduct={handleSyncProduct}
             isSyncing={isSyncing}
@@ -531,12 +543,13 @@ function ProductDetailContent({ plan }: { plan: string | null }) {
         <DemandForecastSection
           productId={product.productId}
           demandForecast={data?.demandForecast ?? null}
+          onForecastLoaded={setStreamForecast}
         />
 
         {canManageSupplier ? (
           <s-section heading="Purchase Orders">
             <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-              {data?.demandForecast && data.demandForecast.recommendedQuantity > 0 && (
+              {effectiveReorderQty > 0 && (
                 <div
                   style={{
                     background: "linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%)",
@@ -576,8 +589,8 @@ function ProductDetailContent({ plan }: { plan: string | null }) {
                         </span>
                       </div>
                       <p style={{ margin: "2px 0 0", fontSize: 13, color: "#1e40af", lineHeight: 1.4 }}>
-                        Place a purchase order for <strong>{data.demandForecast.recommendedQuantity} unit{data.demandForecast.recommendedQuantity === 1 ? "" : "s"}</strong>
-                        {data.demandForecast.orderByDate ? <> by <strong>{formatShortDate(data.demandForecast.orderByDate)}</strong></> : ""} to avoid a stockout.
+                        Place a purchase order for <strong>{effectiveReorderQty} unit{effectiveReorderQty === 1 ? "" : "s"}</strong>
+                        {effectiveOrderByDate ? <> by <strong>{formatShortDate(effectiveOrderByDate)}</strong></> : ""} to avoid a stockout.
                       </p>
                     </div>
                   </div>

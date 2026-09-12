@@ -173,7 +173,7 @@ export const INVENTORY_ADJUST_MUTATION = `
 
 /**
  * Adjusts available quantity of an inventory item at a specific location by delta (+/-).
- * Uses official Shopify inventoryAdjustQuantities mutation.
+ * Uses official Shopify inventoryAdjustQuantities mutation with mandatory changeFromQuantity.
  */
 export async function adjustInventoryQuantity(
   admin: AdminApiContext,
@@ -181,8 +181,45 @@ export async function adjustInventoryQuantity(
   locationId: string,
   delta: number,
   reason = "correction",
+  changeFromQuantity?: number | null,
 ): Promise<{ userErrors: string[] }> {
   if (delta === 0) return { userErrors: [] };
+
+  const cleanItemId = inventoryItemId.startsWith("gid://") ? inventoryItemId : `gid://shopify/InventoryItem/${inventoryItemId}`;
+  const cleanLocId = locationId.startsWith("gid://") ? locationId : `gid://shopify/Location/${locationId}`;
+
+  let currentQty = changeFromQuantity;
+
+  // If changeFromQuantity is not provided, fetch current available quantity for this item at this location
+  if (currentQty == null) {
+    try {
+      const query = `
+        query getInventoryLevel($id: ID!) {
+          inventoryItem(id: $id) {
+            inventoryLevels(first: 20) {
+              edges {
+                node {
+                  location { id }
+                  quantities(names: ["available"]) { name quantity }
+                }
+              }
+            }
+          }
+        }
+      `;
+      const fetchRes = await admin.graphql(query, { variables: { id: cleanItemId } });
+      const fetchJson: any = await fetchRes.json();
+      const edges = fetchJson.data?.inventoryItem?.inventoryLevels?.edges ?? [];
+      for (const edge of edges) {
+        if (edge.node?.location?.id === cleanLocId) {
+          currentQty = edge.node?.quantities?.[0]?.quantity ?? 0;
+          break;
+        }
+      }
+    } catch {
+      currentQty = 0;
+    }
+  }
 
   const res = await admin.graphql(INVENTORY_ADJUST_MUTATION, {
     variables: {
@@ -191,9 +228,10 @@ export async function adjustInventoryQuantity(
         reason,
         changes: [
           {
-            inventoryItemId: inventoryItemId.startsWith("gid://") ? inventoryItemId : `gid://shopify/InventoryItem/${inventoryItemId}`,
-            locationId: locationId.startsWith("gid://") ? locationId : `gid://shopify/Location/${locationId}`,
+            inventoryItemId: cleanItemId,
+            locationId: cleanLocId,
             delta,
+            changeFromQuantity: currentQty ?? 0,
           },
         ],
       },

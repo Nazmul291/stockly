@@ -109,12 +109,26 @@ export const loader = ({ request }: LoaderFunctionArgs) => {
 
     const aiPrediction = aiMap.get(productId) ?? null;
 
+    // Harmonize database InventoryTracking with the refined Kinematic/AI dynamic velocity
+    if (aiPrediction && !rows[0].manualDailySales) {
+      await prisma.inventoryTracking.updateMany({
+        where: { shop, productId: BigInt(productId) },
+        data: {
+          avgDailySales: aiPrediction.dynamicVelocity,
+          stockOutDays: aiPrediction.predictedStockoutDays,
+          velocityUpdatedAt: new Date(),
+        },
+      }).catch(() => {});
+    }
+
+    const effectiveVelocity = aiPrediction ? aiPrediction.dynamicVelocity : avgDailySales;
+
     const result: ForecastStreamResult = {
       history,
       forecast,
       stockOutDate,
       currentQuantity,
-      avgDailySales,
+      avgDailySales: effectiveVelocity,
       aiPrediction,
       seasonality,
     };

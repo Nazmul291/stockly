@@ -1,4 +1,4 @@
-import { useState, useRef, type ReactNode } from "react";
+import { useState, useRef, useEffect, type ReactNode } from "react";
 import { useSSEData } from "../../hooks/use-sse-data";
 import { SalesVelocityBadge } from "./SalesVelocityBadge";
 import { StockOutBadge } from "./StockOutBadge";
@@ -26,7 +26,7 @@ type SeasonalityInfo = {
   reason: string;
 };
 
-type ForecastStreamData = {
+export type ForecastStreamData = {
   history: ForecastPoint[];
   forecast: ForecastPoint[];
   stockOutDate: string | null;
@@ -331,13 +331,21 @@ function PatternPill({ pattern, safetyBuffer }: { pattern?: AIPrediction["patter
 export function DemandForecastSection({
   productId,
   demandForecast,
+  onForecastLoaded,
 }: {
   productId: string;
   demandForecast: ProductDemandForecast | null;
+  onForecastLoaded?: (data: ForecastStreamData) => void;
 }) {
   const { data, error } = useSSEData<ForecastStreamData>(
     demandForecast ? `/api/product-forecast-stream?productId=${productId}` : null,
   );
+
+  useEffect(() => {
+    if (data) {
+      onForecastLoaded?.(data);
+    }
+  }, [data, onForecastLoaded]);
 
   if (!demandForecast) return null;
 

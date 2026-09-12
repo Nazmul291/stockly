@@ -1747,6 +1747,7 @@ export async function adjustPurchaseOrderLineReceipt({
           level.locationId,
           delta,
           reason,
+          level.available,
         );
         if (userErrors.length > 0) {
           throw new Error(`Shopify Inventory Adjustment Error: ${userErrors.join(", ")}`);
