@@ -1415,6 +1415,106 @@ const posts: BlogPost[] = [
       },
     ],
   },
+  {
+    handle: "goods-receipt-notes-inbound-discrepancy-claims-guide",
+    title: "Mastering Inbound Receiving on Shopify: Goods Receipt Notes (GRN) & Supplier Discrepancy Claims",
+    description:
+      "Discover how to eliminate warehouse receiving errors, generate printable Goods Receipt Notes (GRN), and seamlessly resolve supplier discrepancies with automated replacement tracking and stock sync.",
+    publishedAt: "2026-09-12",
+    updatedAt: "2026-09-12",
+    blocks: [
+      {
+        type: "p",
+        text: "For high-volume Shopify merchants and growing direct-to-consumer brands, the moment freight pallets or delivery cartons arrive at the loading dock is where inventory accuracy is either won or lost.",
+      },
+      {
+        type: "p",
+        text: "A supplier invoices you for 500 units. Your warehouse crew unloads 10 cartons, quickly glances at the packing slip, and clicks 'Receive All' in Shopify Admin. But hidden inside box number four, 25 ceramic mugs are shattered into pieces, and box nine contains the wrong color variant entirely. By clicking 'Receive All', 500 sellable units were immediately pushed to your Shopify storefront. Within hours, customers purchase the broken mugs, resulting in delayed fulfillment, frustrated support tickets, and costly refund processing.",
+      },
+      {
+        type: "p",
+        text: "In this guide, we break down why traditional receiving workflows fail modern e-commerce brands, how official Goods Receipt Notes (GRN) protect your margins, and how to automate supplier discrepancy claims with zero data pollution in your Shopify inventory.",
+      },
+      { type: "h2", text: "What is a Goods Receipt Note (GRN) and Why Does It Matter?" },
+      {
+        type: "p",
+        text: "A Goods Receipt Note (GRN) is a legally recognized, formal document produced by a warehouse or receiving facility confirming the physical receipt of goods from a vendor against an open purchase order. While a vendor invoice tells you what you were billed for, a GRN tells you what actually arrived in good, sellable condition.",
+      },
+      {
+        type: "ul",
+        items: [
+          "**Financial Audit Trail**: Cross-reference vendor billing with physical reality before your accounts payable department releases payment.",
+          "**Physical Accountability**: Dual signature lines verify exactly which warehouse employee inspected the shipment and which manager authorized intake.",
+          "**Multi-Location Accuracy**: Clearly logs which fulfillment facility or retail store received each variant batch.",
+          "**Dispute Evidence**: Serves as objective proof when opening claims with suppliers or third-party freight couriers.",
+        ],
+      },
+      { type: "h2", text: "The 4 Critical Discrepancy Classifications" },
+      {
+        type: "p",
+        text: "A modern warehouse intake process cannot treat all missing items the same way. Stockly classifies intake discrepancies into four distinct categories:",
+      },
+      {
+        type: "ul",
+        items: [
+          "**📦 Damaged Units**: Items visibly harmed during shipping or crushed by freight pallets.",
+          "**⚠️ Defective Units**: Items that arrived intact but failed quality control inspection (e.g. stitching flaws, non-functional electronics, uncalibrated parts).",
+          "**🔀 Wrong Items**: Variants, sizes, or colors that do not match the purchased SKU specifications.",
+          "**❓ Missing / Short-Shipped**: Quantities billed on the vendor's invoice or packing slip that were physically absent from the delivered cartons.",
+        ],
+      },
+      { type: "h2", text: "Zero-Pollution Inventory Quarantine" },
+      {
+        type: "p",
+        text: "The golden rule of high-growth e-commerce: never allow uninspected or damaged goods to contaminate your Shopify sellable inventory. Stockly enforces strict separation during receiving. When warehouse staff log 10 damaged units out of 100 received, Stockly immediately pushes only the 90 accepted units to your Shopify location available stock. The 10 damaged units are quarantined on the purchase order record, preventing your storefront from overselling.",
+      },
+      { type: "h2", text: "The 48-Hour Inspection Protection Window" },
+      {
+        type: "p",
+        text: "Warehouse receiving is fast-paced and prone to honest counting errors during initial carton breakdown. Stockly provides a 48-hour inspection protection window on receiving batches. If staff recount the pallets the following morning and discover 2 additional units, they can adjust the batch counts safely with automated Shopify inventory sync and full audit logs.",
+      },
+      { type: "h2", text: "Resolving Supplier Claims: Three Clear Pathways" },
+      {
+        type: "p",
+        text: "Once a discrepancy is logged, the next step is reaching a commercial settlement with your supplier. Stockly structures this into three automated resolution workflows:",
+      },
+      {
+        type: "table",
+        headers: ["Resolution Method", "When to Use", "Stockly Automated Action"],
+        rows: [
+          [
+            "Replacement Expected",
+            "Supplier agrees to re-ship good units to fulfill the shortage",
+            "Logs carrier tracking and expected delivery. Once delivered, 1-click 'Mark Replacement Received & Sync Stock' increments Shopify inventory and logs a replacement GRN voucher without reopening arrival inputs.",
+          ],
+          [
+            "Refund Settled",
+            "Supplier issues a cash credit, bank transfer refund, or billing credit memo",
+            "Records the refund amount, settlement date, and credit note reference for your accounting ledger without touching Shopify inventory.",
+          ],
+          [
+            "Loss Absorbed",
+            "Merchant absorbs the damage or shrinkage internally as a cost of business",
+            "Marks the claim resolved, logs the write-off reason, and leaves historical received tallies intact.",
+          ],
+        ],
+      },
+      { type: "h2", text: "One-Click Claim Reports for Vendors" },
+      {
+        type: "p",
+        text: "Instead of copying messy numbers into an email, Stockly generates a unified Discrepancy Claim Report with a single click. You can copy the itemized markdown breakdown to your clipboard or send an automated notification directly to your supplier's email address with exact SKU codes, rejection notes, and proposed resolution terms.",
+      },
+      { type: "h2", text: "Take Control of Your Inbound Supply Chain" },
+      {
+        type: "p",
+        text: "Stop letting warehouse intake discrepancies eat into your margins. With Stockly's automated Goods Receipt Notes (GRN), multi-location receiving, and self-contained discrepancy claim resolutions, your Shopify inventory stays pristine from the moment freight arrives.",
+      },
+      {
+        type: "p",
+        text: "Upgrade to Stockly on the [Shopify App Store](https://apps.shopify.com/stock-alert-4) and activate enterprise-grade receiving on your store today.",
+      },
+    ],
+  },
 ];
 
 export function getAllBlogPosts(): BlogPost[] {

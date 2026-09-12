@@ -1884,3 +1884,131 @@ export async function adjustPurchaseOrderLineReceipt({
   };
 }
 
+/**
+ * Handles receiving replacement units directly from the Discrepancy Claim section.
+ * Automatically syncs received replacement units into Shopify available inventory,
+ * creates a dedicated GRN replacement log, and updates claimResolution.
+ */
+export async function receivePurchaseOrderReplacements(
+  shop: string,
+  purchaseOrderId: string,
+  admin: any,
+  options?: { note?: string }
+): Promise<{ success: boolean; receivedUnits: number; grnNumber: string }> {
+  const po = await prisma.purchaseOrder.findFirst({
+    where: { id: purchaseOrderId, shop },
+    include: { lineItems: true },
+  });
+  if (!po) throw new Error("Purchase order not found.");
+
+  const damagedLines = po.lineItems.filter((li) => (li.quantityRejected ?? 0) > 0);
+  if (damagedLines.length === 0) {
+    throw new Error("No rejected or damaged items found to replace on this purchase order.");
+  }
+
+  const existingClaim = (po.claimResolution as any) || {};
+  const expectedUnits = existingClaim.replacement?.expectedUnits ?? damagedLines.reduce((sum, li) => sum + (li.quantityRejected ?? 0), 0);
+  const unitsToReceive = expectedUnits;
+
+  // Sync to Shopify inventory for variants linked to Shopify
+  const shopifyLines = damagedLines.filter((li) => li.productId > 0n && li.variantId > 0n);
+  if (shopifyLines.length > 0) {
+    const uniqueVariantIds = Array.from(new Set(shopifyLines.map((li) => li.variantId)));
+    const levelsByVariant = await getVariantLocationLevels(admin, uniqueVariantIds);
+
+    const quantities: Array<{ inventoryItemId: string; locationId: string; quantity: number; changeFromQuantity: null }> = [];
+    for (const line of shopifyLines) {
+      const replacementQty = line.quantityRejected ?? 0;
+      if (replacementQty <= 0) continue;
+      const levels = levelsByVariant.get(line.variantId.toString()) ?? [];
+      const targetLocationId = line.locationId ?? (levels[0]?.locationId || null);
+      const existing = targetLocationId ? levels.find((l) => l.locationId === targetLocationId) : levels[0];
+      if (existing) {
+        quantities.push({
+          inventoryItemId: existing.inventoryItemId,
+          locationId: existing.locationId,
+          quantity: existing.available + replacementQty,
+          changeFromQuantity: null,
+        });
+      }
+    }
+
+    if (quantities.length > 0) {
+      const { userErrors: invErrs } = await setInventoryQuantities(admin, quantities, "received");
+      if (invErrs.length > 0) throw new Error(invErrs.join(", "));
+    }
+  }
+
+  // Create new GRN receipt log for replacement delivery
+  const rawHistory = Array.isArray(po.receiptHistory)
+    ? (po.receiptHistory as unknown as PurchaseOrderReceiptLog[])
+    : [];
+  const receiptNumber = rawHistory.length + 1;
+  const grnNumber = `GRN-${po.poNumber}-${String(receiptNumber).padStart(2, "0")}`;
+
+  const receiptItems: PurchaseOrderReceiptItemLog[] = damagedLines.map((li) => ({
+    lineItemId: li.id,
+    productId: li.productId ? String(li.productId) : null,
+    variantId: li.variantId ? String(li.variantId) : null,
+    productTitle: li.productTitle,
+    variantTitle: li.variantTitle,
+    sku: li.sku,
+    quantityReceived: li.quantityRejected ?? 0,
+    quantityDamaged: 0,
+    quantityDefective: 0,
+    quantityWrongItem: 0,
+    quantityMissing: 0,
+    quantityRejected: 0,
+    rejectionNote: "Replacement delivery received in good condition",
+    locationId: li.locationId || null,
+    locationName: li.locationName || null,
+    unitCost: li.unitCost,
+  }));
+
+  const newReceiptLog: PurchaseOrderReceiptLog = {
+    id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `rcpt_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+    receiptNumber,
+    grnNumber,
+    receivedAt: new Date().toISOString(),
+    receivedBy: "Store Staff",
+    note: options?.note || "Replacement delivery for previous discrepancies",
+    totalUnitsReceived: unitsToReceive,
+    totalUnitsDamaged: 0,
+    totalUnitsRejected: 0,
+    items: receiptItems,
+  };
+
+  const updatedClaimResolution = {
+    ...existingClaim,
+    status: "replacement_expected",
+    replacement: {
+      ...existingClaim.replacement,
+      receivedUnits: (existingClaim.replacement?.receivedUnits ?? 0) + unitsToReceive,
+      status: "fully_received",
+    },
+    resolutionNote: `${existingClaim.resolutionNote ? existingClaim.resolutionNote + " · " : ""}Replacement delivery of ${unitsToReceive} units received & synced to Shopify inventory.`,
+  };
+
+  await prisma.$transaction([
+    ...damagedLines.map((li) =>
+      prisma.purchaseOrderLineItem.update({
+        where: { id: li.id },
+        data: {
+          quantityReceived: { increment: li.quantityRejected ?? 0 },
+        },
+      })
+    ),
+    prisma.purchaseOrder.update({
+      where: { id: purchaseOrderId },
+      data: {
+        receiptHistory: [...rawHistory, newReceiptLog] as any,
+        claimResolution: updatedClaimResolution,
+        status: "received",
+      },
+    }),
+  ]);
+
+  return { success: true, receivedUnits: unitsToReceive, grnNumber };
+}
+
+

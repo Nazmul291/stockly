@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 import type { PurchaseOrderReceiptLog } from "../../lib/purchase-order-receive";
 
 export interface GoodsReceiptNoteModalProps {
@@ -22,6 +22,9 @@ export interface GoodsReceiptNoteModalProps {
     country?: string | null;
   } | null;
   buyerName?: string | null;
+  buyerEmail?: string | null;
+  buyerPhone?: string | null;
+  autoPrint?: boolean;
 }
 
 function formatMoney(n: number, curr = "USD"): string {
@@ -38,6 +41,9 @@ export function GoodsReceiptNoteModal({
   supplier,
   shipTo,
   buyerName,
+  buyerEmail,
+  buyerPhone,
+  autoPrint,
 }: GoodsReceiptNoteModalProps) {
   if (!isOpen) return null;
 
@@ -54,11 +60,126 @@ export function GoodsReceiptNoteModal({
   });
 
   function handlePrint() {
+    const printArea = document.getElementById("stockly-grn-document-area");
+    if (!printArea) {
+      window.print();
+      return;
+    }
+
+    try {
+      const iframe = document.createElement("iframe");
+      iframe.style.position = "fixed";
+      iframe.style.right = "0";
+      iframe.style.bottom = "0";
+      iframe.style.width = "0";
+      iframe.style.height = "0";
+      iframe.style.border = "0";
+      iframe.style.zIndex = "-1";
+      document.body.appendChild(iframe);
+
+      const frameDoc = iframe.contentWindow?.document;
+      if (!frameDoc) {
+        window.print();
+        return;
+      }
+
+      frameDoc.open();
+      frameDoc.write(`
+        <!DOCTYPE html>
+        <html>
+          <head>
+            <meta charset="utf-8">
+            <title>Goods Receipt Note - ${receipt.grnNumber}</title>
+            <style>
+              *, *::before, *::after {
+                box-sizing: border-box;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+              }
+              html, body {
+                margin: 0;
+                padding: 0;
+                background: #ffffff;
+                color: #0f172a;
+                font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+                font-size: 13px;
+                line-height: 1.4;
+              }
+              @page {
+                size: portrait;
+                margin: 0;
+              }
+              .print-container {
+                padding: 14mm 16mm;
+                width: 100%;
+                max-width: 100%;
+                margin: 0 auto;
+              }
+              table {
+                width: 100%;
+                border-collapse: collapse;
+              }
+              thead {
+                display: table-header-group;
+              }
+              tr {
+                page-break-inside: avoid;
+              }
+              a {
+                text-decoration: none !important;
+                color: inherit !important;
+              }
+              a[href]::after {
+                content: "" !important;
+              }
+            </style>
+          </head>
+          <body>
+            <div class="print-container">
+              ${printArea.innerHTML}
+            </div>
+          </body>
+        </html>
+      `);
+      frameDoc.close();
+
+      const win = iframe.contentWindow;
+      if (win) {
+        win.focus();
+        setTimeout(() => {
+          try {
+            win.print();
+          } catch {
+            window.print();
+          } finally {
+            setTimeout(() => {
+              if (document.body.contains(iframe)) {
+                document.body.removeChild(iframe);
+              }
+            }, 1200);
+          }
+        }, 250);
+        return;
+      }
+    } catch (e) {
+      console.warn("Iframe print error, falling back to window.print()", e);
+    }
+
     window.print();
   }
 
+  useEffect(() => {
+    if (isOpen && autoPrint) {
+      const timer = setTimeout(() => {
+        handlePrint();
+      }, 350);
+      return () => clearTimeout(timer);
+    }
+  }, [isOpen, autoPrint]);
+
   return (
     <div
+      className="stockly-grn-modal-overlay"
       style={{
         position: "fixed",
         inset: 0,
@@ -75,6 +196,7 @@ export function GoodsReceiptNoteModal({
       }}
     >
       <div
+        className="stockly-grn-modal-dialog"
         style={{
           background: "#fff",
           borderRadius: 12,
@@ -90,6 +212,7 @@ export function GoodsReceiptNoteModal({
       >
         {/* Modal Action Bar (Screen Only) */}
         <div
+          className="stockly-grn-action-bar"
           style={{
             padding: "12px 20px",
             borderBottom: "1px solid #e2e8f0",
@@ -167,9 +290,11 @@ export function GoodsReceiptNoteModal({
               <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 2 }}>
                 Warehouse Receiving Department • Official Inbound Voucher
               </div>
-              <div style={{ fontSize: 11.5, color: "#64748b" }}>
-                Contact: info@nazmulcodes.org
-              </div>
+              {(buyerEmail || buyerPhone) && (
+                <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 2 }}>
+                  Store Contact: {[buyerEmail, buyerPhone].filter(Boolean).join(" • ")}
+                </div>
+              )}
             </div>
 
             <div style={{ textAlign: "right" }}>
@@ -225,7 +350,7 @@ export function GoodsReceiptNoteModal({
           </div>
 
           {/* Items Table */}
-          <div style={{ border: "1px solid #cbd5e1", borderRadius: 6, overflow: "hidden", marginBottom: 16 }}>
+          <div className="stockly-grn-table-wrap" style={{ border: "1px solid #cbd5e1", borderRadius: 6, overflow: "hidden", marginBottom: 16 }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
               <thead>
                 <tr style={{ background: "#f1f5f9", color: "#334155", fontWeight: 700, borderBottom: "1px solid #cbd5e1" }}>
@@ -356,25 +481,78 @@ export function GoodsReceiptNoteModal({
         dangerouslySetInnerHTML={{
           __html: `
             @media print {
+              /* Hide standard screen elements outside modal */
               body * {
                 visibility: hidden !important;
               }
-              #stockly-grn-document-area,
-              #stockly-grn-document-area * {
+              /* Reveal and isolate the modal overlay and everything inside */
+              .stockly-grn-modal-overlay,
+              .stockly-grn-modal-overlay * {
                 visibility: visible !important;
               }
-              #stockly-grn-document-area {
+              .stockly-grn-modal-overlay {
                 position: absolute !important;
                 left: 0 !important;
                 top: 0 !important;
                 width: 100% !important;
+                min-height: 100% !important;
                 margin: 0 !important;
-                padding: 10mm !important;
-                background: #fff !important;
+                padding: 0 !important;
+                background: #ffffff !important;
+                z-index: 99999999 !important;
+                display: block !important;
+                overflow: visible !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+              }
+              .stockly-grn-modal-dialog {
+                position: static !important;
+                max-width: 100% !important;
+                width: 100% !important;
+                max-height: none !important;
+                height: auto !important;
+                box-shadow: none !important;
+                border: none !important;
+                background: #ffffff !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                overflow: visible !important;
+                display: block !important;
+              }
+              .stockly-grn-action-bar {
+                display: none !important;
+              }
+              #stockly-grn-document-area {
+                position: static !important;
+                overflow: visible !important;
+                max-height: none !important;
+                height: auto !important;
+                padding: 16px 20px !important;
+                margin: 0 !important;
+                width: 100% !important;
+                background: #ffffff !important;
+                display: block !important;
+              }
+              .stockly-grn-table-wrap {
+                overflow: visible !important;
+              }
+              #stockly-grn-document-area table {
+                width: 100% !important;
+                table-layout: auto !important;
+              }
+              #stockly-grn-document-area tr {
+                page-break-inside: avoid !important;
+              }
+              a {
+                text-decoration: none !important;
+                color: inherit !important;
+              }
+              a[href]::after {
+                content: "" !important;
               }
               @page {
                 size: portrait;
-                margin: 8mm;
+                margin: 0 !important;
               }
             }
           `,

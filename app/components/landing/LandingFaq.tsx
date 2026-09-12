@@ -51,6 +51,16 @@ export const FAQ_ITEMS: FaqItem[] = [
     answer:
       "Yes! With Shopify officially discontinuing Stocky in August 2026, Stockly is the premier modern alternative. Stockly replaces Stocky's legacy purchase orders and reorder planning with an ultra-fast modern interface, real-time inventory webhooks, sales velocity forecasts, and instant Slack and email restock alerts.",
   },
+  {
+    question: "How does warehouse inbound receiving and Goods Receipt Note (GRN) generation work?",
+    answer:
+      "When an incoming purchase order arrives at your warehouse or facility, your team can receive items by location and log inspection details. Stockly automatically generates an official sequential Goods Receipt Note (GRN) voucher (e.g., GRN-1007-01) with clean, print-ready styling for physical staff signatures, accounting verification, and audit trails.",
+  },
+  {
+    question: "How does Stockly protect my store from damaged, defective, or short-shipped items?",
+    answer:
+      "During inbound receiving, warehouse staff can record damaged, defective, wrong, or missing items. Stockly isolates and excludes these discrepant units from your sellable Shopify inventory to prevent accidental overselling. Staff have a 48-hour inspection protection window to adjust counts, and can resolve supplier claims with one-click replacement delivery tracking, automated stock sync, or credit/refund recording.",
+  },
 ];
 
 export function LandingFaq() {

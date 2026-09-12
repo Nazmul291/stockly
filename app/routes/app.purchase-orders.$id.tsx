@@ -5,8 +5,8 @@ import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
 import { getCachedSession, getCachedShopAddress, getCachedShopEmail, getCachedShopName, invalidateShopCache } from "../lib/shop-cache.server";
 import { canUseFeature } from "../lib/plan-limits";
-import { sendPurchaseOrderEmail, sendDiscrepancyClaimEmail } from "../lib/notifications";
-import { receivePurchaseOrderItems, getVariantLocationsForPicker, getVariantPricing, type VariantLocationLevel, sanitizeQuantity, sanitizeUnitCost, adjustPurchaseOrderLineReceipt } from "../lib/purchase-order.server";
+import { sendPurchaseOrderEmail, sendDiscrepancyClaimEmail, sendFullDiscrepancyReportEmail } from "../lib/notifications";
+import { receivePurchaseOrderItems, getVariantLocationsForPicker, getVariantPricing, type VariantLocationLevel, sanitizeQuantity, sanitizeUnitCost, adjustPurchaseOrderLineReceipt, receivePurchaseOrderReplacements } from "../lib/purchase-order.server";
 import { PurchaseOrderDetail, type PurchaseOrderDetailData } from "../components/purchase-orders/PurchaseOrderDetail";
 import { canReceive as canReceiveStatus, canSendToSupplier } from "../lib/purchase-order-status";
 import { confirmationState, setConfirmedByMerchant } from "../lib/po-confirm.server";
@@ -116,6 +116,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
     platformUrl: po.platformUrl,
     platformOrderId: po.platformOrderId,
     receiptHistory,
+    claimResolution: (po.claimResolution as any) || null,
     buyer: {
       name: buyerName ?? shop.replace('.myshopify.com', ''),
       email: buyerEmail,
@@ -580,6 +581,126 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to process discrepancy claim email.";
+      return { success: false as const, error: message };
+    }
+  }
+
+  if (intent === "send_full_discrepancy_report") {
+    try {
+      const customNote = (form.get("customNote") as string) || undefined;
+      const res = await sendFullDiscrepancyReportEmail(shop, id, { customNote });
+      if (res.success) {
+        return {
+          success: true as const,
+          intent,
+          message: `Discrepancy claim report sent successfully to ${res.recipientEmail}!`,
+        };
+      } else {
+        return { success: false as const, error: res.error || "Failed to send discrepancy report email to supplier." };
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to process discrepancy report email.";
+      return { success: false as const, error: message };
+    }
+  }
+
+  if (intent === "update_claim_resolution") {
+    try {
+      const resolutionStatus = (form.get("resolutionStatus") as string) || "pending";
+      const resolutionNote = (form.get("resolutionNote") as string) || "";
+      const expectedUnits = parseInt(form.get("expectedUnits") as string) || 0;
+      const carrier = (form.get("carrier") as string) || "";
+      const trackingNumber = (form.get("trackingNumber") as string) || "";
+      const expectedArrivalAt = (form.get("expectedArrivalAt") as string) || "";
+      const refundType = (form.get("refundType") as string) || "credit_note";
+      const refundAmount = parseFloat(form.get("refundAmount") as string) || 0;
+      const referenceNumber = (form.get("referenceNumber") as string) || "";
+
+      const existingResolution = ((po as any).claimResolution as any) || {};
+
+      const claimResolution = {
+        status: resolutionStatus,
+        resolutionNote: resolutionNote.trim() || undefined,
+        updatedAt: new Date().toISOString(),
+        updatedBy: "Warehouse Staff",
+        ...(resolutionStatus === "replacement_expected"
+          ? {
+              replacement: {
+                expectedUnits,
+                receivedUnits: existingResolution.replacement?.receivedUnits ?? 0,
+                carrier: carrier.trim() || undefined,
+                trackingNumber: trackingNumber.trim() || undefined,
+                expectedArrivalAt: expectedArrivalAt.trim() || undefined,
+                status:
+                  (existingResolution.replacement?.receivedUnits ?? 0) >= expectedUnits && expectedUnits > 0
+                    ? "fully_received"
+                    : "pending_arrival",
+              },
+            }
+          : {}),
+        ...(resolutionStatus === "refund_settled"
+          ? {
+              refund: {
+                type: refundType as "credit_note" | "cash_refund",
+                amount: refundAmount,
+                referenceNumber: referenceNumber.trim() || undefined,
+                settledAt: new Date().toISOString(),
+              },
+            }
+          : {}),
+      };
+
+      // If switching to replacement_expected and PO was marked received,
+      // Keep PO status intact (never flip received orders back to partially_received)
+      let newPoStatus = po.status;
+      const totalAccounted = po.lineItems.reduce(
+        (acc, li) => acc + li.quantityReceived + (li.quantityRejected ?? 0),
+        0
+      );
+      const totalOrdered = po.lineItems.reduce((acc, li) => acc + li.quantityOrdered, 0);
+      if (totalAccounted >= totalOrdered) {
+        newPoStatus = "received";
+      }
+
+      await prisma.purchaseOrder.update({
+        where: { id },
+        data: {
+          claimResolution,
+          status: newPoStatus,
+        },
+      });
+
+      invalidateShopCache(shop);
+
+      return {
+        success: true as const,
+        intent,
+        message:
+          resolutionStatus === "replacement_expected"
+            ? `Replacement claim recorded for ${expectedUnits} units.`
+            : resolutionStatus === "refund_settled"
+            ? `Claim marked as settled via ${refundType === "cash_refund" ? "Cash Refund" : "Credit Note"} (${refundAmount.toFixed(2)}).`
+            : resolutionStatus === "loss_absorbed"
+            ? "Discrepancy loss marked as absorbed / written off."
+            : "Claim resolution status reset to pending.",
+      };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to update claim resolution.";
+      return { success: false as const, error: message };
+    }
+  }
+
+  if (intent === "receive_replacement") {
+    try {
+      const result = await receivePurchaseOrderReplacements(shop, id, admin);
+      invalidateShopCache(shop);
+      return {
+        success: true as const,
+        intent,
+        message: `Successfully received ${result.receivedUnits} replacement unit(s) and synced to Shopify stock! Generated ${result.grnNumber}.`,
+      };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to receive replacement units.";
       return { success: false as const, error: message };
     }
   }

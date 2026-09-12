@@ -49,6 +49,22 @@ export function LandingFeatures() {
       reverse: false,
     },
     {
+      id: "feature-receiving",
+      badge: "Warehouse & Quality Control",
+      title: "Precision Inbound Receiving & Claim Resolution.",
+      description:
+        "Stop receiving blind shipments. Generate formal sequential Goods Receipt Notes (GRN), inspect arrived stock, quarantine damaged or missing units from sellable inventory, and resolve supplier claims with one-click replacement stock sync.",
+      bullets: [
+        "Sequential Goods Receipt Note (GRN) vouchers with auto-print & physical sign-offs",
+        "Discrepancy isolation (damaged, defective, wrong item, short-shipped) excluded from Shopify stock",
+        "48-hour inspection protection window for precise count and quantity adjustments",
+        "One-click supplier claim resolution: Replacement stock sync, refund memo, or write-off",
+      ],
+      image: "/marketing/08-stockly-multi-location-inventory-warehouse-banner.jpg",
+      alt: "Warehouse Goods Receipt Note GRN and Supplier Discrepancy Claims",
+      reverse: true,
+    },
+    {
       id: "feature-automation",
       badge: "End-to-End Automation",
       title: "From insight to action, all in one flow.",
@@ -62,7 +78,7 @@ export function LandingFeatures() {
       ],
       image: "/marketing/07-all-in-one-inventory-automation-workflow.png",
       alt: "All-in-one inventory flow: Detect, Recommend & Reorder",
-      reverse: true,
+      reverse: false,
     },
   ];
 

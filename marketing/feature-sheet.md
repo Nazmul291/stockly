@@ -15,6 +15,7 @@ Real-time inventory monitoring, AI demand forecasting & supply chain automation 
 | **Seasonal-Safe Analytics** | 30-day trends, alert breakdowns, top at-risk products, and seasonal-protected dead stock analytics (eliminating false off-season alarms, Enterprise) |
 | **AI Supplier & Invoice Parser** | 1-Click invoice & order receipt extractor (1688, Taobao, AliExpress, Amazon) into automated Purchase Orders (Enterprise) |
 | **Suppliers & Purchase Orders** | Full supplier directory, vendor lead time reorder points, multi-currency POs, and multi-location inventory transfers (Enterprise) |
+| **Warehouse GRN & Discrepancies** | Automated Goods Receipt Notes (GRN) with print-ready vouchers, inspection logging (Damaged/Defective/Wrong/Missing) quarantined from Shopify stock, 48hr count protection window, and 1-click supplier claim resolution (Replacement delivery & instant stock sync, refund memo, or write-off) (Enterprise) |
 | **White-Label Emails** | Custom logo, brand color, and custom sender name on all alert emails (Pro+) |
 | **Built for Scale** | Per-product alert thresholds, collection/tag filtering, bulk actions, and CSV exports |
 | **Priority Support** | Dedicated priority developer support on Pro and Enterprise |
