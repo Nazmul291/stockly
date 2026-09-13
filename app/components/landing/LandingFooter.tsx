@@ -27,7 +27,16 @@ export function LandingFooter({
               Real-time Shopify inventory monitoring, low-stock alerts, demand forecasting, and automated purchase orders.
             </p>
             <p className="sa-footerCopyright">
-              © {year} {appName}. Built for high-growth Shopify merchants worldwide.
+              © {year} {appName}. Engineered by{" "}
+              <a
+                href="https://nazmulcodes.org"
+                target="_blank"
+                rel="noopener"
+                style={{ color: "var(--sa-primary, #6366f1)", textDecoration: "none", fontWeight: 600 }}
+              >
+                NazmulCodes
+              </a>
+              . Built for high-growth Shopify merchants worldwide.
             </p>
             <div style={{ marginTop: "16px" }}>
               <a href="https://fazier.com/launches/stockly.nazmulcodes.org" target="_blank" rel="noopener noreferrer">
@@ -56,6 +65,9 @@ export function LandingFooter({
               <a href="/blog">E-commerce Blog</a>
               <a href="https://apps.shopify.com/stock-alert-4" target="_blank" rel="noopener noreferrer">
                 Shopify App Store
+              </a>
+              <a href="https://nazmulcodes.org" target="_blank" rel="noopener">
+                Developer: NazmulCodes
               </a>
             </div>
 
