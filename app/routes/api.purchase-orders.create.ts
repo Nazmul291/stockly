@@ -66,7 +66,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     const platformOrderId = ((form.get("platformOrderId") as string) ?? "").trim() || null;
 
     if (orderType === "direct" && !supplierId) {
-      return Response.json({ success: false, error: "Select a supplier first." });
+      return Response.json({ success: false, error: "Select a supplier or sourcing agent first." });
     }
     if (orderType === "platform" && !platformUrl) {
       return Response.json({ success: false, error: "Product URL is required for platform orders." });
@@ -186,10 +186,17 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         }
 
         for (const item of po.lineItems) {
+          const itemUpdate: { unitCost?: number; supplierUrl?: string } = {};
           if (item.unitCost != null) {
+            itemUpdate.unitCost = item.unitCost;
+          }
+          if (item.supplierUrl) {
+            itemUpdate.supplierUrl = item.supplierUrl;
+          }
+          if (Object.keys(itemUpdate).length > 0) {
             await prisma.inventoryTracking.updateMany({
               where: { shop, variantId: BigInt(item.variantId) },
-              data: { unitCost: item.unitCost },
+              data: itemUpdate,
             });
           }
         }

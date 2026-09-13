@@ -1,5 +1,5 @@
 import type { AdminApiContext } from "@shopify/shopify-app-react-router/server";
-import { generateJSONResponse, geminiEnabled } from "./gemini.server";
+import { generateJSONResponse, generateJSONResponseWithUsage, geminiEnabled } from "./gemini.server";
 import { cleanPlatformUrl, type PlatformOption } from "./platform-orders";
 
 export type CandidatePlatformUrl = {
@@ -22,7 +22,7 @@ export type ExtractedSupplierData = {
   notes?: string | null;
 };
 
-export type MetafieldExtractionResult = {
+export type ExtractedSupplierResult = {
   success: boolean;
   hasSupplier: boolean;
   confidence: number;
@@ -32,8 +32,12 @@ export type MetafieldExtractionResult = {
   remainingCredits?: number;
   creditsUsed?: number;
   creditsPercentUsed?: number;
+  usedAi?: boolean;
+  tokensConsumed?: number;
   error?: string;
 };
+
+export type MetafieldExtractionResult = ExtractedSupplierResult;
 
 type ProductMetafieldsQueryResponse = {
   data?: {
@@ -488,6 +492,8 @@ export async function extractSupplierFromProductMetafields(
       explanation: directResult.supplier.platformUrl
         ? `Instant Detection: Identified ${directResult.supplier.platformName || "sourcing"} link directly from product metadata.`
         : `Instant Detection: Identified supplier "${directResult.supplier.name}" directly from product metadata.`,
+      usedAi: false,
+      tokensConsumed: 0,
     };
   }
 
@@ -500,6 +506,8 @@ export async function extractSupplierFromProductMetafields(
         matchedMetafields: dedupeMatchedMetafields(directResult.matchedMetafields),
         supplier: directResult.supplier,
         explanation: "Detected product link and supplier from product metafields.",
+        usedAi: false,
+        tokensConsumed: 0,
       };
     }
     return {
@@ -509,6 +517,8 @@ export async function extractSupplierFromProductMetafields(
       matchedMetafields: [],
       supplier: null,
       explanation: "Stockly AI service is not configured. Please set GEMINI_API_KEY.",
+      usedAi: false,
+      tokensConsumed: 0,
       error: "STOCKLY_AI_NOT_CONFIGURED",
     };
   }
@@ -563,13 +573,16 @@ ${JSON.stringify(promptMetafields, null, 2)}
 `;
 
   try {
-    const aiResult = await generateJSONResponse<{
+    const aiResultWithUsage = await generateJSONResponseWithUsage<{
       hasSupplier: boolean;
       confidence: number;
       matchedMetafields: Array<{ namespace: string; key: string; value: string }>;
       supplier: ExtractedSupplierData | null;
       explanation: string;
     }>(prompt, EXTRACTION_SYSTEM_INSTRUCTION);
+
+    const aiResult = aiResultWithUsage.data;
+    const tokensConsumed = aiResultWithUsage.totalTokens;
 
     if (!aiResult) {
       if (directResult?.supplier) {
@@ -580,6 +593,8 @@ ${JSON.stringify(promptMetafields, null, 2)}
           matchedMetafields: dedupeMatchedMetafields(directResult.matchedMetafields),
           supplier: directResult.supplier,
           explanation: "Detected product sourcing link from product metafields.",
+          usedAi: false,
+          tokensConsumed: 0,
         };
       }
       return {
@@ -589,6 +604,8 @@ ${JSON.stringify(promptMetafields, null, 2)}
         matchedMetafields: [],
         supplier: null,
         explanation: "AI model did not return a response.",
+        usedAi: false,
+        tokensConsumed: 0,
         error: "AI_EMPTY_RESPONSE",
       };
     }
@@ -700,6 +717,8 @@ ${JSON.stringify(promptMetafields, null, 2)}
       matchedMetafields,
       supplier: hasValidSupplier ? finalSupplier : null,
       explanation: aiResult.explanation || (hasValidSupplier ? "Detected supplier data from product metafields." : "No supplier found in product metafields."),
+      usedAi: true,
+      tokensConsumed: tokensConsumed > 0 ? tokensConsumed : 350,
     };
   } catch (err) {
     if (directResult?.supplier) {
@@ -710,6 +729,8 @@ ${JSON.stringify(promptMetafields, null, 2)}
         matchedMetafields: dedupeMatchedMetafields(directResult.matchedMetafields),
         supplier: directResult.supplier,
         explanation: "Detected product sourcing link from product metafields.",
+        usedAi: false,
+        tokensConsumed: 0,
       };
     }
     return {
@@ -719,6 +740,8 @@ ${JSON.stringify(promptMetafields, null, 2)}
       matchedMetafields: [],
       supplier: null,
       explanation: `AI processing failed: ${err instanceof Error ? err.message : String(err)}`,
+      usedAi: false,
+      tokensConsumed: 0,
       error: "AI_PROCESSING_ERROR",
     };
   }

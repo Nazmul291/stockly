@@ -1,10 +1,17 @@
 import PDFDocument from "pdfkit";
+import { cleanPlatformUrl } from "./platform-orders";
 
 export interface PurchaseOrderPdfData {
   poNumber: number;
   referenceNumber?: string | null;
   status: string;
   orderType?: string;
+  platformName?: string | null;
+  platformUrl?: string | null;
+  platformOrderId?: string | null;
+  trackingNumber?: string | null;
+  trackingUrl?: string | null;
+  carrier?: string | null;
   currency: string;
   createdAt: string | Date;
   expectedDeliveryAt?: string | Date | null;
@@ -69,6 +76,7 @@ export interface PurchaseOrderPdfData {
     quantityOrdered: number;
     unitCost?: number | null;
     locationName?: string | null;
+    supplierUrl?: string | null;
   }>;
 }
 
@@ -210,6 +218,27 @@ export async function generatePurchaseOrderPdf(data: PurchaseOrderPdfData): Prom
       if (data.terms || data.supplier?.paymentTerms) {
         metaRow("Payment Terms:", data.terms || data.supplier?.paymentTerms || "—");
       }
+      if (data.trackingNumber) {
+        const trackLabel = data.carrier ? `${data.carrier}:` : "Tracking:";
+        if (data.trackingUrl?.trim()) {
+          const rawTrack = data.trackingUrl.trim();
+          const trackClick = rawTrack.startsWith("http") ? rawTrack : `https://${rawTrack}`;
+          doc.fontSize(8.5).font("Helvetica-Bold").fillColor(secondaryColor).text(trackLabel, rightColX, metaY, { width: 95, align: "left" });
+          doc
+            .fontSize(8.5)
+            .font("Helvetica-Bold")
+            .fillColor(accentColor)
+            .text(data.trackingNumber, rightColX + 95, metaY, {
+              width: rightColWidth - 95,
+              align: "right",
+              link: trackClick,
+              underline: true,
+            });
+          metaY += 13;
+        } else {
+          metaRow(trackLabel, data.trackingNumber);
+        }
+      }
 
       y = Math.max(storeY, metaY) + 14;
 
@@ -221,38 +250,67 @@ export async function generatePurchaseOrderPdf(data: PurchaseOrderPdfData): Prom
       const boxWidth = (pageWidth - 20) / 2;
       const col2X = leftMargin + boxWidth + 20;
 
-      // Vendor Box
-      doc.fontSize(10).font("Helvetica-Bold").fillColor(accentColor).text("VENDOR / SUPPLIER", leftMargin, y);
+      // Vendor / Sourcing Platform Box
+      const isPlatformOrder = data.orderType === "platform" || (!data.supplier && Boolean(data.platformName || data.platformUrl));
+      const vendorBoxTitle = isPlatformOrder ? "SOURCING PLATFORM" : "VENDOR / SUPPLIER";
+      doc.fontSize(10).font("Helvetica-Bold").fillColor(accentColor).text(vendorBoxTitle, leftMargin, y);
       // Ship To Box
       doc.fontSize(10).font("Helvetica-Bold").fillColor(accentColor).text("SHIP TO / DELIVER TO", col2X, y);
       y += 15;
 
       const vendorY = y;
-      doc.fontSize(9).font("Helvetica-Bold").fillColor(primaryColor);
-      doc.text(data.supplier?.name || "Unassigned Supplier", leftMargin, y);
-      let vY = y + 13;
-      doc.font("Helvetica").fillColor(secondaryColor);
-      if (data.supplier?.contactName) {
-        doc.text(`Attn: ${data.supplier.contactName}`, leftMargin, vY);
-        vY += 12;
-      }
-      if (data.supplier?.email) {
-        doc.text(`Email: ${data.supplier.email}`, leftMargin, vY);
-        vY += 12;
-      }
-      if (data.supplier?.phone) {
-        doc.text(`Phone: ${data.supplier.phone}`, leftMargin, vY);
-        vY += 12;
-      }
-      const supAddr = [
-        data.supplier?.address1,
-        data.supplier?.address2,
-        [data.supplier?.city, data.supplier?.province, data.supplier?.zip].filter(Boolean).join(", "),
-        data.supplier?.country,
-      ].filter(Boolean).join("\n");
-      if (supAddr) {
-        doc.text(supAddr, leftMargin, vY, { width: boxWidth });
-        vY += 24;
+      let vY = y;
+      if (isPlatformOrder) {
+        const pName = data.platformName || (data.platformUrl ? cleanPlatformUrl(data.platformUrl).platformLabel : null) || "Online Marketplace";
+        doc.fontSize(9).font("Helvetica-Bold").fillColor(primaryColor);
+        doc.text(pName, leftMargin, vY);
+        vY += 13;
+
+        doc.font("Helvetica").fontSize(8.5).fillColor(secondaryColor);
+        if (data.platformOrderId) {
+          doc.text(`Platform Order ID: #${data.platformOrderId}`, leftMargin, vY);
+          vY += 12;
+        }
+        if (data.platformUrl?.trim()) {
+          const rawPlatUrl = data.platformUrl.trim();
+          const { cleanUrl, platformLabel } = cleanPlatformUrl(rawPlatUrl);
+          const clickPlatUrl = cleanUrl || (rawPlatUrl.startsWith("http") ? rawPlatUrl : `https://${rawPlatUrl}`);
+          const platLabel = platformLabel ? `Sourcing Link (${platformLabel})` : "Sourcing Link";
+          doc.fontSize(8.5).font("Helvetica-Bold").fillColor(accentColor);
+          doc.text(platLabel, leftMargin, vY, {
+            width: boxWidth,
+            link: clickPlatUrl,
+            underline: true,
+          });
+          vY += 14;
+        }
+      } else {
+        doc.fontSize(9).font("Helvetica-Bold").fillColor(primaryColor);
+        doc.text(data.supplier?.name || "Unassigned Supplier", leftMargin, vY);
+        vY += 13;
+        doc.font("Helvetica").fillColor(secondaryColor);
+        if (data.supplier?.contactName) {
+          doc.text(`Attn: ${data.supplier.contactName}`, leftMargin, vY);
+          vY += 12;
+        }
+        if (data.supplier?.email) {
+          doc.text(`Email: ${data.supplier.email}`, leftMargin, vY);
+          vY += 12;
+        }
+        if (data.supplier?.phone) {
+          doc.text(`Phone: ${data.supplier.phone}`, leftMargin, vY);
+          vY += 12;
+        }
+        const supAddr = [
+          data.supplier?.address1,
+          data.supplier?.address2,
+          [data.supplier?.city, data.supplier?.province, data.supplier?.zip].filter(Boolean).join(", "),
+          data.supplier?.country,
+        ].filter(Boolean).join("\n");
+        if (supAddr) {
+          doc.text(supAddr, leftMargin, vY, { width: boxWidth });
+          vY += 24;
+        }
       }
 
       // Ship To Content
@@ -310,8 +368,13 @@ export async function generatePurchaseOrderPdf(data: PurchaseOrderPdfData): Prom
       // Rows
       let subtotal = 0;
       data.lineItems.forEach((line, index) => {
+        // Dynamic row height based on whether SKU and/or Sourcing URL are present
+        const hasSku = Boolean(line.sku);
+        const hasUrl = Boolean(line.supplierUrl?.trim());
+        const rowHeight = hasSku && hasUrl ? 38 : (hasSku || hasUrl ? 28 : 22);
+
         // Page break check
-        if (y > 720) {
+        if (y + rowHeight > 740) {
           doc.addPage();
           y = 40;
         }
@@ -320,7 +383,6 @@ export async function generatePurchaseOrderPdf(data: PurchaseOrderPdfData): Prom
         const lineTotal = line.quantityOrdered * lineCost;
         subtotal += lineTotal;
 
-        const rowHeight = line.sku ? 28 : 22;
         const isEven = index % 2 === 0;
         if (!isEven) {
           doc.rect(tableX, y, pageWidth, rowHeight).fillColor("#fafafa").fill();
@@ -330,16 +392,35 @@ export async function generatePurchaseOrderPdf(data: PurchaseOrderPdfData): Prom
         // Index
         doc.fontSize(8.5).font("Helvetica").fillColor(secondaryColor).text(String(index + 1), tableX + 6, y + 6, { width: colWidths.idx });
 
-        // Item Title & Variant & SKU
+        // Item Title & Variant & SKU & Sourcing Link
+        let textY = y + 4;
         doc.fontSize(8.5).font("Helvetica-Bold").fillColor(primaryColor);
         const titleStr = line.variantTitle && line.variantTitle !== "Default Title"
           ? `${line.productTitle || "Product"} (${line.variantTitle})`
           : (line.productTitle || "Product");
-        doc.text(titleStr, tableX + colWidths.idx + 6, y + 4, { width: colWidths.desc - 10, height: 12, ellipsis: true });
+        doc.text(titleStr, tableX + colWidths.idx + 6, textY, { width: colWidths.desc - 10, height: 12, ellipsis: true });
+        textY += 12;
 
-        if (line.sku) {
+        if (hasSku) {
           doc.fontSize(7.5).font("Helvetica").fillColor(secondaryColor);
-          doc.text(`SKU: ${line.sku}`, tableX + colWidths.idx + 6, y + 16, { width: colWidths.desc - 10 });
+          doc.text(`SKU: ${line.sku}`, tableX + colWidths.idx + 6, textY, { width: colWidths.desc - 10, height: 10, ellipsis: true });
+          textY += 11;
+        }
+
+        if (hasUrl) {
+          const rawUrl = line.supplierUrl!.trim();
+          const { cleanUrl, platformLabel } = cleanPlatformUrl(rawUrl);
+          const clickUrl = cleanUrl || (rawUrl.startsWith("http") ? rawUrl : `https://${rawUrl}`);
+          const linkText = platformLabel ? `Sourcing Link (${platformLabel})` : "Sourcing Link";
+
+          doc.fontSize(7.5).font("Helvetica-Bold").fillColor(accentColor);
+          doc.text(linkText, tableX + colWidths.idx + 6, textY, {
+            width: colWidths.desc - 10,
+            height: 10,
+            ellipsis: true,
+            link: clickUrl,
+            underline: true,
+          });
         }
 
         // Location
@@ -364,25 +445,36 @@ export async function generatePurchaseOrderPdf(data: PurchaseOrderPdfData): Prom
       y += 12;
 
       // ── Notes, Terms and Totals Section ──────────────────────────
-      if (y > 680) {
+      if (y > 660) {
         doc.addPage();
         y = 40;
       }
 
       const summaryY = y;
-      const notesWidth = 260;
+      const notesWidth = 270;
+      let nY = summaryY;
 
-      // Notes on the Left
+      // Notes and Terms on the Left (dynamically measured to eliminate clashes)
       if (data.supplierNote || data.terms) {
-        doc.fontSize(9).font("Helvetica-Bold").fillColor(primaryColor).text("INSTRUCTIONS & NOTES", leftMargin, summaryY);
-        let nY = summaryY + 14;
-        doc.fontSize(8.5).font("Helvetica").fillColor(secondaryColor);
+        doc.fontSize(9).font("Helvetica-Bold").fillColor(primaryColor).text("INSTRUCTIONS & TERMS", leftMargin, nY);
+        nY += 14;
+
         if (data.supplierNote) {
-          doc.text(`Notes: ${data.supplierNote}`, leftMargin, nY, { width: notesWidth });
-          nY += 22;
+          doc.fontSize(8).font("Helvetica-Bold").fillColor(primaryColor).text("Notes / Instructions:", leftMargin, nY);
+          nY += 11;
+          doc.fontSize(8).font("Helvetica").fillColor(secondaryColor);
+          const noteHeight = doc.heightOfString(data.supplierNote, { width: notesWidth, lineGap: 1.5 });
+          doc.text(data.supplierNote, leftMargin, nY, { width: notesWidth, lineGap: 1.5 });
+          nY += noteHeight + 10;
         }
+
         if (data.terms) {
-          doc.text(`Payment Terms: ${data.terms}`, leftMargin, nY, { width: notesWidth });
+          doc.fontSize(8).font("Helvetica-Bold").fillColor(primaryColor).text("Terms & Conditions / Payment Terms:", leftMargin, nY);
+          nY += 11;
+          doc.fontSize(8).font("Helvetica").fillColor(secondaryColor);
+          const termsHeight = doc.heightOfString(data.terms, { width: notesWidth, lineGap: 1.5 });
+          doc.text(data.terms, leftMargin, nY, { width: notesWidth, lineGap: 1.5 });
+          nY += termsHeight + 10;
         }
       }
 

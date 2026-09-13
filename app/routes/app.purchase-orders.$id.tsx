@@ -197,6 +197,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
         unitCost: li.unitCost,
         allocatedLandedCost: li.allocatedLandedCost,
         landedUnitCost: li.landedUnitCost,
+        supplierUrl: li.supplierUrl ?? null,
         locationId: li.locationId,
         locationName: li.locationName,
         locations: (locationsByVariant.get(li.variantId.toString()) ?? []).map((l) => ({

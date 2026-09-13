@@ -575,6 +575,7 @@ model PurchaseOrderLineItem {
   // Snapshotted at creation so the PO email keeps showing the product as it
   // was ordered, even if the image is later changed or the product deleted.
   imageUrl         String?  @map("image_url") @db.VarChar(1000)
+  supplierUrl      String?  @map("supplier_url") @db.VarChar(2000)
   // Destination location this line was ordered for — only set by the
   // product-detail page's per-location Create Purchase Order flow. Null for
   // lines created the general way (app.purchase-orders._index.tsx), which

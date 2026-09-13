@@ -250,9 +250,17 @@ function extractText(json: unknown): string | null {
   return text;
 }
 
-export async function generateJSONResponse<T>(prompt: string, systemInstruction?: string): Promise<T | null> {
+export type GeminiJsonResponseWithUsage<T> = {
+  data: T | null;
+  totalTokens: number;
+};
+
+export async function generateJSONResponseWithUsage<T>(
+  prompt: string,
+  systemInstruction?: string,
+): Promise<GeminiJsonResponseWithUsage<T>> {
   const key = apiKey();
-  if (!key) return null;
+  if (!key) return { data: null, totalTokens: 0 };
 
   const body: Record<string, unknown> = {
     contents: [{ role: "user", parts: [{ text: prompt }] }],
@@ -275,11 +283,17 @@ export async function generateJSONResponse<T>(prompt: string, systemInstruction?
 
   if (!res || !res.ok) {
     console.error(`[Gemini] generateJSONResponse failed (${res?.status ?? "no response"}): ${await res?.text().catch(() => "")}`);
-    return null;
+    return { data: null, totalTokens: 0 };
   }
 
-  const rawText = extractText(await res.json());
-  if (!rawText) return null;
+  const resJson = (await res.json()) as {
+    candidates?: { content?: { parts?: { text?: string }[] } }[];
+    usageMetadata?: { totalTokenCount?: number };
+  };
+
+  const rawText = extractText(resJson);
+  const totalTokens = resJson.usageMetadata?.totalTokenCount ?? 0;
+  if (!rawText) return { data: null, totalTokens };
 
   let cleaned = rawText.trim();
   if (cleaned.startsWith("```json")) {
@@ -293,9 +307,14 @@ export async function generateJSONResponse<T>(prompt: string, systemInstruction?
   cleaned = cleaned.trim();
 
   try {
-    return JSON.parse(cleaned) as T;
+    return { data: JSON.parse(cleaned) as T, totalTokens };
   } catch (err) {
     console.error("[Gemini] Failed to parse JSON response:", rawText);
-    return null;
+    return { data: null, totalTokens };
   }
+}
+
+export async function generateJSONResponse<T>(prompt: string, systemInstruction?: string): Promise<T | null> {
+  const result = await generateJSONResponseWithUsage<T>(prompt, systemInstruction);
+  return result.data;
 }

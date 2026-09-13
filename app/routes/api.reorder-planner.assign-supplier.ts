@@ -11,10 +11,10 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
   const formData = await request.formData();
   const variantIdsRaw = formData.get("variantIds");
-  const supplierId = formData.get("supplierId") as string | null;
-  const orderType = (formData.get("orderType") as string | null) || "direct";
-  const platformUrl = (formData.get("platformUrl") as string | null)?.trim() || null;
-  const platformName = (formData.get("platformName") as string | null)?.trim() || null;
+  const supplierId = (formData.get("supplierId") as string | null)?.trim() || null;
+  const supplierUrlRaw = (formData.get("supplierUrl") as string | null) || (formData.get("platformUrl") as string | null);
+  const supplierUrl = supplierUrlRaw?.trim() || null;
+  const platformNameRaw = formData.get("platformName") as string | null;
 
   if (!variantIdsRaw) {
     return Response.json({ success: false, error: "variantIds is required" }, { status: 400 });
@@ -24,34 +24,21 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     const variantIds: string[] = JSON.parse(String(variantIdsRaw));
     const bigIntVariantIds = variantIds.map((id) => BigInt(id));
 
-    if (orderType === "platform") {
-      const detected = platformUrl ? cleanPlatformUrl(platformUrl).detectedPlatform : (platformName || "Platform");
-      await prisma.inventoryTracking.updateMany({
-        where: {
-          shop,
-          variantId: { in: bigIntVariantIds },
-        },
-        data: {
-          supplierId: null,
-          supplierUrl: platformUrl || null,
-          lastPlatformName: detected,
-          lastOrderType: "platform",
-        },
-      });
-    } else if (supplierId) {
-      await prisma.inventoryTracking.updateMany({
-        where: {
-          shop,
-          variantId: { in: bigIntVariantIds },
-        },
-        data: {
-          supplierId,
-          supplierUrl: null,
-          lastPlatformName: null,
-          lastOrderType: "direct",
-        },
-      });
-    }
+    const cleanUrl = supplierUrl ? cleanPlatformUrl(supplierUrl).cleanUrl : null;
+    const detected = cleanUrl ? cleanPlatformUrl(cleanUrl).detectedPlatform : (platformNameRaw?.trim() || null);
+
+    await prisma.inventoryTracking.updateMany({
+      where: {
+        shop,
+        variantId: { in: bigIntVariantIds },
+      },
+      data: {
+        supplierId: supplierId || null,
+        supplierUrl: cleanUrl || null,
+        lastPlatformName: detected,
+        lastOrderType: supplierId ? "direct" : cleanUrl ? "platform" : null,
+      },
+    });
 
     await invalidateShopCache(shop);
     await publishEvent(shop, ["products", "product-detail", "dashboard", "purchase-orders"]);

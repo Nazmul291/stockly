@@ -39,7 +39,7 @@ export type CreatePurchaseOrderFields = {
   supplierId?: string;
   locationId: string;
   locationName: string;
-  lines: { variantId: string; quantityOrdered: number; unitCost: number | null; sku: string | null }[];
+  lines: { variantId: string; quantityOrdered: number; unitCost: number | null; sku: string | null; supplierUrl?: string | null }[];
   referenceNumber: string;
   supplierNote: string;
   terms: string;

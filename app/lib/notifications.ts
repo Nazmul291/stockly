@@ -1131,6 +1131,7 @@ export function buildPurchaseOrderEmailData(
     lineItems: {
       productTitle: string | null; variantTitle: string | null; sku: string | null;
       quantityOrdered: number; unitCost: number | null; imageUrl: string | null;
+      supplierUrl?: string | null;
     }[];
   },
   storeName: string,
@@ -1213,6 +1214,7 @@ export function buildPurchaseOrderEmailData(
       quantityOrdered: li.quantityOrdered,
       unitCost: li.unitCost,
       imageUrl: li.imageUrl,
+      supplierUrl: li.supplierUrl ?? null,
     })),
   };
 }
@@ -1284,6 +1286,12 @@ export async function sendPurchaseOrderEmail(shop: string, purchaseOrderId: stri
       referenceNumber: po.referenceNumber,
       status: po.status,
       orderType: po.orderType ?? "direct",
+      platformName: (po as any).platformName ?? null,
+      platformUrl: (po as any).platformUrl ?? null,
+      platformOrderId: (po as any).platformOrderId ?? null,
+      trackingNumber: (po as any).trackingNumber ?? null,
+      trackingUrl: (po as any).trackingUrl ?? null,
+      carrier: (po as any).carrier ?? null,
       currency: po.currency || po.supplier.currency || "USD",
       createdAt: po.createdAt,
       expectedDeliveryAt: po.expectedDeliveryAt,
@@ -1319,6 +1327,7 @@ export async function sendPurchaseOrderEmail(shop: string, purchaseOrderId: stri
         quantityOrdered: li.quantityOrdered,
         unitCost: li.unitCost,
         locationName: li.locationName,
+        supplierUrl: li.supplierUrl ?? null,
       })),
     });
 

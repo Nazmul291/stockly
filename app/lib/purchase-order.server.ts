@@ -675,6 +675,8 @@ export type CreatePurchaseOrderLine = {
   variantId: string;
   quantityOrdered: number;
   unitCost?: number | null;
+  // Sourcing / Platform URL for this line item (e.g. 1688, AliExpress, Taobao, direct supplier link)
+  supplierUrl?: string | null;
   // Merchant-supplied override for a variant with no SKU tracked yet — falls
   // back to InventoryTracking.sku (see resolvedLines below) when left blank,
   // never the other way around, so this can't blank out a real synced SKU.
@@ -715,6 +717,7 @@ export type CreatedPurchaseOrderLine = {
   quantityOrdered: number;
   quantityReceived: number;
   unitCost: number | null;
+  supplierUrl: string | null;
   locationId: string | null;
   locationName: string | null;
 };
@@ -992,6 +995,7 @@ export async function createPurchaseOrder(
         variantTitle: row?.variantTitle ?? fb?.variantTitle ?? l.variantTitle ?? "Default Title",
         sku: l.sku?.trim() || row?.sku || fb?.sku || null,
         imageUrl: row?.imageUrl ?? fb?.imageUrl ?? l.imageUrl ?? null,
+        supplierUrl: l.supplierUrl?.trim() || row?.supplierUrl || null,
         quantityOrdered: l.quantityOrdered,
         unitCost: l.unitCost ?? row?.unitCost ?? fb?.unitCost ?? null,
         locationId: l.locationId ?? null,
@@ -1107,6 +1111,7 @@ export async function createPurchaseOrder(
           quantityOrdered: li.quantityOrdered,
           quantityReceived: li.quantityReceived,
           unitCost: li.unitCost,
+          supplierUrl: li.supplierUrl ?? null,
           locationId: li.locationId,
           locationName: li.locationName,
         })),

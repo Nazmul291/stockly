@@ -45,6 +45,12 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
       referenceNumber: po.referenceNumber,
       status: po.status,
       orderType: po.orderType ?? "direct",
+      platformName: po.platformName,
+      platformUrl: po.platformUrl,
+      platformOrderId: po.platformOrderId,
+      trackingNumber: po.trackingNumber,
+      trackingUrl: po.trackingUrl,
+      carrier: po.carrier,
       currency: po.currency || po.supplier?.currency || "USD",
       createdAt: po.createdAt,
       expectedDeliveryAt: po.expectedDeliveryAt,
@@ -91,6 +97,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
         quantityOrdered: li.quantityOrdered,
         unitCost: li.unitCost,
         locationName: li.locationName,
+        supplierUrl: li.supplierUrl ?? null,
       })),
     });
 
