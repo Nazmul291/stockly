@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import type { SupervisedReorderGroup as SupervisedGroupType } from "../../lib/purchase-order.server";
 import { CreatePurchaseOrderModal, type CandidateRow } from "../purchase-orders/CreatePurchaseOrderModal";
+import { cleanPlatformUrl, PLATFORM_THEME } from "../../lib/platform-orders";
 
 function clampQuantity(value: number): number {
   if (!Number.isFinite(value)) return 0;
@@ -11,75 +12,62 @@ function clampQuantity(value: number): number {
 type AssignModalState = {
   variantIds: string[];
   title: string;
-  initialSupplierType?: "existing" | "platform";
   initialSupplierId?: string | null;
-  initialPlatformName?: string | null;
-  initialPlatformUrl?: string | null;
+  initialSupplierUrl?: string | null;
 };
 
 function AssignSupplierModal({
   variantIds,
   productTitle,
-  initialSupplierType,
   initialSupplierId,
-  initialPlatformName,
-  initialPlatformUrl,
+  initialSupplierUrl,
   suppliers,
   onClose,
   onSuccess,
 }: {
   variantIds: string[];
   productTitle: string;
-  initialSupplierType?: "existing" | "platform";
   initialSupplierId?: string | null;
-  initialPlatformName?: string | null;
-  initialPlatformUrl?: string | null;
+  initialSupplierUrl?: string | null;
   suppliers: { id: string; name: string; paymentTerms: string | null }[];
   onClose: () => void;
   onSuccess: () => void;
 }) {
-  const [supplierType, setSupplierType] = useState<"existing" | "platform">(() => {
-    if (initialSupplierType) return initialSupplierType;
-    if (initialPlatformUrl || initialPlatformName) return "platform";
-    if (initialSupplierId) return "existing";
-    return "existing";
-  });
   const [selectedSupplierId, setSelectedSupplierId] = useState<string>(() => {
     if (initialSupplierId && suppliers.some((s) => s.id === initialSupplierId)) {
       return initialSupplierId;
     }
     return suppliers[0]?.id || "";
   });
-  const [platformUrl, setPlatformUrl] = useState<string>(initialPlatformUrl || "");
-  const [platformName, setPlatformName] = useState<string>(initialPlatformName || "1688");
+  const [supplierUrl, setSupplierUrl] = useState<string>(initialSupplierUrl || "");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const handleUrlChange = (val: string) => {
-    setPlatformUrl(val);
-    const lower = val.toLowerCase();
-    if (lower.includes("1688.com")) setPlatformName("1688");
-    else if (lower.includes("aliexpress.com")) setPlatformName("AliExpress");
-    else if (lower.includes("taobao.com")) setPlatformName("Taobao");
-    else if (lower.includes("alibaba.com")) setPlatformName("Alibaba");
-    else if (lower.includes("amazon.")) setPlatformName("Amazon");
-    else if (lower.includes("temu.com")) setPlatformName("Temu");
-  };
+  const detected = supplierUrl.trim() ? cleanPlatformUrl(supplierUrl.trim()).detectedPlatform : null;
+  const platformTheme = detected ? (PLATFORM_THEME[detected] || PLATFORM_THEME.Other) : null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!selectedSupplierId && !supplierUrl.trim()) {
+      setErrorMsg("Please select a supplier or provide a sourcing link.");
+      return;
+    }
+
     setSubmitting(true);
     setErrorMsg(null);
 
     try {
       const formData = new FormData();
       formData.set("variantIds", JSON.stringify(variantIds));
-      formData.set("orderType", supplierType === "platform" ? "platform" : "direct");
-      if (supplierType === "existing") {
+      if (selectedSupplierId) {
         formData.set("supplierId", selectedSupplierId);
-      } else {
-        formData.set("platformUrl", platformUrl);
-        formData.set("platformName", platformName);
+      }
+      if (supplierUrl.trim()) {
+        const { cleanUrl, detectedPlatform } = cleanPlatformUrl(supplierUrl.trim());
+        formData.set("supplierUrl", cleanUrl);
+        if (detectedPlatform) {
+          formData.set("platformName", detectedPlatform);
+        }
       }
 
       const res = await fetch("/api/reorder-planner/assign-supplier", {
@@ -118,7 +106,7 @@ function AssignSupplierModal({
           background: "#fff",
           borderRadius: 12,
           width: "100%",
-          maxWidth: 520,
+          maxWidth: 500,
           boxShadow: "0 20px 60px rgba(0,0,0,0.25)",
           overflow: "hidden",
         }}
@@ -126,7 +114,7 @@ function AssignSupplierModal({
         <div style={{ padding: "16px 20px", borderBottom: "1px solid #f1f5f9", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div>
             <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: "#111827" }}>
-              Assign to a Supplier
+              Assign Supplier / Sourcing Agent
             </h3>
             <p style={{ margin: "2px 0 0", fontSize: 12, color: "#6b7280" }}>
               {variantIds.length === 1 ? productTitle : `${variantIds.length} selected variants`}
@@ -144,136 +132,115 @@ function AssignSupplierModal({
             </div>
           )}
 
+          {/* Supplier Dropdown */}
           <div style={{ marginBottom: 16 }}>
-            <label style={{ display: "block", fontSize: 13, fontWeight: 600, color: "#374151", marginBottom: 8 }}>
-              Supplier Type
+            <label style={{ display: "block", fontSize: 13, fontWeight: 600, color: "#374151", marginBottom: 6 }}>
+              Supplier / Sourcing Agent
             </label>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-              <button
-                type="button"
-                onClick={() => setSupplierType("existing")}
+            {suppliers.length === 0 ? (
+              <div style={{ padding: "12px", background: "#f8fafc", border: "1px dashed #cbd5e1", borderRadius: 8, fontSize: 12.5, color: "#64748b" }}>
+                No suppliers found in directory. You can assign a sourcing link below, or create suppliers in the Suppliers section.
+              </div>
+            ) : (
+              <select
+                value={selectedSupplierId}
+                onChange={(e) => setSelectedSupplierId(e.target.value)}
                 style={{
-                  padding: "10px 14px",
+                  width: "100%",
+                  padding: "9px 12px",
                   borderRadius: 8,
-                  border: supplierType === "existing" ? "2px solid #0f172a" : "1px solid #e2e8f0",
-                  background: supplierType === "existing" ? "#f8fafc" : "#fff",
-                  fontWeight: supplierType === "existing" ? 700 : 500,
+                  border: "1px solid #cbd5e1",
                   fontSize: 13,
-                  cursor: "pointer",
-                  textAlign: "left",
+                  background: "#fff",
+                  color: "#1e293b",
                 }}
               >
-                🏢 Direct Supplier
-                <span style={{ display: "block", fontSize: 11, color: "#64748b", marginTop: 2, fontWeight: 400 }}>
-                  From your supplier directory
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setSupplierType("platform")}
-                style={{
-                  padding: "10px 14px",
-                  borderRadius: 8,
-                  border: supplierType === "platform" ? "2px solid #0f172a" : "1px solid #e2e8f0",
-                  background: supplierType === "platform" ? "#f8fafc" : "#fff",
-                  fontWeight: supplierType === "platform" ? 700 : 500,
-                  fontSize: 13,
-                  cursor: "pointer",
-                  textAlign: "left",
-                }}
-              >
-                🌐 Online Platform
-                <span style={{ display: "block", fontSize: 11, color: "#64748b", marginTop: 2, fontWeight: 400 }}>
-                  1688, AliExpress, Taobao, etc.
-                </span>
-              </button>
-            </div>
+                <option value="">— Select Supplier / Sourcing Agent (Optional) —</option>
+                {suppliers.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} {s.paymentTerms ? `(${s.paymentTerms})` : ""}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
-          {supplierType === "existing" ? (
-            <div style={{ marginBottom: 20 }}>
-              <label style={{ display: "block", fontSize: 13, fontWeight: 600, color: "#374151", marginBottom: 6 }}>
-                Select Supplier
+          {/* Sourcing Link */}
+          <div style={{ marginBottom: 20 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+              <label style={{ fontSize: 13, fontWeight: 600, color: "#374151" }}>
+                Product Sourcing Link (Optional)
               </label>
-              {suppliers.length === 0 ? (
-                <div style={{ padding: "12px", background: "#f8fafc", border: "1px dashed #cbd5e1", borderRadius: 8, fontSize: 13, color: "#64748b" }}>
-                  No suppliers found in directory. You can assign via Online Platform or create a supplier in the Suppliers page.
-                </div>
-              ) : (
-                <select
-                  value={selectedSupplierId}
-                  onChange={(e) => setSelectedSupplierId(e.target.value)}
-                  style={{ width: "100%", padding: "9px 12px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: 13 }}
-                  required
+              {detected && platformTheme && (
+                <span
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 700,
+                    background: platformTheme.bg,
+                    color: platformTheme.color,
+                    border: `1px solid ${platformTheme.border}`,
+                    padding: "2px 8px",
+                    borderRadius: 12,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 4,
+                  }}
                 >
-                  {suppliers.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} {s.paymentTerms ? `(${s.paymentTerms})` : ""}
-                    </option>
-                  ))}
-                </select>
+                  🔗 {detected}
+                </span>
               )}
             </div>
-          ) : (
-            <div style={{ marginBottom: 20, display: "flex", flexDirection: "column", gap: 12 }}>
-              <div>
-                <label style={{ display: "block", fontSize: 13, fontWeight: 600, color: "#374151", marginBottom: 6 }}>
-                  Platform Name
-                </label>
-                <select
-                  value={platformName}
-                  onChange={(e) => setPlatformName(e.target.value)}
-                  style={{ width: "100%", padding: "9px 12px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: 13 }}
+            <input
+              type="url"
+              placeholder="e.g. https://detail.1688.com/offer/... or AliExpress, Taobao, Temu URL"
+              value={supplierUrl}
+              onChange={(e) => setSupplierUrl(e.target.value)}
+              style={{
+                width: "100%",
+                padding: "9px 12px",
+                borderRadius: 8,
+                border: "1px solid #cbd5e1",
+                fontSize: 13,
+                boxSizing: "border-box",
+              }}
+            />
+            {supplierUrl.trim().startsWith("http") && (
+              <div style={{ marginTop: 6, display: "flex", justifyContent: "flex-end" }}>
+                <a
+                  href={supplierUrl.trim()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ fontSize: 11.5, color: "#2563eb", textDecoration: "none", fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 3 }}
                 >
-                  <option value="1688">1688.com</option>
-                  <option value="AliExpress">AliExpress</option>
-                  <option value="Taobao">Taobao</option>
-                  <option value="Alibaba">Alibaba</option>
-                  <option value="Amazon">Amazon</option>
-                  <option value="Temu">Temu</option>
-                  <option value="Custom Platform">Other Platform</option>
-                </select>
+                  Test Sourcing Link ↗
+                </a>
               </div>
-
-              <div>
-                <label style={{ display: "block", fontSize: 13, fontWeight: 600, color: "#374151", marginBottom: 6 }}>
-                  Product Purchase URL (Optional)
-                </label>
-                <input
-                  type="url"
-                  placeholder="https://detail.1688.com/offer/..."
-                  value={platformUrl}
-                  onChange={(e) => handleUrlChange(e.target.value)}
-                  style={{ width: "100%", padding: "9px 12px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: 13, boxSizing: "border-box" }}
-                />
-              </div>
-            </div>
-          )}
+            )}
+          </div>
 
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, borderTop: "1px solid #f1f5f9", paddingTop: 16 }}>
             <button
               type="button"
               onClick={onClose}
-              style={{ padding: "8px 16px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#fff", fontSize: 13, fontWeight: 600, cursor: "pointer" }}
+              style={{ padding: "8px 16px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#fff", fontSize: 13, fontWeight: 600, color: "#475569", cursor: "pointer" }}
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={submitting || (supplierType === "existing" && suppliers.length === 0)}
+              disabled={submitting || (!selectedSupplierId && !supplierUrl.trim())}
               style={{
                 padding: "8px 20px",
                 borderRadius: 8,
                 border: "none",
-                background: submitting ? "#64748b" : "#0f172a",
+                background: submitting || (!selectedSupplierId && !supplierUrl.trim()) ? "#94a3b8" : "#0f172a",
                 color: "#fff",
                 fontSize: 13,
                 fontWeight: 600,
-                cursor: submitting ? "not-allowed" : "pointer",
+                cursor: submitting || (!selectedSupplierId && !supplierUrl.trim()) ? "not-allowed" : "pointer",
               }}
             >
-              {submitting ? "Assigning…" : "Save & Assign to Supplier"}
+              {submitting ? "Saving…" : "Save & Assign"}
             </button>
           </div>
         </form>
@@ -561,18 +528,14 @@ export function SupervisedReorderGroup({
                     <button
                       type="button"
                       onClick={() => {
-                        const isRowPlatform = line.lastOrderType === "platform" || (!group.supplierId && (!!line.supplierUrl || group.isPlatform)) || !!line.supplierUrl;
-                        const rowSupplierId = group.isUnassigned || isRowPlatform ? null : (group.supplierId || null);
-                        const rowPlatformName = line.lastPlatformName || group.platformName || (line.supplierUrl ? (line.supplierUrl.includes("aliexpress") ? "AliExpress" : line.supplierUrl.includes("taobao") ? "Taobao" : "1688") : "1688");
-                        const rowPlatformUrl = line.supplierUrl || group.platformUrl || "";
+                        const rowSupplierId = group.isUnassigned ? null : (group.supplierId || null);
+                        const rowSupplierUrl = line.supplierUrl || group.platformUrl || "";
 
                         setAssignModalData({
                           variantIds: [line.variantId],
                           title: line.productTitle || "Product",
-                          initialSupplierType: isRowPlatform ? "platform" : rowSupplierId ? "existing" : "existing",
                           initialSupplierId: rowSupplierId,
-                          initialPlatformName: rowPlatformName,
-                          initialPlatformUrl: rowPlatformUrl,
+                          initialSupplierUrl: rowSupplierUrl,
                         });
                       }}
                       style={{
@@ -638,10 +601,8 @@ export function SupervisedReorderGroup({
                 setAssignModalData({
                   variantIds: checkedLines.map((l) => l.variantId),
                   title: `${checkedLines.length} Selected Variants`,
-                  initialSupplierType: group.isPlatform ? "platform" : "existing",
-                  initialSupplierId: group.isUnassigned || group.isPlatform ? null : group.supplierId,
-                  initialPlatformName: group.platformName || "1688",
-                  initialPlatformUrl: group.platformUrl || "",
+                  initialSupplierId: group.isUnassigned ? null : group.supplierId,
+                  initialSupplierUrl: group.platformUrl || "",
                 })
               }
               style={{
@@ -681,8 +642,6 @@ export function SupervisedReorderGroup({
             <span>
               {group.isUnassigned
                 ? "Create PO for Backorders"
-                : group.isPlatform
-                ? "Create Platform Purchase Order"
                 : "Create Purchase Order"}
             </span>
           </button>
@@ -709,10 +668,8 @@ export function SupervisedReorderGroup({
         <AssignSupplierModal
           variantIds={assignModalData.variantIds}
           productTitle={assignModalData.title}
-          initialSupplierType={assignModalData.initialSupplierType}
           initialSupplierId={assignModalData.initialSupplierId}
-          initialPlatformName={assignModalData.initialPlatformName}
-          initialPlatformUrl={assignModalData.initialPlatformUrl}
+          initialSupplierUrl={assignModalData.initialSupplierUrl}
           suppliers={suppliers}
           onClose={() => setAssignModalData(null)}
           onSuccess={handleAssignmentSuccess}
