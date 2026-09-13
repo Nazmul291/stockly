@@ -168,8 +168,6 @@ export default function LandingPage() {
       "https://www.crunchbase.com/organization/stockly-0787",
       "https://www.producthunt.com/products/stockly-2",
       "https://www.trustpilot.com/review/stockly.nazmulcodes.org",
-      "https://www.saashub.com/stockly",
-      "https://www.indiehackers.com/products/stockly",
       "https://fazier.com/launches/stockly.nazmulcodes.org",
       "https://startupbase.io/products/stockly",
       "https://x.com/NHawlader79489",
