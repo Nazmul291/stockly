@@ -19,6 +19,18 @@ Both primary links are embedded in every submission:
 * **Target Audience:** Shopify DTC Brands, E-commerce Operators, Multi-location Merchants.
 * **Supported Integrations:** Shopify Flow, Klaviyo, Slack, Asana, Outbound Webhooks.
 
+### 🌐 Official Links & Social Handles:
+* **App Website:** `https://stockly.nazmulcodes.org`
+* **Shopify App Listing:** `https://apps.shopify.com/stock-alert-4`
+* **Founder Portfolio:** `https://www.nazmulcodes.org/`
+* **Official Email:** `info@nazmulcodes.org`
+* **X (Twitter):** `https://x.com/NHawlader79489` (Handle: `@NHawlader79489`)
+* **LinkedIn:** `https://www.linkedin.com/in/nazmul-hawlader-a7bb14144/`
+* **Instagram:** `https://www.instagram.com/hawlader7479` (Handle: `@hawlader7479`)
+* **Facebook:** `https://www.facebook.com/nazmul.hawlader.20551`
+* **GitHub:** `https://github.com/Nazmul291` (Username: `Nazmul291`)
+* **Stack Overflow:** `https://stackoverflow.com/users/17731742/nazmul-hawlader`
+
 ---
 
 ## 🌐 Tier 1: Top Startup & SaaS Submission Profiles
