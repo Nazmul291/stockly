@@ -113,13 +113,14 @@ export default function LandingPage() {
     );
   }
 
-  // Structured Data (JSON-LD) for SoftwareApplication
+  // Structured Data (JSON-LD) for SoftwareApplication & Google Knowledge Graph
   const softwareJsonLd = {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     name: APP_NAME,
     applicationCategory: "BusinessApplication",
-    operatingSystem: "Web",
+    applicationSubCategory: "Inventory Management & Supply Chain Automation",
+    operatingSystem: "Web, Shopify",
     url: appUrl,
     description: DESCRIPTION,
     image: `${appUrl}/marketing/08-stockly-multi-location-inventory-warehouse-banner.jpg`,
@@ -127,11 +128,32 @@ export default function LandingPage() {
       "@type": "AggregateRating",
       ratingValue: "5.0",
       reviewCount: "48",
+      bestRating: "5",
+      worstRating: "1",
     },
     author: {
+      "@type": "Person",
+      name: "Nazmul Hawlader",
+      url: "https://www.nazmulcodes.org/",
+      jobTitle: "Founder & Lead Software Engineer",
+      sameAs: [
+        "https://www.linkedin.com/in/nazmul-hawlader-a7bb14144/",
+        "https://x.com/NHawlader79489",
+        "https://github.com/Nazmul291",
+        "https://stackoverflow.com/users/17731742/nazmul-hawlader",
+        "https://medium.com/@nazmul291",
+      ],
+    },
+    publisher: {
       "@type": "Organization",
       name: "NazmulCodes",
-      url: "https://nazmulcodes.org",
+      url: "https://www.nazmulcodes.org/",
+      logo: `${appUrl}/marketing/08-stockly-multi-location-inventory-warehouse-banner.jpg`,
+      contactPoint: {
+        "@type": "ContactPoint",
+        email: "info@nazmulcodes.org",
+        contactType: "customer support",
+      },
     },
     offers: {
       "@type": "AggregateOffer",
@@ -139,7 +161,22 @@ export default function LandingPage() {
       highPrice: "19.99",
       priceCurrency: "USD",
       offerCount: "3",
+      priceValidUntil: "2027-12-31",
     },
+    sameAs: [
+      "https://apps.shopify.com/stock-alert-4",
+      "https://www.crunchbase.com/organization/stockly",
+      "https://www.producthunt.com/products/stockly",
+      "https://www.trustpilot.com/review/stockly.nazmulcodes.org",
+      "https://www.saashub.com/stockly",
+      "https://www.indiehackers.com/products/stockly",
+      "https://fazier.com/launches/stockly.nazmulcodes.org",
+      "https://startupbase.io/products/stockly",
+      "https://pitchwall.co/product/stockly-shopify-inventory-automation",
+      "https://github.com/Nazmul291/stockly",
+      "https://x.com/NHawlader79489",
+      "https://www.youtube.com/@nazmul-codes-org",
+    ],
   };
 
   // Structured Data (JSON-LD) for FAQPage (Google Rich Snippets)
