@@ -38,13 +38,25 @@ export function LandingFooter({
               </a>
               . Built for high-growth Shopify merchants worldwide.
             </p>
-            <div style={{ marginTop: "16px" }}>
+            <div style={{ marginTop: "16px", display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
               <a href="https://fazier.com/launches/stockly.nazmulcodes.org" target="_blank" rel="noopener noreferrer">
                 <img
                   src="https://fazier.com/api/v1//public/badges/launch_badges.svg?badge_type=launched&theme=light"
                   width={120}
                   alt="Fazier badge"
                   style={{ display: "inline-block" }}
+                />
+              </a>
+              <a
+                href="https://startupbase.io/products/stockly?utm_source=startupbase&utm_medium=badge&utm_campaign=launch-badge-light"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <img
+                  src="https://statics.startupbase.io/site/badges/launched-on-sb.svg"
+                  alt="Launched on StartupBase"
+                  height={40}
+                  style={{ height: "40px", width: "auto", display: "inline-block" }}
                 />
               </a>
             </div>
