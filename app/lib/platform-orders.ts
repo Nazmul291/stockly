@@ -8,6 +8,7 @@ export type PlatformOption =
   | "eBay"
   | "Walmart"
   | "Shein"
+  | "Daraz"
   | "DHgate"
   | "CJ Dropshipping"
   | "Made-in-China"
@@ -27,6 +28,7 @@ export const PLATFORM_OPTIONS: string[] = [
   "eBay",
   "Walmart",
   "Shein",
+  "Daraz",
   "DHgate",
   "CJ Dropshipping",
   "Made-in-China",
@@ -46,6 +48,7 @@ export const PLATFORM_THEME: Record<string, { bg: string; color: string; border:
   eBay:              { bg: "#eff6ff", color: "#2563eb", border: "#bfdbfe" },
   Walmart:           { bg: "#f0fdf4", color: "#16a34a", border: "#bbf7d0" },
   Shein:             { bg: "#faf5ff", color: "#9333ea", border: "#e9d5ff" },
+  Daraz:             { bg: "#fff7ed", color: "#ea580c", border: "#fed7aa" },
   DHgate:            { bg: "#fff7ed", color: "#c2410c", border: "#fed7aa" },
   "CJ Dropshipping": { bg: "#ecfdf5", color: "#047857", border: "#a7f3d0" },
   "Made-in-China":   { bg: "#eff6ff", color: "#1d4ed8", border: "#bfdbfe" },
@@ -56,23 +59,21 @@ export const PLATFORM_THEME: Record<string, { bg: string; color: string; border:
 };
 
 /**
- * Extracts the clean domain name (e.g., 'dhgate.com', 'factory-direct.co.uk') from a hostname.
+ * Extracts the clean domain name (e.g., 'daraz.com.bd', 'dhgate.com', 'factory-direct.co.uk') from a hostname.
  */
 export function extractCleanDomain(hostname: string): string {
   const clean = hostname.toLowerCase().replace(/^www\./i, "");
-  const ccTlds = [
-    ".co.uk", ".com.au", ".co.nz", ".co.jp", ".com.br", ".co.za", ".com.mx",
-    ".co.in", ".com.sg", ".org.uk", ".gov.uk", ".com.tr", ".com.ar", ".com.co"
-  ];
-  for (const cc of ccTlds) {
-    if (clean.endsWith(cc)) {
-      const remainder = clean.slice(0, -cc.length);
-      const parts = remainder.split(".");
-      const name = parts[parts.length - 1];
-      return `${name}${cc}`;
+  const parts = clean.split(".");
+  if (parts.length >= 3) {
+    const sld = parts[parts.length - 2];
+    const tld = parts[parts.length - 1];
+    // If second-to-last part is a common second-level domain (com, co, net, org, edu, gov, ac, etc.)
+    // and the last part is a 2-letter country code (bd, uk, in, pk, au, jp, etc.)
+    const commonSlds = new Set(["com", "co", "net", "org", "edu", "gov", "ac", "biz", "info", "gen"]);
+    if (commonSlds.has(sld) && tld.length === 2) {
+      return parts.slice(-3).join(".");
     }
   }
-  const parts = clean.split(".");
   if (parts.length >= 2) {
     return parts.slice(-2).join(".");
   }
@@ -191,6 +192,7 @@ export function cleanPlatformUrl(rawUrl: string): {
     else if (host.includes("ebay.")) detectedPlatform = "eBay";
     else if (host.includes("walmart.")) detectedPlatform = "Walmart";
     else if (host.includes("shein.")) detectedPlatform = "Shein";
+    else if (host.includes("daraz.")) detectedPlatform = "Daraz";
     else if (host.includes("dhgate.")) detectedPlatform = "DHgate";
     else if (host.includes("cjdropshipping.")) detectedPlatform = "CJ Dropshipping";
     else if (host.includes("made-in-china.")) detectedPlatform = "Made-in-China";
