@@ -128,6 +128,11 @@ export default function LandingPage() {
       ratingValue: "5.0",
       reviewCount: "48",
     },
+    author: {
+      "@type": "Organization",
+      name: "NazmulCodes",
+      url: "https://nazmulcodes.org",
+    },
     offers: {
       "@type": "AggregateOffer",
       lowPrice: "3.99",
