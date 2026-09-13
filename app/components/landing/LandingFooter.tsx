@@ -29,6 +29,16 @@ export function LandingFooter({
             <p className="sa-footerCopyright">
               © {year} {appName}. Built for high-growth Shopify merchants worldwide.
             </p>
+            <div style={{ marginTop: "16px" }}>
+              <a href="https://fazier.com/launches/stockly.nazmulcodes.org" target="_blank" rel="noopener noreferrer">
+                <img
+                  src="https://fazier.com/api/v1//public/badges/launch_badges.svg?badge_type=launched&theme=light"
+                  width={120}
+                  alt="Fazier badge"
+                  style={{ display: "inline-block" }}
+                />
+              </a>
+            </div>
           </div>
 
           <div className="sa-footerLinksGrid">
