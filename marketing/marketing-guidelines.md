@@ -26,7 +26,15 @@ A permanent reference guide for all marketing copy, directory listings, ad campa
 * **Core Tagline:** *Real-time Shopify inventory monitoring, low-stock alerts & automated back-in-stock notifications.*
 * **Target Audience:** Shopify & Shopify Plus DTC brands, growing e-commerce stores, multi-location warehouse managers.
 * **The Wedge:** Real-time stockout prevention + sales velocity forecasting ("~3 days left").
-* **The Deal-Maker:** All-in-one app consolidation (replaces 3-4 expensive separate apps for alerts, back-in-stock popups, and purchase orders) starting at **$3.99/mo** with a **7-Day Free Trial**.
+* **The Deal-Maker:** All-in-one app consolidation (replaces 3-4 expensive separate apps for alerts, back-in-stock popups, and purchase orders) starting at **$3.99/mo** with **14-day promotional access upfront + 7-day free trial**.
+
+---
+
+## 💳 Promotional Access & Free Trial Policy (MANDATORY)
+
+* **14-Day Full Promotional Access:** Every new merchant gets 14 days of full promotional access upfront without requiring payment setup.
+* **7-Day Free Trial:** When the merchant selects a paid subscription plan via Shopify Billing, an additional 7-Day Free Trial applies.
+* **Accurate Terminology:** Never describe the 14-day window as a free trial; it is *Promotional Access*. The *Free Trial* is the 7-day period upon subscribing.
 
 ---
 

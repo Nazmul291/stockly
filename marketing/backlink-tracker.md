@@ -82,7 +82,7 @@ A living dashboard to monitor and audit all published backlinks, directory listi
 
 ### 3. AlternativeTo
 * **Submission URL:** [https://alternativeto.net/software/stockly/](https://alternativeto.net/software/stockly/)
-* **License:** Commercial / Paid Subscription ($3.99/mo to $19.99/mo with 7-Day Free Trial)
+* **License:** Commercial / Paid Subscription ($3.99/mo to $19.99/mo with 14-Day Promotional Access upfront + 7-Day Free Trial)
 * **Platforms Listed:** Shopify, Online, SaaS, Web
 * **Competitor Alternatives:** `Klaviyo`, `Katana`, `Zoho Inventory`, `inFlow Inventory`, `Back in Stock`
 * **Checkpoint Action:** Verify admin approval status and ensure it displays on competitor alternative comparison pages.
