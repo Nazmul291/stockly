@@ -31,6 +31,7 @@ Both primary links are embedded in every submission:
 * **GitHub:** `https://github.com/Nazmul291` (Username: `Nazmul291`)
 * **Medium:** `https://medium.com/@nazmul291` (Handle: `@nazmul291`)
 * **Stack Overflow:** `https://stackoverflow.com/users/17731742/nazmul-hawlader`
+* **YouTube:** `https://www.youtube.com/@nazmul-codes-org` (Channel: `@nazmul-codes-org`)
 
 ---
 
