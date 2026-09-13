@@ -56,7 +56,7 @@ A living dashboard to monitor and audit all published backlinks, directory listi
 | **15** | **PitchWall** | **45** | 🟢 Live / Published | Product Launchpad | [PitchWall Stockly Page](https://pitchwall.co/product/stockly-shopify-inventory-automation) | `Shopify`, `Inventory Alerts`, `Restock`, `SaaS` |
 | **16** | **StartupBuffer** | **50** | 🟢 Submitted | Startup Directory | [StartupBuffer](https://startupbuffer.com) | `Shopify`, `Inventory Alerts`, `Restock`, `SaaS` |
 | **17** | **Trustpilot** | **94** | 🟢 Verification In Progress | Global Trust & Reviews | [Trustpilot Stockly](https://www.trustpilot.com/review/stockly.nazmulcodes.org) | `Shopify`, `Stockly Reviews`, `Inventory Alerts`, `Restock` |
-| **18** | **Product Hunt** | **90+** | 🟢 Scheduled Launch | Global Product Launchpad | [Product Hunt Stockly](https://www.producthunt.com/products/stockly) | `Shopify`, `E-Commerce`, `SaaS`, `Inventory Alerts` |
+| **18** | **Product Hunt** | **90+** | 🟢 Scheduled Launch | Global Product Launchpad | [Product Hunt Stockly](https://www.producthunt.com/products/stockly-2) | `Shopify`, `E-Commerce`, `SaaS`, `Inventory Alerts` |
 
 ---
 
@@ -204,7 +204,7 @@ A living dashboard to monitor and audit all published backlinks, directory listi
 * **Checkpoint Action:** Monitor merchant review submissions and Google Seller Ratings connection.
 
 ### 18. Product Hunt
-* **Launch Page / Product Link:** [https://www.producthunt.com/products/stockly](https://www.producthunt.com/products/stockly)
+* **Launch Page / Product Link:** [https://www.producthunt.com/products/stockly-2](https://www.producthunt.com/products/stockly-2)
 * **Maker Profile:** Nazmul Hawlader (`@nazmul_hawlader`)
 * **Status:** 🟢 Successfully Scheduled Launch
 * **Tagline:** `Shopify inventory forecasting, alerts & restock engine`
@@ -218,7 +218,7 @@ A living dashboard to monitor and audit all published backlinks, directory listi
 
 The detailed submission pack for the following high-value platforms is documented in [`directory-submissions.md`](file:///home/nazmul-hawlader/Desktop/App/stockly-projects/stockly/marketing/directory-submissions.md):
 
-* [x] **Product Hunt:** [https://www.producthunt.com/products/stockly](https://www.producthunt.com/products/stockly) (DA 90+) — 🟢 Successfully Scheduled!
+* [x] **Product Hunt:** [https://www.producthunt.com/products/stockly-2](https://www.producthunt.com/products/stockly-2) (DA 90+) — 🟢 Successfully Scheduled!
 * [x] **Trustpilot:** [https://www.trustpilot.com/review/stockly.nazmulcodes.org](https://www.trustpilot.com/review/stockly.nazmulcodes.org) (DA 94) — 🟢 Meta Tag Verified & Profile Claimed.
 * [x] **StartupBuffer:** [https://startupbuffer.com](https://startupbuffer.com) (DA 50+) — 🟢 Submitted.
 * [x] **StartupBase:** [https://startupbase.io/products/stockly](https://startupbase.io/products/stockly) (DA 55) — Submitted & Badged.
