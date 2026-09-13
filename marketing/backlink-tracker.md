@@ -8,7 +8,7 @@ A living dashboard to monitor and audit all published backlinks, directory listi
 
 | Metric | Value |
 |---|---|
-| **Total Active Platforms** | 12 High-Authority Channels |
+| **Total Active Platforms** | 13 High-Authority Channels |
 | **Average Domain Authority (DA)** | **88+** |
 | **Primary Domain Target** | `https://stock-alert.nazmulcodes.org` & `https://nazmulcodes.org` |
 | **Shopify App Store Target** | `https://apps.shopify.com/stock-alert-4` |
@@ -32,6 +32,7 @@ A living dashboard to monitor and audit all published backlinks, directory listi
 | **10** | **Fazier** | **65** | 🟢 Scheduled & Badged | Launch Directory | [Fazier Launch Page](https://fazier.com/launches/stockly.nazmulcodes.org) | `Shopify Restock`, `Katana`, `Back in Stock`, `Klaviyo` |
 | **11** | **Crunchbase** | **91** | 🟢 Live Profile | Global Entity Directory | [Crunchbase Organization](https://www.crunchbase.com) | `Stockly`, `NazmulCodes`, `Inventory Management` |
 | **12** | **Launching Next** | **58** | 🟢 In Queue / Submitted | Startup Directory | [Launching Next](https://www.launchingnext.com) | `Shopify`, `Inventory Forecasting`, `Restock` |
+| **13** | **MicroLaunch** | **52** | 🟢 Live / Listed | Launchpad & Directory | [MicroLaunch](https://microlaunch.net) | `Shopify`, `Inventory Alerts`, `Restock` |
 
 ---
 
@@ -138,14 +139,22 @@ A living dashboard to monitor and audit all published backlinks, directory listi
 
 ---
 
+### 13. MicroLaunch
+* **Directory Link:** [https://microlaunch.net](https://microlaunch.net)
+* **Status:** 🟢 Live / Listed
+* **Category:** Startup Launchpad / SaaS
+* **Checkpoint Action:** Check engagement, upvotes, and referral traffic.
+
+---
+
 ## 🎯 Next Opportunities Pipeline
 
 The detailed submission pack for the following high-value platforms is documented in [`directory-submissions.md`](file:///home/nazmul-hawlader/Desktop/App/stockly-projects/stockly/marketing/directory-submissions.md):
 
-* [ ] **MicroLaunch & StartupBase:** [https://microlaunch.net/submit](https://microlaunch.net/submit) · [https://startupbase.io/submit](https://startupbase.io/submit) (DA 52+) — 100% Free startup showcase.
 * [ ] **KillerStartups:** [https://www.killerstartups.com/submit-startup/](https://www.killerstartups.com/submit-startup/) (DA 76) — High-DA tech discovery directory.
-* [ ] **BetaList:** [https://betalist.com/submit](https://betalist.com/submit) (DA 84) — Early-adopter startup community (Standard free queue).
+* [ ] **StartupBase:** [https://startupbase.io/submit](https://startupbase.io/submit) (DA 55) — 100% Free startup showcase.
 * [ ] **PitchWall:** [https://pitchwall.co/submit](https://pitchwall.co/submit) (DA 45+) — 100% Free product launchpad.
+* [ ] **BetaList:** [https://betalist.com/submit](https://betalist.com/submit) (DA 84) — Early-adopter startup community (Standard free queue).
 * [ ] **Product Hunt:** [https://www.producthunt.com](https://www.producthunt.com) (DA 90+) — Scheduled launch day.
 * [ ] **Reddit Communities:** `r/Shopify`, `r/eCommerce`, `r/SideProject`, `r/SaaS` — Community discussions.
 
