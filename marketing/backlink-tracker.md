@@ -8,9 +8,9 @@ A living dashboard to monitor and audit all published backlinks, directory listi
 
 | Metric | Value |
 |---|---|
-| **Total Active Platforms** | 8 High-Authority Channels |
-| **Average Domain Authority (DA)** | **87+** |
-| **Primary Domain Target** | `https://stock-alert.nazmulcodes.org` (Redirecting to `https://stockly.nazmulcodes.org`) |
+| **Total Active Platforms** | 11 High-Authority Channels |
+| **Average Domain Authority (DA)** | **88+** |
+| **Primary Domain Target** | `https://stock-alert.nazmulcodes.org` & `https://nazmulcodes.org` |
 | **Shopify App Store Target** | `https://apps.shopify.com/stock-alert-4` |
 | **Last Updated** | September 2026 |
 
@@ -28,6 +28,9 @@ A living dashboard to monitor and audit all published backlinks, directory listi
 | **6** | **Medium** | **95** | 🟢 Live | Editorial Case Study | [Medium Publication](https://medium.com) | `Inventory Forecasting`, `Shopify Apps`, `Stockouts` |
 | **7** | **LinkedIn** | **98** | 🟢 Live | Founder Thought Leadership | [LinkedIn Post & Profile](https://www.linkedin.com) | `B2B E-Commerce`, `DTC Brands`, `Stockout Prevention` |
 | **8** | **Quora** | **93** | 🟢 Live | High-Intent Q&A Answers | [Quora Answer Thread](https://www.quora.com) | `Shopify Back in Stock`, `Low Stock Notifications` |
+| **9** | **StartupStash** | **68** | 🟢 Submitted | Curated Directory | [StartupStash Submission](https://startupstash.com) | `Shopify Apps`, `Inventory Alerts`, `eCommerce` |
+| **10** | **Fazier** | **65** | 🟢 Scheduled & Badged | Launch Directory | [Fazier Launch Page](https://fazier.com/launches/stockly.nazmulcodes.org) | `Shopify Restock`, `Katana`, `Back in Stock`, `Klaviyo` |
+| **11** | **Crunchbase** | **91** | 🟢 Live Profile | Global Entity Directory | [Crunchbase Organization](https://www.crunchbase.com) | `Stockly`, `NazmulCodes`, `Inventory Management` |
 
 ---
 
@@ -95,6 +98,33 @@ A living dashboard to monitor and audit all published backlinks, directory listi
 * **Q&A Target:** Solving *“How do I send back in stock notifications to customers in Shopify?”* and *“Best app for low stock alert”*.
 * **Backlink Target:** Direct links to Shopify App Store listing.
 * **Checkpoint Action:** Monitor answer upvotes and recurring monthly view volume.
+
+---
+
+### 9. StartupStash
+* **Directory Link:** [https://startupstash.com](https://startupstash.com)
+* **Category:** eCommerce Tools / Inventory Management
+* **Status:** 🟢 Submitted
+* **Target URLs:** `https://apps.shopify.com/stock-alert-4` & `https://nazmulcodes.org`
+* **Checkpoint Action:** Monitor admin approval and directory search indexing.
+
+---
+
+### 10. Fazier
+* **Launch URL:** [https://fazier.com/launches/stockly.nazmulcodes.org](https://fazier.com/launches/stockly.nazmulcodes.org)
+* **Status:** 🟢 Scheduled & Badge Verified in Landing Footer
+* **Category:** Products / E-commerce & SaaS
+* **Competitors Listed:** `Katana`, `Back in Stock`, `Klaviyo`, `inFlow`, `Appikon`
+* **Checkpoint Action:** Engage on launch day, track community upvotes and referrals.
+
+---
+
+### 11. Crunchbase
+* **Profile Link:** [https://www.crunchbase.com/organization/stockly](https://www.crunchbase.com)
+* **Entity Type:** Organization (Company)
+* **Founder Linked:** Nazmul Hawlader (`https://nazmulcodes.org`)
+* **Status:** 🟢 Live Profile & Knowledge Graph Connection
+* **Checkpoint Action:** Verify Google search entity link and knowledge panel association.
 
 ---
 
