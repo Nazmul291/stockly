@@ -165,7 +165,6 @@ export default function LandingPage() {
     },
     sameAs: [
       "https://apps.shopify.com/stock-alert-4",
-      "https://www.crunchbase.com/organization/stockly",
       "https://www.producthunt.com/products/stockly",
       "https://www.trustpilot.com/review/stockly.nazmulcodes.org",
       "https://www.saashub.com/stockly",

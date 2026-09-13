@@ -147,11 +147,11 @@ A living dashboard to monitor and audit all published backlinks, directory listi
 ---
 
 ### 11. Crunchbase
-* **Profile Link:** [https://www.crunchbase.com/organization/stockly](https://www.crunchbase.com)
-* **Entity Type:** Organization (Company)
-* **Founder Linked:** Nazmul Hawlader (`https://nazmulcodes.org`)
-* **Status:** 🟢 Live Profile & Knowledge Graph Connection
-* **Checkpoint Action:** Verify Google search entity link and knowledge panel association.
+* **Profile Link:** [https://www.crunchbase.com](https://www.crunchbase.com)
+* **Entity Type:** Organization (Company / Product)
+* **Status:** 🟡 Pending Custom Registration (e.g. `stockly-app` or `nazmulcodes`)
+* **Note:** The existing `/organization/stockly` belongs to an unrelated third-party entity; Stockly will be registered with a unique slug.
+* **Checkpoint Action:** Register unique profile and verify Google Knowledge Graph association.
 
 ---
 
