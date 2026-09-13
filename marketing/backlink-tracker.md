@@ -27,6 +27,7 @@ A living dashboard to monitor and audit all published backlinks, directory listi
 | **Medium (Founder)** | `@nazmul291` | [https://medium.com/@nazmul291](https://medium.com/@nazmul291) | `Medium Profile / Blog URL` |
 | **GitHub** | `Nazmul291` | [https://github.com/Nazmul291](https://github.com/Nazmul291) | `GitHub URL / Organization` |
 | **Stack Overflow** | `nazmul-hawlader` | [https://stackoverflow.com/users/17731742/nazmul-hawlader](https://stackoverflow.com/users/17731742/nazmul-hawlader) | `Developer Profile` |
+| **YouTube Channel** | `@nazmul-codes-org` | [https://www.youtube.com/@nazmul-codes-org](https://www.youtube.com/@nazmul-codes-org) | `YouTube / Video Link` |
 | **Founder Portfolio** | `NazmulCodes` | [https://www.nazmulcodes.org/](https://www.nazmulcodes.org/) | `Personal / Maker Website` |
 | **Official App Landing** | `Stockly` | [https://stockly.nazmulcodes.org](https://stockly.nazmulcodes.org) | `Website URL` / `App URL` |
 | **Shopify App Store** | `Stockly App` | [https://apps.shopify.com/stock-alert-4](https://apps.shopify.com/stock-alert-4) | `Store Listing URL` |
