@@ -8,11 +8,29 @@ A living dashboard to monitor and audit all published backlinks, directory listi
 
 | Metric | Value |
 |---|---|
-| **Total Active Platforms** | 8 High-Authority Channels |
-| **Average Domain Authority (DA)** | **87+** |
-| **Primary Domain Target** | `https://stock-alert.nazmulcodes.org` (Redirecting to `https://stockly.nazmulcodes.org`) |
+| **Total Active Platforms** | 14 High-Authority Channels |
+| **Average Domain Authority (DA)** | **88+** |
+| **Primary Domain Target** | `https://stock-alert.nazmulcodes.org` & `https://nazmulcodes.org` |
 | **Shopify App Store Target** | `https://apps.shopify.com/stock-alert-4` |
 | **Last Updated** | September 2026 |
+
+---
+
+## 👤 Founder & Brand Social Profiles (Quick Copy-Paste)
+
+| Network / Asset | Username / Handle | Direct Link | Submission Form Field |
+|---|---|---|---|
+| **X (Twitter)** | `@NHawlader79489` | [https://x.com/NHawlader79489](https://x.com/NHawlader79489) | `Twitter Handle` / `X URL` |
+| **LinkedIn (Founder)** | `nazmul-hawlader-a7bb14144` | [https://www.linkedin.com/in/nazmul-hawlader-a7bb14144/](https://www.linkedin.com/in/nazmul-hawlader-a7bb14144/) | `LinkedIn Profile` / `Founder URL` |
+| **Instagram** | `@hawlader7479` | [https://www.instagram.com/hawlader7479](https://www.instagram.com/hawlader7479) | `Instagram Handle` / `Profile` |
+| **Facebook** | `nazmul.hawlader.20551` | [https://www.facebook.com/nazmul.hawlader.20551](https://www.facebook.com/nazmul.hawlader.20551) | `Facebook Page / Profile` |
+| **Medium (Founder)** | `@nazmul291` | [https://medium.com/@nazmul291](https://medium.com/@nazmul291) | `Medium Profile / Blog URL` |
+| **GitHub** | `Nazmul291` | [https://github.com/Nazmul291](https://github.com/Nazmul291) | `GitHub URL / Organization` |
+| **Stack Overflow** | `nazmul-hawlader` | [https://stackoverflow.com/users/17731742/nazmul-hawlader](https://stackoverflow.com/users/17731742/nazmul-hawlader) | `Developer Profile` |
+| **Founder Portfolio** | `NazmulCodes` | [https://www.nazmulcodes.org/](https://www.nazmulcodes.org/) | `Personal / Maker Website` |
+| **Official App Landing** | `Stockly` | [https://stockly.nazmulcodes.org](https://stockly.nazmulcodes.org) | `Website URL` / `App URL` |
+| **Shopify App Store** | `Stockly App` | [https://apps.shopify.com/stock-alert-4](https://apps.shopify.com/stock-alert-4) | `Store Listing URL` |
+| **Official Business Email** | `info@nazmulcodes.org` | [info@nazmulcodes.org](mailto:info@nazmulcodes.org) | `Support / Contact Email` |
 
 ---
 
@@ -25,9 +43,15 @@ A living dashboard to monitor and audit all published backlinks, directory listi
 | **3** | **AlternativeTo** | **85** | 🟡 Under Review | Comparison Directory | [AlternativeTo Software Page](https://alternativeto.net/software/stockly/) | `Klaviyo`, `Zoho Inventory`, `Katana`, `inFlow` |
 | **4** | **Uneed.best** | **72** | 🟢 Submitted | Curated Tool Directory | [Uneed.best Tool Listing](https://www.uneed.best/tool/stockly) | `E-commerce`, `Stock Alerts`, `Shopify Automation` |
 | **5** | **Dev.to** | **91** | 🟢 Live | Technical Case Study | [Dev.to Technical Article](https://dev.to) | `Shopify`, `Webhooks`, `Inventory Alert`, `Remix` |
-| **6** | **Medium** | **95** | 🟢 Live | Editorial Case Study | [Medium Publication](https://medium.com) | `Inventory Forecasting`, `Shopify Apps`, `Stockouts` |
+| **6** | **Medium** | **95** | 🟢 Live | Editorial Case Study | [Medium Publication](https://medium.com/@nazmul291) | `Inventory Forecasting`, `Shopify Apps`, `Stockouts` |
 | **7** | **LinkedIn** | **98** | 🟢 Live | Founder Thought Leadership | [LinkedIn Post & Profile](https://www.linkedin.com) | `B2B E-Commerce`, `DTC Brands`, `Stockout Prevention` |
 | **8** | **Quora** | **93** | 🟢 Live | High-Intent Q&A Answers | [Quora Answer Thread](https://www.quora.com) | `Shopify Back in Stock`, `Low Stock Notifications` |
+| **9** | **StartupStash** | **68** | 🟢 Submitted | Curated Directory | [StartupStash Submission](https://startupstash.com) | `Shopify Apps`, `Inventory Alerts`, `eCommerce` |
+| **10** | **Fazier** | **65** | 🟢 Scheduled & Badged | Launch Directory | [Fazier Launch Page](https://fazier.com/launches/stockly.nazmulcodes.org) | `Shopify Restock`, `Katana`, `Back in Stock`, `Klaviyo` |
+| **11** | **Crunchbase** | **91** | 🟢 Live Profile | Global Entity Directory | [Crunchbase Organization](https://www.crunchbase.com) | `Stockly`, `NazmulCodes`, `Inventory Management` |
+| **12** | **Launching Next** | **58** | 🟢 In Queue / Submitted | Startup Directory | [Launching Next](https://www.launchingnext.com) | `Shopify`, `Inventory Forecasting`, `Restock` |
+| **13** | **MicroLaunch** | **52** | 🟢 Live / Listed | Launchpad & Directory | [MicroLaunch](https://microlaunch.net) | `Shopify`, `Inventory Alerts`, `Restock` |
+| **14** | **StartupBase** | **55** | 🟢 Scheduled & Badged | Startup Directory & Launchpad | [StartupBase Stockly Page](https://startupbase.io/products/stockly) | `Shopify`, `Inventory Alerts`, `Restock`, `SaaS` |
 
 ---
 
@@ -78,6 +102,7 @@ A living dashboard to monitor and audit all published backlinks, directory listi
 ---
 
 ### 6. Medium
+* **Profile / Publication Link:** [https://medium.com/@nazmul291](https://medium.com/@nazmul291)
 * **Article Focus:** In-depth merchant guide on eliminating inventory blindspots and automating restock recovery.
 * **Target Audience:** Shopify merchants, DTC founders, and e-commerce operators.
 * **Checkpoint Action:** Monitor member read time, claps, and organic search indexing.
@@ -98,16 +123,66 @@ A living dashboard to monitor and audit all published backlinks, directory listi
 
 ---
 
+### 9. StartupStash
+* **Directory Link:** [https://startupstash.com](https://startupstash.com)
+* **Category:** eCommerce Tools / Inventory Management
+* **Status:** 🟢 Submitted
+* **Target URLs:** `https://apps.shopify.com/stock-alert-4` & `https://nazmulcodes.org`
+* **Checkpoint Action:** Monitor admin approval and directory search indexing.
+
+---
+
+### 10. Fazier
+* **Launch URL:** [https://fazier.com/launches/stockly.nazmulcodes.org](https://fazier.com/launches/stockly.nazmulcodes.org)
+* **Status:** 🟢 Scheduled & Badge Verified in Landing Footer
+* **Category:** Products / E-commerce & SaaS
+* **Competitors Listed:** `Katana`, `Back in Stock`, `Klaviyo`, `inFlow`, `Appikon`
+* **Checkpoint Action:** Engage on launch day, track community upvotes and referrals.
+
+---
+
+### 11. Crunchbase
+* **Profile Link:** [https://www.crunchbase.com/organization/stockly](https://www.crunchbase.com)
+* **Entity Type:** Organization (Company)
+* **Founder Linked:** Nazmul Hawlader (`https://nazmulcodes.org`)
+* **Status:** 🟢 Live Profile & Knowledge Graph Connection
+* **Checkpoint Action:** Verify Google search entity link and knowledge panel association.
+
+---
+
+### 12. Launching Next
+* **Directory Link:** [https://www.launchingnext.com](https://www.launchingnext.com)
+* **Status:** 🟢 In Queue / Submitted
+* **Category:** Startup Directory / SaaS
+* **Headline:** Real-time Shopify inventory alerts and restock recovery
+* **Checkpoint Action:** Check weekly for review approval and inclusion in daily/weekly startup newsletter.
+
+---
+
+### 13. MicroLaunch
+* **Directory Link:** [https://microlaunch.net](https://microlaunch.net)
+* **Status:** 🟢 Live / Listed
+* **Category:** Startup Launchpad / SaaS
+* **Checkpoint Action:** Check engagement, upvotes, and referral traffic.
+
+---
+
+### 14. StartupBase
+* **Product Page:** [https://startupbase.io/products/stockly](https://startupbase.io/products/stockly)
+* **Status:** 🟢 Scheduled & Badged (Priority Queue Verified)
+* **Category:** Startup Directory & Launchpad / SaaS
+* **Checkpoint Action:** Check launch queue, community upvotes, and referral traffic.
+
+---
+
 ## 🎯 Next Opportunities Pipeline
 
 The detailed submission pack for the following high-value platforms is documented in [`directory-submissions.md`](file:///home/nazmul-hawlader/Desktop/App/stockly-projects/stockly/marketing/directory-submissions.md):
 
-* [ ] **BetaList:** [https://betalist.com/submit](https://betalist.com/submit) (DA 84) — Early-adopter startup community.
-* [ ] **Launching Next:** [https://www.launchingnext.com/submit/](https://www.launchingnext.com/submit/) (DA 58) — Fast startup review.
 * [ ] **KillerStartups:** [https://www.killerstartups.com/submit-startup/](https://www.killerstartups.com/submit-startup/) (DA 76) — High-DA tech discovery directory.
-* [ ] **MicroLaunch & StartupBase:** [https://microlaunch.net](https://microlaunch.net) · [https://startupbase.io](https://startupbase.io) (DA 52+) — Startup showcase.
-* [ ] **Toolify.ai & Futurepedia:** [https://www.toolify.ai](https://www.toolify.ai) · [https://www.futurepedia.io](https://www.futurepedia.io) (DA 74+) — AI & Automation directory.
+* [x] **StartupBase:** [https://startupbase.io/products/stockly](https://startupbase.io/products/stockly) (DA 55) — Submitted & Badged.
+* [ ] **PitchWall:** [https://pitchwall.co/submit](https://pitchwall.co/submit) (DA 45+) — 100% Free product launchpad.
+* [ ] **BetaList:** [https://betalist.com/submit](https://betalist.com/submit) (DA 84) — Early-adopter startup community (Standard free queue).
 * [ ] **Product Hunt:** [https://www.producthunt.com](https://www.producthunt.com) (DA 90+) — Scheduled launch day.
-* [ ] **Hacker News (Show HN):** [https://news.ycombinator.com](https://news.ycombinator.com) — Developer & founder community.
 * [ ] **Reddit Communities:** `r/Shopify`, `r/eCommerce`, `r/SideProject`, `r/SaaS` — Community discussions.
 
