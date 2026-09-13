@@ -19,7 +19,7 @@ import chromeStyles from "../../styles/site-chrome.css?url";
 
 const APP_NAME = "Stockly";
 const APP_STORE_URL = "https://apps.shopify.com/stock-alert-4";
-const TITLE = "Stockly: Low Stock Alerts, Back in Stock & Purchase Orders for Shopify";
+const TITLE = "Stockly: Shopify Low Stock Alerts & Back in Stock";
 const DESCRIPTION =
   "Automate Shopify low stock alerts, back in stock restock emails, and purchase orders. Get real-time Email & Slack alerts to stop stockouts before they happen.";
 
@@ -61,6 +61,11 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
     { property: "og:image", content: ogImageUrl },
     { property: "og:image:width", content: "1376" },
     { property: "og:image:height", content: "768" },
+    { property: "article:published_time", content: "2025-10-02T00:00:00+00:00" },
+    { property: "article:modified_time", content: "2026-09-14T00:00:00+00:00" },
+    { property: "og:updated_time", content: "2026-09-14T00:00:00+00:00" },
+    { name: "date", content: "2025-10-02" },
+    { name: "last-modified", content: "2026-09-14" },
     { name: "twitter:card", content: "summary_large_image" },
     { name: "twitter:title", content: TITLE },
     { name: "twitter:description", content: DESCRIPTION },
@@ -124,6 +129,8 @@ export default function LandingPage() {
     url: appUrl,
     description: DESCRIPTION,
     image: `${appUrl}/marketing/08-stockly-multi-location-inventory-warehouse-banner.jpg`,
+    datePublished: "2025-10-02",
+    dateModified: "2026-09-14",
     aggregateRating: {
       "@type": "AggregateRating",
       ratingValue: "5.0",
