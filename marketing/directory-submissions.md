@@ -29,6 +29,7 @@ Both primary links are embedded in every submission:
 * **Instagram:** `https://www.instagram.com/hawlader7479` (Handle: `@hawlader7479`)
 * **Facebook:** `https://www.facebook.com/nazmul.hawlader.20551`
 * **GitHub:** `https://github.com/Nazmul291` (Username: `Nazmul291`)
+* **Medium:** `https://medium.com/@nazmul291` (Handle: `@nazmul291`)
 * **Stack Overflow:** `https://stackoverflow.com/users/17731742/nazmul-hawlader`
 
 ---

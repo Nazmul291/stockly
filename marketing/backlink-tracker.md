@@ -24,6 +24,7 @@ A living dashboard to monitor and audit all published backlinks, directory listi
 | **LinkedIn (Founder)** | `nazmul-hawlader-a7bb14144` | [https://www.linkedin.com/in/nazmul-hawlader-a7bb14144/](https://www.linkedin.com/in/nazmul-hawlader-a7bb14144/) | `LinkedIn Profile` / `Founder URL` |
 | **Instagram** | `@hawlader7479` | [https://www.instagram.com/hawlader7479](https://www.instagram.com/hawlader7479) | `Instagram Handle` / `Profile` |
 | **Facebook** | `nazmul.hawlader.20551` | [https://www.facebook.com/nazmul.hawlader.20551](https://www.facebook.com/nazmul.hawlader.20551) | `Facebook Page / Profile` |
+| **Medium (Founder)** | `@nazmul291` | [https://medium.com/@nazmul291](https://medium.com/@nazmul291) | `Medium Profile / Blog URL` |
 | **GitHub** | `Nazmul291` | [https://github.com/Nazmul291](https://github.com/Nazmul291) | `GitHub URL / Organization` |
 | **Stack Overflow** | `nazmul-hawlader` | [https://stackoverflow.com/users/17731742/nazmul-hawlader](https://stackoverflow.com/users/17731742/nazmul-hawlader) | `Developer Profile` |
 | **Founder Portfolio** | `NazmulCodes` | [https://www.nazmulcodes.org/](https://www.nazmulcodes.org/) | `Personal / Maker Website` |
@@ -42,7 +43,7 @@ A living dashboard to monitor and audit all published backlinks, directory listi
 | **3** | **AlternativeTo** | **85** | 🟡 Under Review | Comparison Directory | [AlternativeTo Software Page](https://alternativeto.net/software/stockly/) | `Klaviyo`, `Zoho Inventory`, `Katana`, `inFlow` |
 | **4** | **Uneed.best** | **72** | 🟢 Submitted | Curated Tool Directory | [Uneed.best Tool Listing](https://www.uneed.best/tool/stockly) | `E-commerce`, `Stock Alerts`, `Shopify Automation` |
 | **5** | **Dev.to** | **91** | 🟢 Live | Technical Case Study | [Dev.to Technical Article](https://dev.to) | `Shopify`, `Webhooks`, `Inventory Alert`, `Remix` |
-| **6** | **Medium** | **95** | 🟢 Live | Editorial Case Study | [Medium Publication](https://medium.com) | `Inventory Forecasting`, `Shopify Apps`, `Stockouts` |
+| **6** | **Medium** | **95** | 🟢 Live | Editorial Case Study | [Medium Publication](https://medium.com/@nazmul291) | `Inventory Forecasting`, `Shopify Apps`, `Stockouts` |
 | **7** | **LinkedIn** | **98** | 🟢 Live | Founder Thought Leadership | [LinkedIn Post & Profile](https://www.linkedin.com) | `B2B E-Commerce`, `DTC Brands`, `Stockout Prevention` |
 | **8** | **Quora** | **93** | 🟢 Live | High-Intent Q&A Answers | [Quora Answer Thread](https://www.quora.com) | `Shopify Back in Stock`, `Low Stock Notifications` |
 | **9** | **StartupStash** | **68** | 🟢 Submitted | Curated Directory | [StartupStash Submission](https://startupstash.com) | `Shopify Apps`, `Inventory Alerts`, `eCommerce` |
@@ -100,6 +101,7 @@ A living dashboard to monitor and audit all published backlinks, directory listi
 ---
 
 ### 6. Medium
+* **Profile / Publication Link:** [https://medium.com/@nazmul291](https://medium.com/@nazmul291)
 * **Article Focus:** In-depth merchant guide on eliminating inventory blindspots and automating restock recovery.
 * **Target Audience:** Shopify merchants, DTC founders, and e-commerce operators.
 * **Checkpoint Action:** Monitor member read time, claps, and organic search indexing.
