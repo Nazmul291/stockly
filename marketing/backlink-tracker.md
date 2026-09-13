@@ -49,7 +49,7 @@ A living dashboard to monitor and audit all published backlinks, directory listi
 | **8** | **Quora** | **93** | 🟢 Live | High-Intent Q&A Answers | [Quora Answer Thread](https://www.quora.com) | `Shopify Back in Stock`, `Low Stock Notifications` |
 | **9** | **StartupStash** | **68** | 🟢 Submitted | Curated Directory | [StartupStash Submission](https://startupstash.com) | `Shopify Apps`, `Inventory Alerts`, `eCommerce` |
 | **10** | **Fazier** | **65** | 🟢 Scheduled & Badged | Launch Directory | [Fazier Launch Page](https://fazier.com/launches/stockly.nazmulcodes.org) | `Shopify Restock`, `Katana`, `Back in Stock`, `Klaviyo` |
-| **11** | **Crunchbase** | **91** | 🟢 Live Profile | Global Entity Directory | [Crunchbase Organization](https://www.crunchbase.com) | `Stockly`, `NazmulCodes`, `Inventory Management` |
+| **11** | **Crunchbase** | **91** | 🟢 Live Profile | Global Entity Directory | [Crunchbase Stockly](https://www.crunchbase.com/organization/stockly-0787) | `Stockly`, `NazmulCodes`, `Inventory Management` |
 | **12** | **Launching Next** | **58** | 🟢 In Queue / Submitted | Startup Directory | [Launching Next](https://www.launchingnext.com) | `Shopify`, `Inventory Forecasting`, `Restock` |
 | **13** | **MicroLaunch** | **52** | 🟢 Live / Listed | Launchpad & Directory | [MicroLaunch](https://microlaunch.net) | `Shopify`, `Inventory Alerts`, `Restock` |
 | **14** | **StartupBase** | **55** | 🟢 Scheduled & Badged | Startup Directory & Launchpad | [StartupBase Stockly Page](https://startupbase.io/products/stockly) | `Shopify`, `Inventory Alerts`, `Restock`, `SaaS` |
@@ -147,11 +147,11 @@ A living dashboard to monitor and audit all published backlinks, directory listi
 ---
 
 ### 11. Crunchbase
-* **Profile Link:** [https://www.crunchbase.com](https://www.crunchbase.com)
+* **Profile Link:** [https://www.crunchbase.com/organization/stockly-0787](https://www.crunchbase.com/organization/stockly-0787)
 * **Entity Type:** Organization (Company / Product)
-* **Status:** 🟡 Pending Custom Registration (e.g. `stockly-app` or `nazmulcodes`)
-* **Note:** The existing `/organization/stockly` belongs to an unrelated third-party entity; Stockly will be registered with a unique slug.
-* **Checkpoint Action:** Register unique profile and verify Google Knowledge Graph association.
+* **Founder Linked:** Nazmul Hawlader (`https://nazmulcodes.org`)
+* **Status:** 🟢 Live Profile & Verified Knowledge Graph Connection
+* **Checkpoint Action:** Verify Google search entity link and knowledge panel association.
 
 ---
 
