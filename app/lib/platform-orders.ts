@@ -8,9 +8,16 @@ export type PlatformOption =
   | "eBay"
   | "Walmart"
   | "Shein"
-  | "Other";
+  | "DHgate"
+  | "CJ Dropshipping"
+  | "Made-in-China"
+  | "Etsy"
+  | "Target"
+  | "Costco"
+  | "Other"
+  | (string & {});
 
-export const PLATFORM_OPTIONS: PlatformOption[] = [
+export const PLATFORM_OPTIONS: string[] = [
   "AliExpress",
   "Alibaba",
   "1688",
@@ -20,21 +27,57 @@ export const PLATFORM_OPTIONS: PlatformOption[] = [
   "eBay",
   "Walmart",
   "Shein",
+  "DHgate",
+  "CJ Dropshipping",
+  "Made-in-China",
+  "Etsy",
+  "Target",
+  "Costco",
   "Other",
 ];
 
 export const PLATFORM_THEME: Record<string, { bg: string; color: string; border: string }> = {
-  AliExpress: { bg: "#fef2f2", color: "#dc2626", border: "#fecaca" },
-  Alibaba:    { bg: "#fff7ed", color: "#ea580c", border: "#fed7aa" },
-  "1688":     { bg: "#fff7ed", color: "#c2410c", border: "#ffedd5" },
-  Amazon:     { bg: "#fffbeb", color: "#d97706", border: "#fde68a" },
-  Taobao:     { bg: "#fff1f2", color: "#e11d48", border: "#ffe4e6" },
-  Temu:       { bg: "#fff7ed", color: "#d97706", border: "#fed7aa" },
-  eBay:       { bg: "#eff6ff", color: "#2563eb", border: "#bfdbfe" },
-  Walmart:    { bg: "#f0fdf4", color: "#16a34a", border: "#bbf7d0" },
-  Shein:      { bg: "#faf5ff", color: "#9333ea", border: "#e9d5ff" },
-  Other:      { bg: "#f3f4f6", color: "#4b5563", border: "#e5e7eb" },
+  AliExpress:        { bg: "#fef2f2", color: "#dc2626", border: "#fecaca" },
+  Alibaba:           { bg: "#fff7ed", color: "#ea580c", border: "#fed7aa" },
+  "1688":            { bg: "#fff7ed", color: "#c2410c", border: "#ffedd5" },
+  Amazon:            { bg: "#fffbeb", color: "#d97706", border: "#fde68a" },
+  Taobao:            { bg: "#fff1f2", color: "#e11d48", border: "#ffe4e6" },
+  Temu:              { bg: "#fff7ed", color: "#d97706", border: "#fed7aa" },
+  eBay:              { bg: "#eff6ff", color: "#2563eb", border: "#bfdbfe" },
+  Walmart:           { bg: "#f0fdf4", color: "#16a34a", border: "#bbf7d0" },
+  Shein:             { bg: "#faf5ff", color: "#9333ea", border: "#e9d5ff" },
+  DHgate:            { bg: "#fff7ed", color: "#c2410c", border: "#fed7aa" },
+  "CJ Dropshipping": { bg: "#ecfdf5", color: "#047857", border: "#a7f3d0" },
+  "Made-in-China":   { bg: "#eff6ff", color: "#1d4ed8", border: "#bfdbfe" },
+  Etsy:              { bg: "#fff7ed", color: "#d97706", border: "#fed7aa" },
+  Target:            { bg: "#fef2f2", color: "#dc2626", border: "#fecaca" },
+  Costco:            { bg: "#eff6ff", color: "#1d4ed8", border: "#bfdbfe" },
+  Other:             { bg: "#f1f5f9", color: "#334155", border: "#cbd5e1" },
 };
+
+/**
+ * Extracts the clean domain name (e.g., 'dhgate.com', 'factory-direct.co.uk') from a hostname.
+ */
+export function extractCleanDomain(hostname: string): string {
+  const clean = hostname.toLowerCase().replace(/^www\./i, "");
+  const ccTlds = [
+    ".co.uk", ".com.au", ".co.nz", ".co.jp", ".com.br", ".co.za", ".com.mx",
+    ".co.in", ".com.sg", ".org.uk", ".gov.uk", ".com.tr", ".com.ar", ".com.co"
+  ];
+  for (const cc of ccTlds) {
+    if (clean.endsWith(cc)) {
+      const remainder = clean.slice(0, -cc.length);
+      const parts = remainder.split(".");
+      const name = parts[parts.length - 1];
+      return `${name}${cc}`;
+    }
+  }
+  const parts = clean.split(".");
+  if (parts.length >= 2) {
+    return parts.slice(-2).join(".");
+  }
+  return clean;
+}
 
 // Tracking and affiliate query parameters to strip across all platforms
 const TRACKING_QUERY_PARAMS = new Set([
@@ -148,7 +191,15 @@ export function cleanPlatformUrl(rawUrl: string): {
     else if (host.includes("ebay.")) detectedPlatform = "eBay";
     else if (host.includes("walmart.")) detectedPlatform = "Walmart";
     else if (host.includes("shein.")) detectedPlatform = "Shein";
-    else detectedPlatform = "Other";
+    else if (host.includes("dhgate.")) detectedPlatform = "DHgate";
+    else if (host.includes("cjdropshipping.")) detectedPlatform = "CJ Dropshipping";
+    else if (host.includes("made-in-china.")) detectedPlatform = "Made-in-China";
+    else if (host.includes("etsy.")) detectedPlatform = "Etsy";
+    else if (host.includes("target.")) detectedPlatform = "Target";
+    else if (host.includes("costco.")) detectedPlatform = "Costco";
+    else {
+      detectedPlatform = extractCleanDomain(host) || "Other";
+    }
 
     // 2. Specific platform path cleanups
     if (detectedPlatform === "AliExpress") {

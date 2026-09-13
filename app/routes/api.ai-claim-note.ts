@@ -100,13 +100,16 @@ export async function action({ request }: ActionFunctionArgs) {
     const currentUsage = await getShopAiDailyUsage(shop, plan);
 
     if (!currentUsage.canGenerate) {
+      const message = currentUsage.dailyLimit === 0
+        ? "AI features require an active Stockly subscription (Basic, Pro, or Enterprise)."
+        : `Today's AI token quota (${currentUsage.dailyLimit.toLocaleString()} tokens) is 100% used. Resets at 00:00 UTC.`;
       return Response.json(
         {
           success: false,
           quotaExceeded: true,
           percentUsed: 100,
           usage: currentUsage,
-          message: `Today's AI token quota (${currentUsage.dailyLimit.toLocaleString()} tokens) is 100% used. Resets at 00:00 UTC.`,
+          message,
         },
         { status: 429 },
       );
@@ -119,12 +122,11 @@ export async function action({ request }: ActionFunctionArgs) {
 
     const key = process.env.GEMINI_API_KEY;
     if (!key) {
-      const updatedUsage = await recordAiTokenUsage(shop, 100, plan);
       return Response.json({
         success: true,
         note: buildFallbackNote(data),
         source: "template",
-        usage: updatedUsage,
+        usage: currentUsage,
       });
     }
 
@@ -160,12 +162,11 @@ Rules:
 
     if (!res.ok) {
       console.warn(`[AIClaimNote] Gemini call failed (${res.status}), using smart fallback.`);
-      const updatedUsage = await recordAiTokenUsage(shop, 80, plan);
       return Response.json({
         success: true,
         note: buildFallbackNote(data),
         source: "fallback",
-        usage: updatedUsage,
+        usage: currentUsage,
       });
     }
 

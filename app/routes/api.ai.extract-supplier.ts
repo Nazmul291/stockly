@@ -64,6 +64,9 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const currentUsage = await getShopAiDailyUsage(shop, plan);
 
   if (!currentUsage.canGenerate) {
+    const explanation = currentUsage.dailyLimit === 0
+      ? "AI supplier extraction requires an active Stockly subscription (Basic, Pro, or Enterprise)."
+      : `Today's AI token limit (${currentUsage.dailyLimit.toLocaleString()} tokens) is reached. It will reset at 00:00 UTC.`;
     return Response.json(
       {
         success: false,
@@ -74,8 +77,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         supplier: null,
         usage: currentUsage,
         percentUsed: 100,
-        explanation: `Today's AI token limit (${currentUsage.dailyLimit.toLocaleString()} tokens) is reached. It will reset at 00:00 UTC.`,
-        error: "AI_DAILY_LIMIT_REACHED",
+        explanation,
+        error: currentUsage.dailyLimit === 0 ? "AI_PLAN_REQUIRED" : "AI_DAILY_LIMIT_REACHED",
       },
       { status: 429 },
     );
@@ -96,10 +99,10 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   }
 
   // Only record token usage if generative Gemini AI was actually invoked (Heuristic detection is 0-token / free)
-  const isInstantHeuristic = extractionResult.explanation?.startsWith("Instant Detection");
-  const updatedUsage = isInstantHeuristic
-    ? currentUsage
-    : await recordAiTokenUsage(shop, 500, plan);
+  const tokensToDeduct = extractionResult.usedAi ? (extractionResult.tokensConsumed || 350) : 0;
+  const updatedUsage = tokensToDeduct > 0
+    ? await recordAiTokenUsage(shop, tokensToDeduct, plan)
+    : currentUsage;
 
   // Check if the extracted supplier matches an existing supplier in the DB
   const existingSuppliers = await prisma.supplier.findMany({

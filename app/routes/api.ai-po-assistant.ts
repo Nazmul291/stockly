@@ -180,13 +180,16 @@ export async function action({ request }: ActionFunctionArgs) {
     const currentUsage = await getShopAiDailyUsage(shop, plan);
 
     if (!currentUsage.canGenerate) {
+      const message = currentUsage.dailyLimit === 0
+        ? "AI features require an active Stockly subscription (Basic, Pro, or Enterprise)."
+        : `Today's AI token quota (${currentUsage.dailyLimit.toLocaleString()} tokens) is 100% used. Resets at 00:00 UTC.`;
       return Response.json(
         {
           success: false,
           quotaExceeded: true,
           percentUsed: 100,
           usage: currentUsage,
-          message: `Today's AI token quota (${currentUsage.dailyLimit.toLocaleString()} tokens) is 100% used. Resets at 00:00 UTC.`,
+          message,
         },
         { status: 429 },
       );
@@ -196,22 +199,21 @@ export async function action({ request }: ActionFunctionArgs) {
     const actionType = payload.action || "generate_note";
     const key = process.env.GEMINI_API_KEY;
 
-    // Fallback if API key is not configured
+    // Fallback if API key is not configured (free fallback, 0 tokens deducted)
     if (!key) {
-      const updatedUsage = await recordAiTokenUsage(shop, 80, plan);
       if (actionType === "suggest_tags") {
         return Response.json({
           success: true,
           tags: buildFallbackTags(payload),
           source: "template",
-          usage: updatedUsage,
+          usage: currentUsage,
         });
       }
       return Response.json({
         success: true,
         note: buildFallbackSupplierNote(payload),
         source: "template",
-        usage: updatedUsage,
+        usage: currentUsage,
       });
     }
 
@@ -249,12 +251,11 @@ Respond ONLY with a JSON array of short string tags (1-2 words each, e.g. ["Rush
 
         if (!res.ok) {
           console.warn(`[AIPoAssistant] Gemini tag generation failed (${res.status}), using template fallback.`);
-          const updatedUsage = await recordAiTokenUsage(shop, 80, plan);
           return Response.json({
             success: true,
             tags: buildFallbackTags(payload),
             source: "fallback",
-            usage: updatedUsage,
+            usage: currentUsage,
           });
         }
 
@@ -283,12 +284,11 @@ Respond ONLY with a JSON array of short string tags (1-2 words each, e.g. ["Rush
         });
       } catch (err) {
         console.error("[AIPoAssistant] Tag generation exception:", err);
-        const updatedUsage = await recordAiTokenUsage(shop, 80, plan);
         return Response.json({
           success: true,
           tags: buildFallbackTags(payload),
           source: "fallback",
-          usage: updatedUsage,
+          usage: currentUsage,
         });
       }
     }
@@ -341,12 +341,11 @@ Requirements:
 
       if (!res.ok) {
         console.warn(`[AIPoAssistant] Gemini note generation failed (${res.status}), using template fallback.`);
-        const updatedUsage = await recordAiTokenUsage(shop, 100, plan);
         return Response.json({
           success: true,
           note: buildFallbackSupplierNote(payload),
           source: "fallback",
-          usage: updatedUsage,
+          usage: currentUsage,
         });
       }
 
@@ -368,12 +367,11 @@ Requirements:
       });
     } catch (err) {
       console.error("[AIPoAssistant] Note generation exception:", err);
-      const updatedUsage = await recordAiTokenUsage(shop, 100, plan);
       return Response.json({
         success: true,
         note: buildFallbackSupplierNote(payload),
         source: "fallback",
-        usage: updatedUsage,
+        usage: currentUsage,
       });
     }
   } catch (err) {
