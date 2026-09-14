@@ -13,12 +13,12 @@ export function LandingHero({
         <div className="sa-heroContent">
           <div className="sa-heroBadge">
             <span className="sa-badgeDot" />
-            <span>⚡ Shopify Low Stock Alerts &amp; Automation</span>
+            <span>⚡ All-in-One Shopify Inventory Management &amp; Automation</span>
           </div>
 
           <h1 className="sa-heroHeading">
-            Shopify Low Stock Alerts, <br className="sa-hideMobile" />
-            <span className="sa-textGradient">Back in Stock &amp; Automated Reorders.</span>
+            Shopify Inventory Management, <br className="sa-hideMobile" />
+            <span className="sa-textGradient">Forecasting &amp; Smart Stock Alerts.</span>
           </h1>
 
           <p className="sa-heroText">
@@ -32,7 +32,8 @@ export function LandingHero({
               target="_blank"
               rel="noopener noreferrer"
             >
-              Add to Shopify — Free {TRIAL_DAYS}-day trial
+              <img src="/shopify-logo.svg" alt="Shopify" className="sa-btnLogo" width="20" height="20" />
+              <span>Add to Shopify — Free {TRIAL_DAYS}-day trial</span>
             </a>
             <a className="sa-secondaryButton" href="#features">
               Explore Live Features ↓
