@@ -32,7 +32,7 @@ export function LandingHero({
               target="_blank"
               rel="noopener noreferrer"
             >
-              <img src="/shopify-logo.svg" alt="" aria-hidden="true" className="sa-btnLogo" width="20" height="20" />
+              <img src="/shopify-logo.svg" alt="Shopify" className="sa-btnLogo" width="20" height="20" />
               <span>Add to Shopify — Free {TRIAL_DAYS}-day trial</span>
             </a>
             <a className="sa-secondaryButton" href="#features">

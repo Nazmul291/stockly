@@ -44,7 +44,7 @@ export function LandingHeader({
             target="_blank"
             rel="noopener noreferrer"
           >
-            <img src="/shopify-logo.svg" alt="" aria-hidden="true" className="sa-btnLogo" width="16" height="16" />
+            <img src="/shopify-logo.svg" alt="Shopify" className="sa-btnLogo" width="16" height="16" />
             <span>Add to Shopify</span>
           </a>
 
@@ -89,7 +89,7 @@ export function LandingHeader({
                 rel="noopener noreferrer"
                 onClick={closeMenu}
               >
-                <img src="/shopify-logo.svg" alt="" aria-hidden="true" className="sa-btnLogo" width="18" height="18" />
+                <img src="/shopify-logo.svg" alt="Shopify" className="sa-btnLogo" width="18" height="18" />
                 <span>Add to Shopify — Free Trial</span>
               </a>
             </div>
