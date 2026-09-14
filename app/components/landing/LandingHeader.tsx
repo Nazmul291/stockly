@@ -44,7 +44,8 @@ export function LandingHeader({
             target="_blank"
             rel="noopener noreferrer"
           >
-            Add to Shopify
+            <img src="/shopify-logo.svg" alt="" aria-hidden="true" className="sa-btnLogo" width="16" height="16" />
+            <span>Add to Shopify</span>
           </a>
 
           {/* Mobile Menu Toggle Button */}
@@ -88,7 +89,8 @@ export function LandingHeader({
                 rel="noopener noreferrer"
                 onClick={closeMenu}
               >
-                Add to Shopify — Free Trial
+                <img src="/shopify-logo.svg" alt="" aria-hidden="true" className="sa-btnLogo" width="18" height="18" />
+                <span>Add to Shopify — Free Trial</span>
               </a>
             </div>
           </nav>

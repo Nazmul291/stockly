@@ -170,6 +170,22 @@ h4[id] {
   box-shadow: 0 6px 20px 0 rgba(79, 70, 229, 0.45);
 }
 
+.sa-btnLogo {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  margin-right: 8px;
+  display: inline-block;
+  vertical-align: middle;
+  object-fit: contain;
+}
+
+.sa-primaryButtonLarge .sa-btnLogo {
+  width: 22px;
+  height: 22px;
+  margin-right: 10px;
+}
+
 .sa-secondaryButton {
   display: inline-flex;
   align-items: center;
