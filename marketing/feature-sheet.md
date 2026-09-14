@@ -20,4 +20,4 @@ Real-time inventory monitoring, AI demand forecasting & supply chain automation 
 | **Built for Scale** | Per-product alert thresholds, collection/tag filtering, bulk actions, and CSV exports |
 | **Priority Support** | Dedicated priority developer support on Pro and Enterprise |
 
-**Pricing:** Basic $3.99/mo (1,000 products, email + Shopify Flow) · Pro $9.99/mo (10,000 products, adds Slack Connect, Klaviyo, outbound webhooks, branding) · Enterprise $19.99/mo (unlimited products, AI Demand Forecasting, AI Invoice Extractor, seasonal dead-stock protection, POs & transfers) — **7-day free trial on all plans.**
+**Pricing:** Basic $3.99/mo (1,000 products, email + Shopify Flow) · Pro $9.99/mo (10,000 products, adds Slack Connect, Klaviyo, outbound webhooks, branding) · Enterprise $19.99/mo (unlimited products, AI Demand Forecasting, AI Invoice Extractor, seasonal dead-stock protection, POs & transfers) — **14-day promotional access upfront + 7-day free trial on all subscription plans.**

@@ -8,7 +8,7 @@ A living dashboard to monitor and audit all published backlinks, directory listi
 
 | Metric | Value |
 |---|---|
-| **Total Active Platforms** | 17 High-Authority Channels |
+| **Total Active Platforms** | 18 High-Authority Channels |
 | **Average Domain Authority (DA)** | **88+** |
 | **Primary Domain Target** | `https://stock-alert.nazmulcodes.org` & `https://nazmulcodes.org` |
 | **Shopify App Store Target** | `https://apps.shopify.com/stock-alert-4` |
@@ -49,13 +49,14 @@ A living dashboard to monitor and audit all published backlinks, directory listi
 | **8** | **Quora** | **93** | 🟢 Live | High-Intent Q&A Answers | [Quora Answer Thread](https://www.quora.com) | `Shopify Back in Stock`, `Low Stock Notifications` |
 | **9** | **StartupStash** | **68** | 🟢 Submitted | Curated Directory | [StartupStash Submission](https://startupstash.com) | `Shopify Apps`, `Inventory Alerts`, `eCommerce` |
 | **10** | **Fazier** | **65** | 🟢 Scheduled & Badged | Launch Directory | [Fazier Launch Page](https://fazier.com/launches/stockly.nazmulcodes.org) | `Shopify Restock`, `Katana`, `Back in Stock`, `Klaviyo` |
-| **11** | **Crunchbase** | **91** | 🟢 Live Profile | Global Entity Directory | [Crunchbase Organization](https://www.crunchbase.com) | `Stockly`, `NazmulCodes`, `Inventory Management` |
+| **11** | **Crunchbase** | **91** | 🟢 Live Profile | Global Entity Directory | [Crunchbase Stockly](https://www.crunchbase.com/organization/stockly-0787) | `Stockly`, `NazmulCodes`, `Inventory Management` |
 | **12** | **Launching Next** | **58** | 🟢 In Queue / Submitted | Startup Directory | [Launching Next](https://www.launchingnext.com) | `Shopify`, `Inventory Forecasting`, `Restock` |
 | **13** | **MicroLaunch** | **52** | 🟢 Live / Listed | Launchpad & Directory | [MicroLaunch](https://microlaunch.net) | `Shopify`, `Inventory Alerts`, `Restock` |
 | **14** | **StartupBase** | **55** | 🟢 Scheduled & Badged | Startup Directory & Launchpad | [StartupBase Stockly Page](https://startupbase.io/products/stockly) | `Shopify`, `Inventory Alerts`, `Restock`, `SaaS` |
 | **15** | **PitchWall** | **45** | 🟢 Live / Published | Product Launchpad | [PitchWall Stockly Page](https://pitchwall.co/product/stockly-shopify-inventory-automation) | `Shopify`, `Inventory Alerts`, `Restock`, `SaaS` |
 | **16** | **StartupBuffer** | **50** | 🟢 Submitted | Startup Directory | [StartupBuffer](https://startupbuffer.com) | `Shopify`, `Inventory Alerts`, `Restock`, `SaaS` |
 | **17** | **Trustpilot** | **94** | 🟢 Verification In Progress | Global Trust & Reviews | [Trustpilot Stockly](https://www.trustpilot.com/review/stockly.nazmulcodes.org) | `Shopify`, `Stockly Reviews`, `Inventory Alerts`, `Restock` |
+| **18** | **Product Hunt** | **90+** | 🟢 Scheduled Launch | Global Product Launchpad | [Product Hunt Stockly](https://www.producthunt.com/products/stockly-2) | `Shopify`, `E-Commerce`, `SaaS`, `Inventory Alerts` |
 
 ---
 
@@ -82,7 +83,7 @@ A living dashboard to monitor and audit all published backlinks, directory listi
 
 ### 3. AlternativeTo
 * **Submission URL:** [https://alternativeto.net/software/stockly/](https://alternativeto.net/software/stockly/)
-* **License:** Commercial / Paid Subscription ($3.99/mo to $19.99/mo with 7-Day Free Trial)
+* **License:** Commercial / Paid Subscription ($3.99/mo to $19.99/mo with 14-Day Promotional Access upfront + 7-Day Free Trial)
 * **Platforms Listed:** Shopify, Online, SaaS, Web
 * **Competitor Alternatives:** `Klaviyo`, `Katana`, `Zoho Inventory`, `inFlow Inventory`, `Back in Stock`
 * **Checkpoint Action:** Verify admin approval status and ensure it displays on competitor alternative comparison pages.
@@ -146,10 +147,10 @@ A living dashboard to monitor and audit all published backlinks, directory listi
 ---
 
 ### 11. Crunchbase
-* **Profile Link:** [https://www.crunchbase.com/organization/stockly](https://www.crunchbase.com)
-* **Entity Type:** Organization (Company)
+* **Profile Link:** [https://www.crunchbase.com/organization/stockly-0787](https://www.crunchbase.com/organization/stockly-0787)
+* **Entity Type:** Organization (Company / Product)
 * **Founder Linked:** Nazmul Hawlader (`https://nazmulcodes.org`)
-* **Status:** 🟢 Live Profile & Knowledge Graph Connection
+* **Status:** 🟢 Live Profile & Verified Knowledge Graph Connection
 * **Checkpoint Action:** Verify Google search entity link and knowledge panel association.
 
 ---
@@ -202,12 +203,22 @@ A living dashboard to monitor and audit all published backlinks, directory listi
 * **Category:** Business Services / E-commerce & Software
 * **Checkpoint Action:** Monitor merchant review submissions and Google Seller Ratings connection.
 
+### 18. Product Hunt
+* **Launch Page / Product Link:** [https://www.producthunt.com/products/stockly-2](https://www.producthunt.com/products/stockly-2)
+* **Maker Profile:** Nazmul Hawlader (`@nazmul_hawlader`)
+* **Status:** 🟢 Successfully Scheduled Launch
+* **Tagline:** `Shopify inventory forecasting, alerts & restock engine`
+* **Launch Tags:** `Shopify`, `E-Commerce`, `SaaS`
+* **Shoutouts Attached:** `Shopify`, `OpenAI`
+* **Checkpoint Action:** Engage in community comments on launch day, monitor "Product of the Day" ranking, and track incoming merchant installs.
+
 ---
 
 ## 🎯 Next Opportunities Pipeline
 
 The detailed submission pack for the following high-value platforms is documented in [`directory-submissions.md`](file:///home/nazmul-hawlader/Desktop/App/stockly-projects/stockly/marketing/directory-submissions.md):
 
+* [x] **Product Hunt:** [https://www.producthunt.com/products/stockly-2](https://www.producthunt.com/products/stockly-2) (DA 90+) — 🟢 Successfully Scheduled!
 * [x] **Trustpilot:** [https://www.trustpilot.com/review/stockly.nazmulcodes.org](https://www.trustpilot.com/review/stockly.nazmulcodes.org) (DA 94) — 🟢 Meta Tag Verified & Profile Claimed.
 * [x] **StartupBuffer:** [https://startupbuffer.com](https://startupbuffer.com) (DA 50+) — 🟢 Submitted.
 * [x] **StartupBase:** [https://startupbase.io/products/stockly](https://startupbase.io/products/stockly) (DA 55) — Submitted & Badged.
@@ -215,6 +226,6 @@ The detailed submission pack for the following high-value platforms is documente
 * [ ] **Toolify.ai:** [https://www.toolify.ai/submit](https://www.toolify.ai/submit) (DA 74+) — ⏸️ Paid only ($99).
 * [ ] **KillerStartups:** [https://www.killerstartups.com/submit-startup/](https://www.killerstartups.com/submit-startup/) (DA 76) — ⏸️ Form Temporarily Unavailable on Provider Side.
 * [ ] **BetaList:** [https://betalist.com/submit](https://betalist.com/submit) (DA 84) — ⏸️ Paid-only queue ($129+).
-* [ ] **Product Hunt:** [https://www.producthunt.com](https://www.producthunt.com) (DA 90+) — Scheduled launch day.
 * [ ] **Reddit Communities:** `r/Shopify`, `r/eCommerce`, `r/SideProject`, `r/SaaS` — Community discussions.
+
 

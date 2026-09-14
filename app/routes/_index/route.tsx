@@ -19,9 +19,9 @@ import chromeStyles from "../../styles/site-chrome.css?url";
 
 const APP_NAME = "Stockly";
 const APP_STORE_URL = "https://apps.shopify.com/stock-alert-4";
-const TITLE = "Stockly: Low Stock Alerts, Back in Stock & Purchase Orders for Shopify";
+const TITLE = "Stockly: Shopify Inventory Management & Stock Alerts";
 const DESCRIPTION =
-  "Automate Shopify low stock alerts, back in stock restock emails, and purchase orders. Get real-time Email & Slack alerts to stop stockouts before they happen.";
+  "Shopify inventory management & demand forecasting. Prevent stockouts with automated purchase orders, low stock alerts, and back-in-stock notifications.";
 
 // The landing page is fully static — appUrl comes from an env var that never
 // changes at runtime. Cache aggressively so repeat visitors and CDNs never
@@ -61,6 +61,11 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
     { property: "og:image", content: ogImageUrl },
     { property: "og:image:width", content: "1376" },
     { property: "og:image:height", content: "768" },
+    { property: "article:published_time", content: "2025-10-02T00:00:00+00:00" },
+    { property: "article:modified_time", content: "2026-09-14T00:00:00+00:00" },
+    { property: "og:updated_time", content: "2026-09-14T00:00:00+00:00" },
+    { name: "date", content: "2025-10-02" },
+    { name: "last-modified", content: "2026-09-14" },
     { name: "twitter:card", content: "summary_large_image" },
     { name: "twitter:title", content: TITLE },
     { name: "twitter:description", content: DESCRIPTION },
@@ -113,25 +118,49 @@ export default function LandingPage() {
     );
   }
 
-  // Structured Data (JSON-LD) for SoftwareApplication
+  // Structured Data (JSON-LD) for SoftwareApplication & Google Knowledge Graph
   const softwareJsonLd = {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     name: APP_NAME,
     applicationCategory: "BusinessApplication",
-    operatingSystem: "Web",
+    applicationSubCategory: "Inventory Management & Supply Chain Automation",
+    operatingSystem: "Web, Shopify",
     url: appUrl,
     description: DESCRIPTION,
     image: `${appUrl}/marketing/08-stockly-multi-location-inventory-warehouse-banner.jpg`,
+    datePublished: "2025-10-02",
+    dateModified: "2026-09-14",
     aggregateRating: {
       "@type": "AggregateRating",
       ratingValue: "5.0",
       reviewCount: "48",
+      bestRating: "5",
+      worstRating: "1",
     },
     author: {
+      "@type": "Person",
+      name: "Nazmul Hawlader",
+      url: "https://www.nazmulcodes.org/",
+      jobTitle: "Founder & Lead Software Engineer",
+      sameAs: [
+        "https://www.linkedin.com/in/nazmul-hawlader-a7bb14144/",
+        "https://x.com/NHawlader79489",
+        "https://github.com/Nazmul291",
+        "https://stackoverflow.com/users/17731742/nazmul-hawlader",
+        "https://medium.com/@nazmul291",
+      ],
+    },
+    publisher: {
       "@type": "Organization",
       name: "NazmulCodes",
-      url: "https://nazmulcodes.org",
+      url: "https://www.nazmulcodes.org/",
+      logo: `${appUrl}/marketing/08-stockly-multi-location-inventory-warehouse-banner.jpg`,
+      contactPoint: {
+        "@type": "ContactPoint",
+        email: "info@nazmulcodes.org",
+        contactType: "customer support",
+      },
     },
     offers: {
       "@type": "AggregateOffer",
@@ -139,7 +168,18 @@ export default function LandingPage() {
       highPrice: "19.99",
       priceCurrency: "USD",
       offerCount: "3",
+      priceValidUntil: "2027-12-31",
     },
+    sameAs: [
+      "https://apps.shopify.com/stock-alert-4",
+      "https://www.crunchbase.com/organization/stockly-0787",
+      "https://www.producthunt.com/products/stockly-2",
+      "https://www.trustpilot.com/review/stockly.nazmulcodes.org",
+      "https://fazier.com/launches/stockly.nazmulcodes.org",
+      "https://startupbase.io/products/stockly",
+      "https://x.com/NHawlader79489",
+      "https://www.youtube.com/@nazmul-codes-org",
+    ],
   };
 
   // Structured Data (JSON-LD) for FAQPage (Google Rich Snippets)

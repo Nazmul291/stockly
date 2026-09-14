@@ -15,7 +15,7 @@ Both primary links are embedded in every submission:
 * **Tagline (Short):** Real-time Shopify inventory forecasting, low stock alerts & automated back-in-stock notifications.
 * **Tagline (Punchy):** Stop losing sales to stockouts on Shopify.
 * **Category:** E-Commerce / Inventory Management / SaaS / Shopify Apps
-* **Pricing Model:** Freemium / Free Trial ($3.99/mo to $19.99/mo with 7-Day Free Trial & 14-Day Full Access)
+* **Pricing Model:** 14-Day Full Promotional Access upfront + 7-Day Free Trial on all subscription plans ($3.99/mo to $19.99/mo)
 * **Target Audience:** Shopify DTC Brands, E-commerce Operators, Multi-location Merchants.
 * **Supported Integrations:** Shopify Flow, Klaviyo, Slack, Asana, Outbound Webhooks.
 
@@ -146,7 +146,7 @@ Some key features we built:
 
 You can check it out on the Shopify App Store: https://apps.shopify.com/stock-alert-4
 
-Every plan comes with a 14-day full free access trial. I’d love to hear your thoughts and feedback!
+Every merchant gets 14 days of full promotional access upfront, plus a 7-day free trial on all subscription plans. I’d love to hear your thoughts and feedback!
 ```
 
 ---
