@@ -38,4 +38,12 @@ When communicating Stockly's pricing, trials, or marketing offers in copy, direc
 - **7-Day Free Trial:** An additional 7-Day Free Trial applies when the merchant selects and accepts any paid Shopify subscription plan ($3.99/mo to $19.99/mo).
 - **Core Distinction:** The 14-day window is upfront *Promotional Access*; the 7-day window is the *Free Trial* attached to the subscription plan.
 
+## Official Product Category & Hierarchy (MANDATORY)
+
+When writing titles, SEO metadata, documentation, directory submissions, or marketing copy:
+- **Primary Category:** **Inventory Management & Optimization** (Demand Forecasting, Purchase Orders, Multi-location Transfers, Stock Velocity).
+- **Secondary Category / Feature:** **Stock Alerts** (Real-time low stock notifications, automated back-in-stock restock emails).
+- **Hierarchy Rule:** Always position Stockly primarily as an all-in-one **Inventory Management & Optimization** engine, with **Stock Alerts** as its integrated secondary superpower.
+
+
 
