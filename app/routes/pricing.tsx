@@ -12,9 +12,9 @@ import { TRIAL_DAYS } from "../lib/plan-limits";
 
 const APP_NAME = "Stockly";
 const APP_STORE_URL = "https://apps.shopify.com/stock-alert-4";
-const TITLE = "Stockly Pricing: Transparent Plans for Shopify Inventory & POs";
+const TITLE = "Stockly Pricing: Shopify Inventory Management & POs";
 const DESCRIPTION =
-  `Simple, transparent pricing for Stockly inventory alerts, back in stock restock emails, and purchase orders. Basic, Pro & Enterprise with a ${TRIAL_DAYS}-day free trial.`;
+  `Transparent pricing for Stockly Shopify inventory management and stock alerts. 14-day promotional access plus a ${TRIAL_DAYS}-day free trial on all plans.`;
 const pageCss = `${chromeCss}\n${blogCss}`;
 
 // Static content — cache aggressively, same rationale as the landing page.
@@ -44,10 +44,13 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
     { property: "og:description", content: DESCRIPTION },
     { property: "og:url", content: url },
     { property: "og:image", content: ogImageUrl },
+    { property: "article:published_time", content: "2025-10-02T00:00:00+00:00" },
+    { property: "article:modified_time", content: "2026-09-14T00:00:00+00:00" },
     { name: "twitter:card", content: "summary_large_image" },
     { name: "twitter:title", content: TITLE },
     { name: "twitter:description", content: DESCRIPTION },
     { name: "twitter:image", content: ogImageUrl },
+    { name: "keywords", content: "shopify inventory pricing, shopify stock alert plans, purchase order cost, stocky pricing alternative" },
   ];
 };
 

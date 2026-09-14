@@ -10,7 +10,7 @@ import { TRIAL_DAYS } from "../lib/plan-limits";
 
 const APP_NAME = "Stockly";
 const APP_STORE_URL = "https://apps.shopify.com/stock-alert-4";
-const TITLE = "Documentation & Setup Guide for Shopify Inventory | Stockly";
+const TITLE = "Stockly Docs: Shopify Inventory Management Setup Guide";
 const DESCRIPTION =
   "Step-by-step setup documentation for Stockly: low-stock thresholds, Slack/Email alerts, auto-hide, back in stock restock widget, and purchase orders.";
 const pageCss = `${chromeCss}\n${blogCss}`;
@@ -42,10 +42,13 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
     { property: "og:description", content: DESCRIPTION },
     { property: "og:url", content: url },
     { property: "og:image", content: ogImageUrl },
+    { property: "article:published_time", content: "2025-10-02T00:00:00+00:00" },
+    { property: "article:modified_time", content: "2026-09-14T00:00:00+00:00" },
     { name: "twitter:card", content: "summary_large_image" },
     { name: "twitter:title", content: TITLE },
     { name: "twitter:description", content: DESCRIPTION },
     { name: "twitter:image", content: ogImageUrl },
+    { name: "keywords", content: "shopify inventory documentation, stockly setup guide, low stock alert setup, shopify po configuration" },
   ];
 };
 
