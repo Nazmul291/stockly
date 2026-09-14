@@ -43,6 +43,7 @@ export function LandingFooter({
                 <img
                   src="https://fazier.com/api/v1//public/badges/launch_badges.svg?badge_type=launched&theme=light"
                   width={120}
+                  height={32}
                   alt="Fazier badge"
                   style={{ display: "inline-block" }}
                 />
@@ -55,6 +56,7 @@ export function LandingFooter({
                 <img
                   src="https://statics.startupbase.io/site/badges/launched-on-sb.svg"
                   alt="Launched on StartupBase"
+                  width={180}
                   height={40}
                   style={{ height: "40px", width: "auto", display: "inline-block" }}
                 />

@@ -29,6 +29,7 @@ const DESCRIPTION =
 // refreshing in the background, eliminating any perceived latency for visitors.
 export const headers: HeadersFunction = () => ({
   "Cache-Control": "public, max-age=300, s-maxage=86400, stale-while-revalidate=604800",
+  "X-Robots-Tag": "index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1",
 });
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
@@ -52,8 +53,11 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
   return [
     { title: TITLE },
     { name: "description", content: DESCRIPTION },
+    { name: "robots", content: "index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" },
     { name: "naver-site-verification", content: "ff385017d6b764ccd804d2f669e7116e1069b967" },
     { tagName: "link", rel: "canonical", href: appUrl },
+    { tagName: "link", rel: "alternate", hrefLang: "en", href: appUrl },
+    { tagName: "link", rel: "alternate", hrefLang: "x-default", href: appUrl },
     { property: "og:type", content: "website" },
     { property: "og:title", content: TITLE },
     { property: "og:description", content: DESCRIPTION },
