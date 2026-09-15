@@ -43,7 +43,8 @@ When communicating Stockly's pricing, trials, or marketing offers in copy, direc
 When writing titles, SEO metadata, documentation, directory submissions, or marketing copy:
 - **Primary Category:** **Inventory Management & Optimization** (Demand Forecasting, Purchase Orders, Multi-location Transfers, Stock Velocity).
 - **Secondary Category / Feature:** **Stock Alerts** (Real-time low stock notifications, automated back-in-stock restock emails).
-- **Hierarchy Rule:** Always position Stockly primarily as an all-in-one **Inventory Management & Optimization** engine, with **Stock Alerts** as its integrated secondary superpower.
+## Official Twitter / X Account Policy (MANDATORY)
 
-
-
+- **Always use the official Stockly Twitter / X account:** **`https://x.com/Stockly054`** (Handle: **`@Stockly054`**).
+- All public marketing copy, footer links, social icons, SEO Twitter Card tags (`twitter:site`), and structured data (`sameAs`) for Stockly must point to `https://x.com/Stockly054`.
+- The developer's personal Twitter (`@NHawlader79489`) must only be used in personal `author` schema or founder credits, never as the app's social link.

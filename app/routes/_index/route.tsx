@@ -71,6 +71,7 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
     { name: "date", content: "2025-10-02" },
     { name: "last-modified", content: "2026-09-14" },
     { name: "twitter:card", content: "summary_large_image" },
+    { name: "twitter:site", content: "@Stockly054" },
     { name: "twitter:title", content: TITLE },
     { name: "twitter:description", content: DESCRIPTION },
     { name: "twitter:image", content: ogImageUrl },
@@ -181,7 +182,7 @@ export default function LandingPage() {
       "https://www.trustpilot.com/review/stockly.nazmulcodes.org",
       "https://fazier.com/launches/stockly.nazmulcodes.org",
       "https://startupbase.io/products/stockly",
-      "https://x.com/NHawlader79489",
+      "https://x.com/Stockly054",
       "https://www.youtube.com/@nazmul-codes-org",
     ],
   };

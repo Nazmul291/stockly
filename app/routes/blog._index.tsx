@@ -42,6 +42,7 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
     { property: "og:url", content: url },
     { property: "og:image", content: ogImageUrl },
     { name: "twitter:card", content: "summary_large_image" },
+    { name: "twitter:site", content: "@Stockly054" },
     { name: "twitter:title", content: TITLE },
     { name: "twitter:description", content: DESCRIPTION },
     { name: "twitter:image", content: ogImageUrl },
