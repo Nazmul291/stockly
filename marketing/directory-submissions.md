@@ -24,7 +24,8 @@ Both primary links are embedded in every submission:
 * **Shopify App Listing:** `https://apps.shopify.com/stock-alert-4`
 * **Founder Portfolio:** `https://www.nazmulcodes.org/`
 * **Official Email:** `info@nazmulcodes.org`
-* **X (Twitter):** `https://x.com/NHawlader79489` (Handle: `@NHawlader79489`)
+* **X (Twitter - App):** `https://x.com/Stockly054` (Handle: `@Stockly054`)
+* **X (Twitter - Founder):** `https://x.com/NHawlader79489` (Handle: `@NHawlader79489`)
 * **LinkedIn:** `https://www.linkedin.com/in/nazmul-hawlader-a7bb14144/`
 * **Instagram:** `https://www.instagram.com/hawlader7479` (Handle: `@hawlader7479`)
 * **Facebook:** `https://www.facebook.com/nazmul.hawlader.20551`

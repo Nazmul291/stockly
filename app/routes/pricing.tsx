@@ -47,6 +47,7 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
     { property: "article:published_time", content: "2025-10-02T00:00:00+00:00" },
     { property: "article:modified_time", content: "2026-09-14T00:00:00+00:00" },
     { name: "twitter:card", content: "summary_large_image" },
+    { name: "twitter:site", content: "@Stockly054" },
     { name: "twitter:title", content: TITLE },
     { name: "twitter:description", content: DESCRIPTION },
     { name: "twitter:image", content: ogImageUrl },

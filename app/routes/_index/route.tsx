@@ -71,6 +71,7 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
     { name: "date", content: "2025-10-02" },
     { name: "last-modified", content: "2026-09-14" },
     { name: "twitter:card", content: "summary_large_image" },
+    { name: "twitter:site", content: "@Stockly054" },
     { name: "twitter:title", content: TITLE },
     { name: "twitter:description", content: DESCRIPTION },
     { name: "twitter:image", content: ogImageUrl },
@@ -181,7 +182,7 @@ export default function LandingPage() {
       "https://www.trustpilot.com/review/stockly.nazmulcodes.org",
       "https://fazier.com/launches/stockly.nazmulcodes.org",
       "https://startupbase.io/products/stockly",
-      "https://x.com/NHawlader79489",
+      "https://x.com/Stockly054",
       "https://www.youtube.com/@nazmul-codes-org",
     ],
   };
@@ -200,6 +201,25 @@ export default function LandingPage() {
     })),
   };
 
+  // Structured Data (JSON-LD) for VideoObject (Google Video Search & Rich Snippets)
+  const videoJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "VideoObject",
+    name: "Fix Oversold Shopify Products in 1-Click! Reorder Planner Demo",
+    description:
+      "Watch how Stockly's smart Reorder Planner lets you generate 1-click supplier purchase orders to fix oversold inventory and prevent stockouts on Shopify.",
+    thumbnailUrl: "https://i.ytimg.com/vi/Ml7TprfmLQc/hqdefault.jpg",
+    uploadDate: "2025-10-02T00:00:00+00:00",
+    contentUrl: "https://www.youtube.com/watch?v=Ml7TprfmLQc",
+    embedUrl: "https://www.youtube-nocookie.com/embed/Ml7TprfmLQc",
+    publisher: {
+      "@type": "Organization",
+      name: "NazmulCodes",
+      url: "https://www.nazmulcodes.org/",
+      logo: `${appUrl}/marketing/08-stockly-multi-location-inventory-warehouse-banner.jpg`,
+    },
+  };
+
   return (
     <div className="sa-page">
       <script
@@ -211,6 +231,11 @@ export default function LandingPage() {
         type="application/ld+json"
         // eslint-disable-next-line react/no-danger
         dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
+      />
+      <script
+        type="application/ld+json"
+        // eslint-disable-next-line react/no-danger
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(videoJsonLd) }}
       />
 
       <LandingHeader appName={APP_NAME} appStoreUrl={APP_STORE_URL} />

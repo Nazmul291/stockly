@@ -65,7 +65,7 @@ export function LandingFooter({
 
             <div className="sa-footerSocialRow" aria-label="Social media profiles">
               <a
-                href="https://x.com/NHawlader79489"
+                href="https://x.com/Stockly054"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="sa-footerSocialLink"
@@ -150,7 +150,7 @@ export function LandingFooter({
 
             <div className="sa-footerCol">
               <h4>Connect</h4>
-              <a href="https://x.com/NHawlader79489" target="_blank" rel="noopener noreferrer">
+              <a href="https://x.com/Stockly054" target="_blank" rel="noopener noreferrer">
                 X (Twitter)
               </a>
               <a href="https://www.linkedin.com/in/nazmul-hawlader-a7bb14144/" target="_blank" rel="noopener noreferrer">

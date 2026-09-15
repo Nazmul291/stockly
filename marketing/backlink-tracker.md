@@ -19,8 +19,8 @@ A living dashboard to monitor and audit all published backlinks, directory listi
 ## 👤 Founder & Brand Social Profiles (Quick Copy-Paste)
 
 | Network / Asset | Username / Handle | Direct Link | Submission Form Field |
-|---|---|---|---|
-| **X (Twitter)** | `@NHawlader79489` | [https://x.com/NHawlader79489](https://x.com/NHawlader79489) | `Twitter Handle` / `X URL` |
+| **X (Twitter - App)** | `@Stockly054` | [https://x.com/Stockly054](https://x.com/Stockly054) | `Twitter Handle` / `X URL` |
+| **X (Twitter - Founder)** | `@NHawlader79489` | [https://x.com/NHawlader79489](https://x.com/NHawlader79489) | `Founder Twitter` |
 | **LinkedIn (Founder)** | `nazmul-hawlader-a7bb14144` | [https://www.linkedin.com/in/nazmul-hawlader-a7bb14144/](https://www.linkedin.com/in/nazmul-hawlader-a7bb14144/) | `LinkedIn Profile` / `Founder URL` |
 | **Instagram** | `@hawlader7479` | [https://www.instagram.com/hawlader7479](https://www.instagram.com/hawlader7479) | `Instagram Handle` / `Profile` |
 | **Facebook** | `nazmul.hawlader.20551` | [https://www.facebook.com/nazmul.hawlader.20551](https://www.facebook.com/nazmul.hawlader.20551) | `Facebook Page / Profile` |

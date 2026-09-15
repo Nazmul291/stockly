@@ -51,6 +51,7 @@ export const meta: MetaFunction<typeof loader> = ({ data }) => {
     { property: "article:modified_time", content: post.updatedAt },
     { property: "article:section", content: "Shopify Inventory Management" },
     { name: "twitter:card", content: "summary_large_image" },
+    { name: "twitter:site", content: "@Stockly054" },
     { name: "twitter:title", content: post.title },
     { name: "twitter:description", content: post.description },
     { name: "twitter:image", content: ogImageUrl },
