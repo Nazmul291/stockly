@@ -1,5 +1,99 @@
+import { useState } from "react";
+
+interface FeatureItem {
+  id: string;
+  badge: string;
+  title: string;
+  description: string;
+  bullets: string[];
+  image: string;
+  alt: string;
+  reverse: boolean;
+  youtubeVideoId?: string;
+  videoTitle?: string;
+}
+
+function FeatureMedia({ feat }: { feat: FeatureItem }) {
+  const [activeTab, setActiveTab] = useState<"video" | "screenshot">("video");
+
+  if (!feat.youtubeVideoId) {
+    return (
+      <div className="sa-showcaseFrame">
+        <img
+          src={feat.image}
+          alt={feat.alt}
+          width={1600}
+          height={900}
+          className="sa-showcaseImage"
+          loading="lazy"
+          decoding="async"
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="sa-showcaseFrame sa-videoShowcaseFrame">
+      <div className="sa-showcaseHeader">
+        <div className="sa-mockupDots">
+          <span className="sa-dot sa-dotRed" />
+          <span className="sa-dot sa-dotYellow" />
+          <span className="sa-dot sa-dotGreen" />
+        </div>
+        <div className="sa-showcaseTabs">
+          <button
+            type="button"
+            className={`sa-showcaseTabBtn ${activeTab === "video" ? "sa-showcaseTabBtnActive" : ""}`}
+            onClick={() => setActiveTab("video")}
+            aria-label="Show video walkthrough"
+          >
+            <span className="sa-tabIcon">▶</span>
+            <span>Video Walkthrough</span>
+          </button>
+          <button
+            type="button"
+            className={`sa-showcaseTabBtn ${activeTab === "screenshot" ? "sa-showcaseTabBtnActive" : ""}`}
+            onClick={() => setActiveTab("screenshot")}
+            aria-label="Show interface screenshot"
+          >
+            <span className="sa-tabIcon">📸</span>
+            <span>Screenshot View</span>
+          </button>
+        </div>
+        <div className="sa-showcasePill">
+          <span className="sa-pulseDot" />
+          <span>1-Click PO</span>
+        </div>
+      </div>
+
+      {activeTab === "video" ? (
+        <div className="sa-videoWrapper">
+          <iframe
+            src={`https://www.youtube-nocookie.com/embed/${feat.youtubeVideoId}?rel=0`}
+            title={feat.videoTitle || feat.title}
+            className="sa-showcaseIframe"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            allowFullScreen
+            loading="lazy"
+          />
+        </div>
+      ) : (
+        <img
+          src={feat.image}
+          alt={feat.alt}
+          width={1600}
+          height={900}
+          className="sa-showcaseImage"
+          loading="lazy"
+          decoding="async"
+        />
+      )}
+    </div>
+  );
+}
+
 export function LandingFeatures() {
-  const deepFeatures = [
+  const deepFeatures: FeatureItem[] = [
     {
       id: "feature-alerts",
       badge: "Real-Time Protection",
@@ -37,8 +131,9 @@ export function LandingFeatures() {
       badge: "Supply Chain & POs",
       title: "Smart reorder plan, one-click purchase order.",
       description:
-        "Eliminate guesswork from supplier ordering. Stockly combines sales velocity with vendor lead times to calculate exact restock quantities, while the AI invoice extractor imports platform orders into clean POs in seconds.",
+        "Eliminate guesswork from supplier ordering. Stockly combines sales velocity with vendor lead times to calculate exact restock quantities, while the 1-click reorder planner lets you generate complete supplier purchase orders in seconds to fix oversold and low-stock products.",
       bullets: [
+        "1-Click PO generation to instantly restock oversold & low-stock products",
         "AI invoice & order receipt extractor (1688, Taobao, AliExpress, Amazon)",
         "Auto-calculated reorder points factoring in factory lead times & buffers",
         "Multi-currency purchase orders (USD, EUR, GBP, CNY, and more)",
@@ -47,6 +142,8 @@ export function LandingFeatures() {
       image: "/marketing/05-shopify-reorder-planner-automated-purchase-order.png",
       alt: "Shopify reorder planner and automated purchase order PO",
       reverse: false,
+      youtubeVideoId: "Ml7TprfmLQc",
+      videoTitle: "Fix Oversold Shopify Products in 1-Click! Reorder Planner Walkthrough",
     },
     {
       id: "feature-receiving",
@@ -100,7 +197,14 @@ export function LandingFeatures() {
               className={`sa-showcaseRow ${feat.reverse ? "sa-showcaseRowReverse" : ""}`}
             >
               <div className="sa-showcaseText">
-                <span className="sa-showcaseBadge">{feat.badge}</span>
+                <div className="sa-showcaseBadgeRow">
+                  <span className="sa-showcaseBadge">{feat.badge}</span>
+                  {feat.youtubeVideoId && (
+                    <span className="sa-showcaseVideoBadge">
+                      <span className="sa-playIconSmall">▶</span> Watch Video Demo
+                    </span>
+                  )}
+                </div>
                 <h3 className="sa-showcaseTitle">{feat.title}</h3>
                 <p className="sa-showcaseDescription">{feat.description}</p>
                 <ul className="sa-showcaseBullets">
@@ -114,15 +218,7 @@ export function LandingFeatures() {
               </div>
 
               <div className="sa-showcaseMedia">
-                <img
-                  src={feat.image}
-                  alt={feat.alt}
-                  width={1600}
-                  height={900}
-                  className="sa-showcaseImage"
-                  loading="lazy"
-                  decoding="async"
-                />
+                <FeatureMedia feat={feat} />
               </div>
             </div>
           ))}
