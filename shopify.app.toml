@@ -17,6 +17,9 @@ web_directories = ["."]
 # Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
 scopes = "read_inventory,read_products,write_inventory,write_products,read_locations,read_orders,read_files"
 
+[sidekick]
+extensions_summary = "Manage inventory optimization, create and review purchase orders, forecast demand, transfer stock across locations, and monitor low stock alerts"
+
 
 [webhooks]
 api_version = "2026-04"
