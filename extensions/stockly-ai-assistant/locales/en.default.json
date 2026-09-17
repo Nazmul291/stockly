@@ -1,4 +1,4 @@
 {
   "name": "Stock Alert AI Assistant",
-  "description": "Autonomous inventory management, demand forecasting, stockout risk alerts, purchase orders, multi-location stock transfers, and back-in-stock restock subscriber queries for Stock Alert."
+  "description": "Inventory data, demand forecasting, stockout risk alerts, reorder calculations, multi-location inventory balance, and back-in-stock subscriber lists for Stock Alert."
 }
