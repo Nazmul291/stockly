@@ -1,8 +1,9 @@
 [
   {
+    "$schema": "https://extensions.shopifycdn.com/shopifycloud/schemas/v1/tool.json",
     "name": "create_purchase_order_draft",
     "description": "Prepares or creates a Purchase Order draft in Stockly. Automatically checks if the product has an attached supplier, calculates costs and lead times, and prompts if supplier info is missing.",
-    "parameters": {
+    "inputSchema": {
       "type": "object",
       "properties": {
         "productQuery": {
@@ -34,9 +35,10 @@
     }
   },
   {
+    "$schema": "https://extensions.shopifycdn.com/shopifycloud/schemas/v1/tool.json",
     "name": "check_stockout_risks",
     "description": "Discovers products running out of stock soon based on real-time sales velocity, current inventory, and supplier lead times.",
-    "parameters": {
+    "inputSchema": {
       "type": "object",
       "properties": {
         "daysAhead": {
@@ -47,9 +49,10 @@
     }
   },
   {
+    "$schema": "https://extensions.shopifycdn.com/shopifycloud/schemas/v1/tool.json",
     "name": "suggest_inventory_transfer",
     "description": "Finds inventory imbalances between multi-location warehouses and retail stores, recommending optimal stock transfers.",
-    "parameters": {
+    "inputSchema": {
       "type": "object",
       "properties": {
         "productQuery": {
@@ -72,9 +75,10 @@
     }
   },
   {
+    "$schema": "https://extensions.shopifycdn.com/shopifycloud/schemas/v1/tool.json",
     "name": "update_inventory_threshold",
     "description": "Adjusts the low-stock alert threshold for a specific product or SKU in Stockly.",
-    "parameters": {
+    "inputSchema": {
       "type": "object",
       "properties": {
         "productQuery": {
