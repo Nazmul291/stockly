@@ -1,0 +1,15 @@
+api_version = "2025-10"
+
+[[extensions]]
+# Change the merchant-facing name of the extension in locales/en.default.json
+name = "t:name"
+handle = "stockly-ai-assistant"
+type = "ui_extension"
+uid = "375c883f-7933-c47a-8708-a2a6aff8cb9d4df16f33"
+description = "t:description"
+
+[[extensions.targeting]]
+module = "./src/index.js"
+target = "admin.app.tools.data"
+tools = "./tools.json"
+instructions = "./instructions.md"

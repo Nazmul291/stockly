@@ -1,0 +1,287 @@
+[
+  {
+    "$schema": "https://extensions.shopifycdn.com/shopifycloud/schemas/v1/tool.json",
+    "name": "search",
+    "description": "Search for inventory alerts, purchase orders, suppliers, and back-in-stock subscribers in Stockly.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Search query string (product title, SKU, supplier name, or subscriber email)"
+        },
+        "after": {
+          "type": "string",
+          "description": "Cursor for pagination"
+        },
+        "first": {
+          "type": "integer",
+          "description": "Number of results to return (default: 10)"
+        }
+      },
+      "required": []
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "results": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Unique identifier for the result"
+              },
+              "type": {
+                "type": "string",
+                "description": "The category/type of the result"
+              },
+              "url": {
+                "type": "string",
+                "description": "URL to view or act upon the resource"
+              },
+              "title": {
+                "type": "string",
+                "description": "Display title for the result"
+              },
+              "description": {
+                "type": "string",
+                "description": "Detailed summary or status"
+              }
+            },
+            "required": ["id", "type"]
+          }
+        },
+        "pageInfo": {
+          "type": "object",
+          "properties": {
+            "hasNextPage": { "type": "boolean" },
+            "hasPreviousPage": { "type": "boolean" },
+            "startCursor": { "type": "string", "nullable": true },
+            "endCursor": { "type": "string", "nullable": true }
+          }
+        }
+      }
+    }
+  },
+  {
+    "$schema": "https://extensions.shopifycdn.com/shopifycloud/schemas/v1/tool.json",
+    "name": "get_reorder_recommendation",
+    "description": "Calculates purchase order reorder quantities, attached supplier lead times, and estimated costs in Stockly.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "productQuery": {
+          "type": "string",
+          "description": "Product title, variant name, or SKU to check for reordering."
+        },
+        "quantity": {
+          "type": "integer",
+          "description": "Optional desired number of units to order."
+        },
+        "supplierName": {
+          "type": "string",
+          "description": "Optional supplier name if merchant prefers a specific vendor."
+        }
+      },
+      "required": ["productQuery"]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "results": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "type": { "type": "string" },
+              "url": { "type": "string" },
+              "title": { "type": "string" },
+              "description": { "type": "string" }
+            },
+            "required": ["id", "type"]
+          }
+        },
+        "pageInfo": {
+          "type": "object",
+          "properties": {
+            "hasNextPage": { "type": "boolean" },
+            "hasPreviousPage": { "type": "boolean" },
+            "startCursor": { "type": "string", "nullable": true },
+            "endCursor": { "type": "string", "nullable": true }
+          }
+        }
+      }
+    }
+  },
+  {
+    "$schema": "https://extensions.shopifycdn.com/shopifycloud/schemas/v1/tool.json",
+    "name": "check_stockout_risks",
+    "description": "Discovers products running out of stock soon in Stockly based on sales velocity and supplier lead times.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "daysAhead": {
+          "type": "integer",
+          "description": "Forecast horizon in days (e.g. 7, 14, or 30 days). Default is 14 days."
+        }
+      }
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "results": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "type": { "type": "string" },
+              "url": { "type": "string" },
+              "title": { "type": "string" },
+              "description": { "type": "string" }
+            },
+            "required": ["id", "type"]
+          }
+        },
+        "pageInfo": {
+          "type": "object",
+          "properties": {
+            "hasNextPage": { "type": "boolean" },
+            "hasPreviousPage": { "type": "boolean" },
+            "startCursor": { "type": "string", "nullable": true },
+            "endCursor": { "type": "string", "nullable": true }
+          }
+        }
+      }
+    }
+  },
+  {
+    "$schema": "https://extensions.shopifycdn.com/shopifycloud/schemas/v1/tool.json",
+    "name": "find_transfer_recommendations",
+    "description": "Discovers inventory imbalances between multi-location warehouses and retail stores in Stockly.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "productQuery": {
+          "type": "string",
+          "description": "Optional product title or SKU to balance across store locations."
+        }
+      }
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "results": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "type": { "type": "string" },
+              "url": { "type": "string" },
+              "title": { "type": "string" },
+              "description": { "type": "string" }
+            },
+            "required": ["id", "type"]
+          }
+        },
+        "pageInfo": {
+          "type": "object",
+          "properties": {
+            "hasNextPage": { "type": "boolean" },
+            "hasPreviousPage": { "type": "boolean" },
+            "startCursor": { "type": "string", "nullable": true },
+            "endCursor": { "type": "string", "nullable": true }
+          }
+        }
+      }
+    }
+  },
+  {
+    "$schema": "https://extensions.shopifycdn.com/shopifycloud/schemas/v1/tool.json",
+    "name": "get_low_stock_summary",
+    "description": "Summarizes products currently at or below their low-stock threshold in Stockly.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "description": "Maximum number of low-stock items to retrieve (default: 10)."
+        }
+      }
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "results": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "type": { "type": "string" },
+              "url": { "type": "string" },
+              "title": { "type": "string" },
+              "description": { "type": "string" }
+            },
+            "required": ["id", "type"]
+          }
+        },
+        "pageInfo": {
+          "type": "object",
+          "properties": {
+            "hasNextPage": { "type": "boolean" },
+            "hasPreviousPage": { "type": "boolean" },
+            "startCursor": { "type": "string", "nullable": true },
+            "endCursor": { "type": "string", "nullable": true }
+          }
+        }
+      }
+    }
+  },
+  {
+    "$schema": "https://extensions.shopifycdn.com/shopifycloud/schemas/v1/tool.json",
+    "name": "search_back_in_stock_subscribers",
+    "description": "Searches customer subscribers waiting for restock alerts on out-of-stock products in Stockly.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "productQuery": {
+          "type": "string",
+          "description": "Optional product title or SKU to filter subscribers."
+        }
+      }
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "results": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "type": { "type": "string" },
+              "url": { "type": "string" },
+              "title": { "type": "string" },
+              "description": { "type": "string" }
+            },
+            "required": ["id", "type"]
+          }
+        },
+        "pageInfo": {
+          "type": "object",
+          "properties": {
+            "hasNextPage": { "type": "boolean" },
+            "hasPreviousPage": { "type": "boolean" },
+            "startCursor": { "type": "string", "nullable": true },
+            "endCursor": { "type": "string", "nullable": true }
+          }
+        }
+      }
+    }
+  }
+]

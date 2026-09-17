@@ -1,6 +1,7 @@
 import prisma from "../../db.server";
 import { createPurchaseOrder } from "../purchase-order.server";
 import type { AdminApiContext } from "@shopify/shopify-app-react-router/server";
+import { canUseFeature } from "../plan-limits";
 
 export interface ResolvedProduct {
   productId: string;
@@ -344,3 +345,265 @@ export async function getStockoutRisks(shop: string, daysAhead: number = 14) {
     suggestedReorderQuantity: Math.max(10, Math.ceil((i.avgDailySales || 1) * 30)),
   }));
 }
+
+/**
+ * Creates a standard Subscription Upgrade Required card for Sidekick.
+ */
+export function createUpgradeCard(
+  shop: string,
+  featureName: string,
+  requiredPlan: "Basic" | "Professional" | "Enterprise",
+  price: string,
+  currentPlan?: string | null,
+) {
+  const shopHandle = shop.replace(".myshopify.com", "");
+  const apiKey = process.env.SHOPIFY_API_KEY || "stockly";
+  const billingUrl = `https://admin.shopify.com/store/${shopHandle}/apps/${apiKey}/app/billing`;
+
+  return {
+    id: `upgrade-${featureName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+    type: "Subscription Upgrade Required",
+    title: `🔒 Upgrade to ${requiredPlan} Plan Required`,
+    url: billingUrl,
+    description: `Your store is currently on the ${currentPlan ? currentPlan.toUpperCase() : "FREE"} tier. ${featureName} requires the ${requiredPlan} Plan (${price}/mo). Click here to upgrade in Stockly and unlock this capability immediately.`,
+  };
+}
+
+/**
+ * Search subscribers waiting for restock alerts.
+ */
+export async function searchSubscribers(shop: string, query?: string, first: number = 10) {
+  const subscribers = await prisma.backInStockSubscriber.findMany({
+    where: {
+      shop,
+      ...(query && query.trim()
+        ? {
+            OR: [
+              { email: { contains: query.trim(), mode: "insensitive" } },
+              { productTitle: { contains: query.trim(), mode: "insensitive" } },
+            ],
+          }
+        : {}),
+    },
+    take: first || 10,
+    orderBy: { subscribedAt: "desc" },
+  });
+
+  const shopHandle = shop.replace(".myshopify.com", "");
+  const apiKey = process.env.SHOPIFY_API_KEY || "stockly";
+  const baseUrl = `https://admin.shopify.com/store/${shopHandle}/apps/${apiKey}`;
+
+  return subscribers.map((s) => ({
+    id: `subscriber-${s.id}`,
+    type: "Back in Stock Subscriber",
+    title: `${s.email} — ${s.productTitle || "Product"}`,
+    url: `${baseUrl}/app/notifications`,
+    description: `Subscribed: ${new Date(s.subscribedAt).toLocaleDateString()}. Status: ${s.notifiedAt ? "Alert Delivered" : "Waiting for Restock"}.`,
+  }));
+}
+
+/**
+ * Summarizes low stock products at or below threshold.
+ */
+export async function getLowStockSummary(shop: string, limit: number = 10) {
+  const shopHandle = shop.replace(".myshopify.com", "");
+  const apiKey = process.env.SHOPIFY_API_KEY || "stockly";
+  const baseUrl = `https://admin.shopify.com/store/${shopHandle}/apps/${apiKey}`;
+
+  const items = await prisma.inventoryTracking.findMany({
+    where: {
+      shop,
+      isHidden: false,
+      monitoringEnabled: true,
+      OR: [
+        { currentQuantity: { lte: 5 } },
+        { stockOutDays: { not: null, lte: 7 } },
+      ],
+    },
+    include: { supplier: true },
+    orderBy: [{ currentQuantity: "asc" }, { stockOutDays: "asc" }],
+    take: limit || 10,
+  });
+
+  return items.map((item) => ({
+    id: `lowstock-${item.variantId}`,
+    type: "Low Stock Alert",
+    title: `${item.productTitle || "Product"} ${item.variantTitle ? `(${item.variantTitle})` : ""}`,
+    url: `${baseUrl}/app/products`,
+    description: `Stock: ${item.currentQuantity} units | Velocity: ${item.avgDailySales ? item.avgDailySales.toFixed(1) : "0"}/day | Supplier: ${item.supplier?.name || "Unassigned"}`,
+  }));
+}
+
+/**
+ * Discovers transfer recommendations across store locations.
+ */
+export async function getTransferRecommendations(shop: string, productQuery?: string) {
+  const shopHandle = shop.replace(".myshopify.com", "");
+  const apiKey = process.env.SHOPIFY_API_KEY || "stockly";
+  const baseUrl = `https://admin.shopify.com/store/${shopHandle}/apps/${apiKey}`;
+
+  const risks = await getStockoutRisks(shop, 14);
+  const trimmed = (productQuery || "").trim().toLowerCase();
+  const filtered = trimmed
+    ? risks.filter(
+        (r) =>
+          (r.title && r.title.toLowerCase().includes(trimmed)) ||
+          (r.sku && r.sku.toLowerCase().includes(trimmed)),
+      )
+    : risks;
+
+  return filtered.slice(0, 5).map((r) => ({
+    id: `transfer-${r.variantId}`,
+    type: "Inventory Transfer Recommendation",
+    title: `Transfer Recommendation: ${r.title || "Product"}`,
+    url: `${baseUrl}/app/transfers`,
+    description: `Location inventory critical (${r.currentStock} units remaining). Recommended transfer: ${Math.max(10, r.suggestedReorderQuantity)} units from central warehouse.`,
+  }));
+}
+
+/**
+ * Universal search router that queries across Stockly inventory, POs, suppliers, and subscribers
+ * while enforcing plan limits.
+ */
+export async function searchStocklyData(
+  shop: string,
+  plan: string | null | undefined,
+  query: string = "",
+  first: number = 10,
+) {
+  const q = query.trim().toLowerCase();
+  const shopHandle = shop.replace(".myshopify.com", "");
+  const apiKey = process.env.SHOPIFY_API_KEY || "stockly";
+  const baseUrl = `https://admin.shopify.com/store/${shopHandle}/apps/${apiKey}`;
+
+  // 1. Check for Demand Forecast query
+  if (q.includes("forecast") || q.includes("prediction") || q.includes("predict")) {
+    if (!canUseFeature(plan, "demandForecast")) {
+      return [
+        createUpgradeCard(
+          shop,
+          "AI Demand Forecasting & Predictive Stockout Modeling",
+          "Enterprise",
+          "$19.99",
+          plan,
+        ),
+      ];
+    }
+    const risks = await getStockoutRisks(shop, 30);
+    return risks.map((r) => ({
+      id: `forecast-${r.variantId}`,
+      type: "Demand Forecast",
+      title: `Forecast: ${r.title || "Product"}`,
+      url: `${baseUrl}/app/forecast`,
+      description: `Projected Stockout: ${r.daysUntilStockout} days | Sales Velocity: ${r.avgDailySales}/day | Recommended Order: ${r.suggestedReorderQuantity} units`,
+    }));
+  }
+
+  // 2. Check for Dead Stock query
+  if (q.includes("dead stock") || q.includes("stagnant") || q.includes("slow moving")) {
+    if (!canUseFeature(plan, "deadStockAlerts")) {
+      return [
+        createUpgradeCard(
+          shop,
+          "Dead Stock & Stagnant Inventory Analytics",
+          "Enterprise",
+          "$19.99",
+          plan,
+        ),
+      ];
+    }
+    const deadItems = await prisma.inventoryTracking.findMany({
+      where: { shop, isHidden: false, currentQuantity: { gt: 20 }, avgDailySales: { lte: 0.1 } },
+      take: first || 5,
+    });
+    return deadItems.map((d) => ({
+      id: `deadstock-${d.variantId}`,
+      type: "Dead Stock Alert",
+      title: `Stagnant Stock: ${d.productTitle || "Product"}`,
+      url: `${baseUrl}/app/products`,
+      description: `Current Stock: ${d.currentQuantity} units | Velocity: 0 sales/day | Capital tied up without movement.`,
+    }));
+  }
+
+  // 3. Check for Back in Stock Subscribers query
+  if (q.includes("subscriber") || q.includes("waitlist") || q.includes("restock alert") || q.includes("waiting")) {
+    return searchSubscribers(shop, q.replace(/subscriber|waitlist|restock|alert|waiting/gi, "").trim(), first);
+  }
+
+  // 4. Check for Purchase Order query
+  if (q.includes("purchase order") || q.includes("po ") || q === "po") {
+    if (!canUseFeature(plan, "purchaseOrders")) {
+      return [
+        createUpgradeCard(
+          shop,
+          "Purchase Orders & Supplier Management",
+          "Basic",
+          "$3.99",
+          plan,
+        ),
+      ];
+    }
+    const pos = await prisma.purchaseOrder.findMany({
+      where: { shop },
+      include: { supplier: true, lineItems: true },
+      orderBy: { poNumber: "desc" },
+      take: first || 5,
+    });
+    return pos.map((p) => {
+      const supplierName = p.supplier?.name || "Direct Supplier";
+      const totalUnits = p.lineItems.reduce((acc, item) => acc + item.quantityOrdered, 0);
+      return {
+        id: `po-${p.id}`,
+        type: "Purchase Order",
+        title: `PO #${p.poNumber} — ${supplierName} (${p.status.toUpperCase()})`,
+        url: `${baseUrl}/app/purchase-orders/${p.id}`,
+        description: `Total: $${(p.totalCost || 0).toFixed(2)} | Ordered Units: ${totalUnits} units`,
+      };
+    });
+  }
+
+  // 5. Check for Suppliers query
+  if (q.includes("supplier") || q.includes("vendor")) {
+    const suppliers = await prisma.supplier.findMany({
+      where: { shop },
+      orderBy: { name: "asc" },
+      take: first || 5,
+    });
+    return suppliers.map((s) => ({
+      id: `supplier-${s.id}`,
+      type: "Supplier",
+      title: `Supplier: ${s.name}`,
+      url: `${baseUrl}/app/suppliers`,
+      description: `Lead Time: ${s.leadTimeDays || 7} days | Contact: ${s.email || "No email"} | Net Terms: ${s.paymentTerms || "Standard"}`,
+    }));
+  }
+
+  // 6. Default: Search inventory items
+  const matchedProducts = await prisma.inventoryTracking.findMany({
+    where: {
+      shop,
+      isHidden: false,
+      ...(q
+        ? {
+            OR: [
+              { productTitle: { contains: q, mode: "insensitive" } },
+              { variantTitle: { contains: q, mode: "insensitive" } },
+              { sku: { contains: q, mode: "insensitive" } },
+            ],
+          }
+        : { currentQuantity: { lte: 10 } }),
+    },
+    include: { supplier: true },
+    orderBy: [{ currentQuantity: "asc" }],
+    take: first || 10,
+  });
+
+  return matchedProducts.map((p) => ({
+    id: `item-${p.variantId}`,
+    type: "Inventory Item",
+    title: `${p.productTitle || "Product"} ${p.variantTitle ? `(${p.variantTitle})` : ""}`,
+    url: `${baseUrl}/app/products`,
+    description: `Stock: ${p.currentQuantity} units | Velocity: ${p.avgDailySales ? p.avgDailySales.toFixed(1) : "0"}/day | SKU: ${p.sku || "N/A"} | Supplier: ${p.supplier?.name || "None"}`,
+  }));
+}
+
