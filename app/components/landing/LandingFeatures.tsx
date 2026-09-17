@@ -14,7 +14,7 @@ interface FeatureItem {
 }
 
 function FeatureMedia({ feat }: { feat: FeatureItem }) {
-  const [activeTab, setActiveTab] = useState<"video" | "screenshot">("video");
+  const [activeTab, setActiveTab] = useState<"video" | "screenshot">("screenshot");
 
   if (!feat.youtubeVideoId) {
     return (
