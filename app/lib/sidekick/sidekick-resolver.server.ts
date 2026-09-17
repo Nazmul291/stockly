@@ -373,14 +373,24 @@ export function createUpgradeCard(
  * Search subscribers waiting for restock alerts.
  */
 export async function searchSubscribers(shop: string, query?: string, first: number = 10) {
+  const shopHandle = shop.replace(".myshopify.com", "");
+  const apiKey = process.env.SHOPIFY_API_KEY || "stockly";
+  const backInStockUrl = `https://admin.shopify.com/store/${shopHandle}/apps/${apiKey}/app/back-in-stock`;
+
+  const cleanedQuery = (query || "")
+    .replace(/\b(subscribers?|waiting|for|restock|alerts?|lists?|show|me|get|find|all)\b/gi, "")
+    .trim();
+
+  const totalCount = await prisma.backInStockSubscriber.count({ where: { shop } });
+
   const subscribers = await prisma.backInStockSubscriber.findMany({
     where: {
       shop,
-      ...(query && query.trim()
+      ...(cleanedQuery
         ? {
             OR: [
-              { email: { contains: query.trim(), mode: "insensitive" } },
-              { productTitle: { contains: query.trim(), mode: "insensitive" } },
+              { email: { contains: cleanedQuery, mode: "insensitive" } },
+              { productTitle: { contains: cleanedQuery, mode: "insensitive" } },
             ],
           }
         : {}),
@@ -389,17 +399,30 @@ export async function searchSubscribers(shop: string, query?: string, first: num
     orderBy: { subscribedAt: "desc" },
   });
 
-  const shopHandle = shop.replace(".myshopify.com", "");
-  const apiKey = process.env.SHOPIFY_API_KEY || "stockly";
-  const baseUrl = `https://admin.shopify.com/store/${shopHandle}/apps/${apiKey}`;
+  const cards: any[] = [
+    {
+      id: "page-back-in-stock-preview",
+      type: "Back in Stock Registry",
+      title: `📋 Open Back in Stock Registry (${totalCount} Total Waiting)`,
+      url: backInStockUrl,
+      description:
+        totalCount > 0
+          ? `You have ${totalCount} customer(s) waiting for back-in-stock notifications. Click here to open and manage your subscriber registry in Stockly.`
+          : "No customers are currently waiting for restocks. Click here to open the Back in Stock Registry and check your alert settings.",
+    },
+  ];
 
-  return subscribers.map((s) => ({
-    id: `subscriber-${s.id}`,
-    type: "Back in Stock Subscriber",
-    title: `${s.email} — ${s.productTitle || "Product"}`,
-    url: `${baseUrl}/app/notifications`,
-    description: `Subscribed: ${new Date(s.subscribedAt).toLocaleDateString()}. Status: ${s.notifiedAt ? "Alert Delivered" : "Waiting for Restock"}.`,
-  }));
+  for (const s of subscribers) {
+    cards.push({
+      id: `subscriber-${s.id}`,
+      type: "Subscriber Record",
+      title: `${s.email} — ${s.productTitle || "Product"}`,
+      url: backInStockUrl,
+      description: `Subscribed: ${new Date(s.subscribedAt).toLocaleDateString()}. Status: ${s.notifiedAt ? "Restock Alert Delivered" : "Waiting for Restock"}.`,
+    });
+  }
+
+  return cards;
 }
 
 /**
@@ -408,7 +431,7 @@ export async function searchSubscribers(shop: string, query?: string, first: num
 export async function getLowStockSummary(shop: string, limit: number = 10) {
   const shopHandle = shop.replace(".myshopify.com", "");
   const apiKey = process.env.SHOPIFY_API_KEY || "stockly";
-  const baseUrl = `https://admin.shopify.com/store/${shopHandle}/apps/${apiKey}`;
+  const productsUrl = `https://admin.shopify.com/store/${shopHandle}/apps/${apiKey}/app/products`;
 
   const items = await prisma.inventoryTracking.findMany({
     where: {
@@ -425,13 +448,27 @@ export async function getLowStockSummary(shop: string, limit: number = 10) {
     take: limit || 10,
   });
 
-  return items.map((item) => ({
-    id: `lowstock-${item.variantId}`,
-    type: "Low Stock Alert",
-    title: `${item.productTitle || "Product"} ${item.variantTitle ? `(${item.variantTitle})` : ""}`,
-    url: `${baseUrl}/app/products`,
-    description: `Stock: ${item.currentQuantity} units | Velocity: ${item.avgDailySales ? item.avgDailySales.toFixed(1) : "0"}/day | Supplier: ${item.supplier?.name || "Unassigned"}`,
-  }));
+  const cards: any[] = [
+    {
+      id: "page-low-stock-preview",
+      type: "Low Stock Alert Center",
+      title: `⚠️ Open Low Stock Inventory (${items.length} Products Needing Attention)`,
+      url: productsUrl,
+      description: "Click here to view all inventory levels, set custom thresholds, and trigger restock actions in Stockly.",
+    },
+  ];
+
+  for (const item of items) {
+    cards.push({
+      id: `lowstock-${item.variantId}`,
+      type: "Low Stock Alert",
+      title: `${item.productTitle || "Product"} ${item.variantTitle ? `(${item.variantTitle})` : ""}`,
+      url: productsUrl,
+      description: `Stock: ${item.currentQuantity} units | Velocity: ${item.avgDailySales ? item.avgDailySales.toFixed(1) : "0"}/day | Supplier: ${item.supplier?.name || "Unassigned"}`,
+    });
+  }
+
+  return cards;
 }
 
 /**
@@ -440,7 +477,7 @@ export async function getLowStockSummary(shop: string, limit: number = 10) {
 export async function getTransferRecommendations(shop: string, productQuery?: string) {
   const shopHandle = shop.replace(".myshopify.com", "");
   const apiKey = process.env.SHOPIFY_API_KEY || "stockly";
-  const baseUrl = `https://admin.shopify.com/store/${shopHandle}/apps/${apiKey}`;
+  const transfersUrl = `https://admin.shopify.com/store/${shopHandle}/apps/${apiKey}/app/transfers`;
 
   const risks = await getStockoutRisks(shop, 14);
   const trimmed = (productQuery || "").trim().toLowerCase();
@@ -452,13 +489,27 @@ export async function getTransferRecommendations(shop: string, productQuery?: st
       )
     : risks;
 
-  return filtered.slice(0, 5).map((r) => ({
-    id: `transfer-${r.variantId}`,
-    type: "Inventory Transfer Recommendation",
-    title: `Transfer Recommendation: ${r.title || "Product"}`,
-    url: `${baseUrl}/app/transfers`,
-    description: `Location inventory critical (${r.currentStock} units remaining). Recommended transfer: ${Math.max(10, r.suggestedReorderQuantity)} units from central warehouse.`,
-  }));
+  const cards: any[] = [
+    {
+      id: "page-transfers-preview",
+      type: "Inventory Transfers",
+      title: `🔄 Open Multi-Location Transfers in Stockly`,
+      url: transfersUrl,
+      description: "Click here to review location inventory distribution and create warehouse transfer orders.",
+    },
+  ];
+
+  for (const r of filtered.slice(0, 5)) {
+    cards.push({
+      id: `transfer-${r.variantId}`,
+      type: "Transfer Recommendation",
+      title: `Transfer Recommendation: ${r.title || "Product"}`,
+      url: transfersUrl,
+      description: `Stock is critical (${r.currentStock} units). Recommended transfer: ${Math.max(10, r.suggestedReorderQuantity)} units from central warehouse.`,
+    });
+  }
+
+  return cards;
 }
 
 /**
@@ -490,13 +541,25 @@ export async function searchStocklyData(
       ];
     }
     const risks = await getStockoutRisks(shop, 30);
-    return risks.map((r) => ({
-      id: `forecast-${r.variantId}`,
-      type: "Demand Forecast",
-      title: `Forecast: ${r.title || "Product"}`,
-      url: `${baseUrl}/app/forecast`,
-      description: `Projected Stockout: ${r.daysUntilStockout} days | Sales Velocity: ${r.avgDailySales}/day | Recommended Order: ${r.suggestedReorderQuantity} units`,
-    }));
+    const cards: any[] = [
+      {
+        id: "page-forecast-preview",
+        type: "Demand Forecasting",
+        title: "📈 Open Demand Forecast & Velocity Rules",
+        url: `${baseUrl}/app/forecast-rules`,
+        description: "Click here to customize seasonal trends, sales velocity algorithms, and forecast rules.",
+      },
+    ];
+    for (const r of risks) {
+      cards.push({
+        id: `forecast-${r.variantId}`,
+        type: "Demand Forecast",
+        title: `Forecast: ${r.title || "Product"}`,
+        url: `${baseUrl}/app/forecast-rules`,
+        description: `Projected Stockout: ${r.daysUntilStockout} days | Sales Velocity: ${r.avgDailySales}/day | Recommended Order: ${r.suggestedReorderQuantity} units`,
+      });
+    }
+    return cards;
   }
 
   // 2. Check for Dead Stock query
@@ -516,18 +579,36 @@ export async function searchStocklyData(
       where: { shop, isHidden: false, currentQuantity: { gt: 20 }, avgDailySales: { lte: 0.1 } },
       take: first || 5,
     });
-    return deadItems.map((d) => ({
-      id: `deadstock-${d.variantId}`,
-      type: "Dead Stock Alert",
-      title: `Stagnant Stock: ${d.productTitle || "Product"}`,
-      url: `${baseUrl}/app/products`,
-      description: `Current Stock: ${d.currentQuantity} units | Velocity: 0 sales/day | Capital tied up without movement.`,
-    }));
+    const cards: any[] = [
+      {
+        id: "page-analytics-preview",
+        type: "Dead Stock Analytics",
+        title: "📊 Open Dead Stock Analytics in Stockly",
+        url: `${baseUrl}/app/analytics`,
+        description: "Click here to see products with tied up capital and zero movement over 30+ days.",
+      },
+    ];
+    for (const d of deadItems) {
+      cards.push({
+        id: `deadstock-${d.variantId}`,
+        type: "Dead Stock Alert",
+        title: `Stagnant Stock: ${d.productTitle || "Product"}`,
+        url: `${baseUrl}/app/analytics`,
+        description: `Current Stock: ${d.currentQuantity} units | Velocity: 0 sales/day | Capital tied up.`,
+      });
+    }
+    return cards;
   }
 
   // 3. Check for Back in Stock Subscribers query
-  if (q.includes("subscriber") || q.includes("waitlist") || q.includes("restock alert") || q.includes("waiting")) {
-    return searchSubscribers(shop, q.replace(/subscriber|waitlist|restock|alert|waiting/gi, "").trim(), first);
+  if (
+    q.includes("subscriber") ||
+    q.includes("waitlist") ||
+    q.includes("restock alert") ||
+    q.includes("waiting") ||
+    q.includes("back in stock")
+  ) {
+    return searchSubscribers(shop, q, first);
   }
 
   // 4. Check for Purchase Order query
@@ -549,17 +630,29 @@ export async function searchStocklyData(
       orderBy: { poNumber: "desc" },
       take: first || 5,
     });
-    return pos.map((p) => {
+
+    const cards: any[] = [
+      {
+        id: "page-po-preview",
+        type: "Purchase Orders",
+        title: "📦 Open Purchase Orders in Stockly",
+        url: `${baseUrl}/app/purchase-orders`,
+        description: "Click here to create purchase orders, manage supplier POs, and receive stock.",
+      },
+    ];
+
+    for (const p of pos) {
       const supplierName = p.supplier?.name || "Direct Supplier";
       const totalUnits = p.lineItems.reduce((acc, item) => acc + item.quantityOrdered, 0);
-      return {
+      cards.push({
         id: `po-${p.id}`,
         type: "Purchase Order",
         title: `PO #${p.poNumber} — ${supplierName} (${p.status.toUpperCase()})`,
         url: `${baseUrl}/app/purchase-orders/${p.id}`,
         description: `Total: $${(p.totalCost || 0).toFixed(2)} | Ordered Units: ${totalUnits} units`,
-      };
-    });
+      });
+    }
+    return cards;
   }
 
   // 5. Check for Suppliers query
@@ -569,13 +662,25 @@ export async function searchStocklyData(
       orderBy: { name: "asc" },
       take: first || 5,
     });
-    return suppliers.map((s) => ({
-      id: `supplier-${s.id}`,
-      type: "Supplier",
-      title: `Supplier: ${s.name}`,
-      url: `${baseUrl}/app/suppliers`,
-      description: `Lead Time: ${s.leadTimeDays || 7} days | Contact: ${s.email || "No email"} | Net Terms: ${s.paymentTerms || "Standard"}`,
-    }));
+    const cards: any[] = [
+      {
+        id: "page-suppliers-preview",
+        type: "Suppliers",
+        title: "🏢 Open Supplier Directory in Stockly",
+        url: `${baseUrl}/app/suppliers`,
+        description: "Click here to add new suppliers, edit lead times, and view supplier performance.",
+      },
+    ];
+    for (const s of suppliers) {
+      cards.push({
+        id: `supplier-${s.id}`,
+        type: "Supplier",
+        title: `Supplier: ${s.name}`,
+        url: `${baseUrl}/app/suppliers`,
+        description: `Lead Time: ${s.leadTimeDays || 7} days | Contact: ${s.email || "No email"} | Net Terms: ${s.paymentTerms || "Standard"}`,
+      });
+    }
+    return cards;
   }
 
   // 6. Default: Search inventory items
@@ -598,12 +703,26 @@ export async function searchStocklyData(
     take: first || 10,
   });
 
-  return matchedProducts.map((p) => ({
-    id: `item-${p.variantId}`,
-    type: "Inventory Item",
-    title: `${p.productTitle || "Product"} ${p.variantTitle ? `(${p.variantTitle})` : ""}`,
-    url: `${baseUrl}/app/products`,
-    description: `Stock: ${p.currentQuantity} units | Velocity: ${p.avgDailySales ? p.avgDailySales.toFixed(1) : "0"}/day | SKU: ${p.sku || "N/A"} | Supplier: ${p.supplier?.name || "None"}`,
-  }));
+  const cards: any[] = [
+    {
+      id: "page-inventory-preview",
+      type: "Product Inventory",
+      title: "📦 Open Inventory & Stock Alerts in Stockly",
+      url: `${baseUrl}/app/products`,
+      description: "Click here to see all products, threshold levels, and restock alerts.",
+    },
+  ];
+
+  for (const p of matchedProducts) {
+    cards.push({
+      id: `item-${p.variantId}`,
+      type: "Inventory Item",
+      title: `${p.productTitle || "Product"} ${p.variantTitle ? `(${p.variantTitle})` : ""}`,
+      url: `${baseUrl}/app/products/${p.productId}`,
+      description: `Stock: ${p.currentQuantity} units | Velocity: ${p.avgDailySales ? p.avgDailySales.toFixed(1) : "0"}/day | SKU: ${p.sku || "N/A"} | Supplier: ${p.supplier?.name || "None"}`,
+    });
+  }
+
+  return cards;
 }
 
