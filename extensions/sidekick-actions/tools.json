@@ -2,7 +2,7 @@
   {
     "$schema": "https://extensions.shopifycdn.com/shopifycloud/schemas/v1/tool.json",
     "name": "get_reorder_recommendation",
-    "description": "Calculates purchase order reorder quantities, attached supplier lead times, and estimated costs for products. Returns recommendations and direct link to open the purchase order draft in Stockly.",
+    "description": "Calculates purchase order reorder quantities, attached supplier lead times, and estimated costs for products in Stock Alert. Returns recommendations and direct link to open the purchase order draft in the app.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -12,7 +12,7 @@
         },
         "quantity": {
           "type": "integer",
-          "description": "Optional desired number of units. If not provided, Stockly calculates optimal quantity based on sales velocity."
+          "description": "Optional desired number of units. If not provided, Stock Alert calculates optimal quantity based on sales velocity."
         },
         "supplierName": {
           "type": "string",
@@ -25,7 +25,7 @@
   {
     "$schema": "https://extensions.shopifycdn.com/shopifycloud/schemas/v1/tool.json",
     "name": "check_stockout_risks",
-    "description": "Discovers products running out of stock soon based on real-time sales velocity, current inventory levels, and supplier lead times.",
+    "description": "Discovers products running out of stock soon in Stock Alert based on real-time sales velocity, current inventory levels, and supplier lead times.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -39,7 +39,7 @@
   {
     "$schema": "https://extensions.shopifycdn.com/shopifycloud/schemas/v1/tool.json",
     "name": "find_transfer_recommendations",
-    "description": "Discovers inventory imbalances between multi-location warehouses and retail stores, recommending optimal stock transfers to prevent stockouts.",
+    "description": "Discovers inventory imbalances between multi-location warehouses and retail stores in Stock Alert, recommending optimal stock transfers to prevent stockouts.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -53,7 +53,7 @@
   {
     "$schema": "https://extensions.shopifycdn.com/shopifycloud/schemas/v1/tool.json",
     "name": "get_low_stock_summary",
-    "description": "Summarizes products currently at or below their low-stock threshold with sales velocity and reorder suggestions.",
+    "description": "Summarizes products currently at or below their low-stock threshold in Stock Alert with sales velocity and reorder suggestions.",
     "inputSchema": {
       "type": "object",
       "properties": {

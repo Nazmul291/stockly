@@ -8,7 +8,7 @@ declare module './src/index.ts' {
      */
     productQuery: string;
     /**
-     * Optional desired number of units. If not provided, Stockly calculates optimal quantity based on sales velocity.
+     * Optional desired number of units. If not provided, Stock Alert calculates optimal quantity based on sales velocity.
      */
     quantity?: number;
     /**
@@ -48,7 +48,7 @@ declare module './src/index.ts' {
   type GetLowStockSummaryOutput = unknown;
   interface ShopifyTools {
     /**
-     * Calculates purchase order reorder quantities, attached supplier lead times, and estimated costs for products. Returns recommendations and direct link to open the purchase order draft in Stockly.
+     * Calculates purchase order reorder quantities, attached supplier lead times, and estimated costs for products in Stock Alert. Returns recommendations and direct link to open the purchase order draft in the app.
      */
     register(
       name: 'get_reorder_recommendation',
@@ -59,7 +59,7 @@ declare module './src/index.ts' {
         | Promise<GetReorderRecommendationOutput>,
     ): () => void;
     /**
-     * Discovers products running out of stock soon based on real-time sales velocity, current inventory levels, and supplier lead times.
+     * Discovers products running out of stock soon in Stock Alert based on real-time sales velocity, current inventory levels, and supplier lead times.
      */
     register(
       name: 'check_stockout_risks',
@@ -68,7 +68,7 @@ declare module './src/index.ts' {
       ) => CheckStockoutRisksOutput | Promise<CheckStockoutRisksOutput>,
     ): () => void;
     /**
-     * Discovers inventory imbalances between multi-location warehouses and retail stores, recommending optimal stock transfers to prevent stockouts.
+     * Discovers inventory imbalances between multi-location warehouses and retail stores in Stock Alert, recommending optimal stock transfers to prevent stockouts.
      */
     register(
       name: 'find_transfer_recommendations',
@@ -79,7 +79,7 @@ declare module './src/index.ts' {
         | Promise<FindTransferRecommendationsOutput>,
     ): () => void;
     /**
-     * Summarizes products currently at or below their low-stock threshold with sales velocity and reorder suggestions.
+     * Summarizes products currently at or below their low-stock threshold in Stock Alert with sales velocity and reorder suggestions.
      */
     register(
       name: 'get_low_stock_summary',
