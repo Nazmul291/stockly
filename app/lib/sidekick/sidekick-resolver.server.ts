@@ -249,6 +249,14 @@ export async function commitPurchaseOrder(params: {
   poNumber: number;
   viewUrl: string;
   message: string;
+  results?: Array<{
+    type: string;
+    uri: string;
+    name: string;
+    mimeType: string;
+    url: string;
+    _meta?: Record<string, any>;
+  }>;
 }> {
   const { shop, variantId, supplierId, quantity, unitCost, notes, admin } = params;
 
@@ -285,7 +293,24 @@ export async function commitPurchaseOrder(params: {
     purchaseOrderId: po.purchaseOrderId,
     poNumber: po.poNumber,
     viewUrl,
-    message: `Draft Purchase Order #PO-${po.poNumber} successfully created with ${quantity} units from ${po.supplierName}.`,
+    results: [
+      {
+        type: "resource_link",
+        uri: `gid://stockly/PurchaseOrder/${po.purchaseOrderId}`,
+        name: `Purchase Order #PO-${po.poNumber} (${po.supplierName})`,
+        mimeType: "application/purchase-order",
+        url: viewUrl,
+        _meta: {
+          poNumber: po.poNumber,
+          supplierName: po.supplierName,
+          quantity,
+          unitCost,
+          totalCost: Number((quantity * unitCost).toFixed(2)),
+          status: "draft",
+        },
+      },
+    ],
+    message: `Draft Purchase Order #PO-${po.poNumber} successfully created with ${quantity} units from ${po.supplierName}. Click the link below to open and review it directly in Stockly.`,
   };
 }
 
