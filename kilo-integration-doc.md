@@ -6,40 +6,48 @@ This document defines the complete technical architecture, security guarantees, 
 
 ## 1. Architectural Tenets & Core Guarantees
 
-### 1.1 Unidirectional API Communication (Zero Inbound to Kilo)
+### 1.1 100% Stockly Proxy Architecture (Zero Direct Shopify Operations from Kilo)
 > [!IMPORTANT]
-> **Kilo accepts NO external inbound API calls or webhooks.**
-> The only entry point into Kilo is the merchant's initial browser redirect for OAuth/SSO (`/auth/shopify`).
-> 
-> All operational API communication flows **strictly unidirectional FROM Kilo TO Stockly**. Stockly acts as the secure Shopify Admin proxy and orchestrator. Kilo never needs to manage Shopify offline access tokens, client secrets, or handle Shopify webhook retries.
+> **Kilo NEVER makes direct API calls or operations to Shopify under any circumstance.**
+> 1. Kilo accepts **NO external inbound API calls or webhooks** (the only entry point is the merchant's initial browser OAuth redirect at `/auth/shopify`).
+> 2. Kilo sends **NO direct requests to Shopify**. Kilo does not hold Shopify app secrets, offline access tokens, or GraphQL endpoints.
+> 3. **Stockly acts as the 100% complete proxy gateway**:
+>    - Every single operation (catalog browsing, image upload/staging, media replacement, rollback, status query) is executed by calling Stockly's API (`https://stockly.nazmulcodes.org/api/kilo/*`).
+>    - Stockly securely authenticates the merchant, communicates directly with Shopify Admin GraphQL API, stages image binaries, and updates product metafields.
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor Merchant as Merchant
     participant StocklyUI as Stockly App (Shopify Admin)
-    participant StocklyAPI as Stockly Backend API
+    participant StocklyAPI as Stockly Backend API (Proxy)
     participant KiloApp as Kilo App (kilo.nazmulcodes.org)
-    participant Shopify as Shopify Admin GraphQL API
+    participant Shopify as Shopify Admin GraphQL & Storage
 
     Merchant->>StocklyUI: Clicks "Open in Kilo" / "Optimize Media"
     StocklyUI->>StocklyAPI: Request SSO Redirect
     StocklyAPI-->>Merchant: 302 Redirect to Kilo with HMAC-SHA256 JWT
     Merchant->>KiloApp: GET /auth/shopify?shop={shop}&token={token}
-    Note over KiloApp: Kilo stores Bearer token in client state.<br/>Kilo exposes NO inbound endpoints.
+    Note over KiloApp: Kilo stores Bearer token in client state.<br/>Zero inbound endpoints. Zero Shopify keys.
     
     rect rgb(240, 248, 255)
-    Note over KiloApp,StocklyAPI: Outbound API Calls from Kilo to Stockly
+    Note over KiloApp,StocklyAPI: All Requests Proxied Exclusively via Stockly
     KiloApp->>StocklyAPI: GET /api/kilo/products (Bearer token)
     StocklyAPI->>Shopify: Query products, media & backup metafield
-    Shopify-->>StocklyAPI: Product & image payload
-    StocklyAPI-->>KiloApp: 200 OK (Product catalog & status)
+    Shopify-->>StocklyAPI: Product catalog payload
+    StocklyAPI-->>KiloApp: 200 OK (Paginated products & image URLs)
 
-    Note over KiloApp: Kilo compresses images & generates smart alt text.<br/>Images staged on temporary reachable CDN URLs.
+    Note over KiloApp: Kilo compresses images in browser/worker as Blobs.<br/>Converts Blob to Base64 (or uses URL).
 
-    KiloApp->>StocklyAPI: POST /api/kilo/sync-product-media (Bearer token)
-    StocklyAPI->>Shopify: 1. Snapshot current media to private metafield<br/>2. Detach old media & attach optimized media
-    Shopify-->>StocklyAPI: Confirmation
+    KiloApp->>StocklyAPI: POST /api/kilo/sync-product-media (base64 or url)
+    Note over StocklyAPI,Shopify: Stockly proxies image upload into Shopify
+    StocklyAPI->>Shopify: 1. stagedUploadsCreate (requests staged upload target)
+    Shopify-->>StocklyAPI: Signed upload URL & parameters (Google Cloud Storage)
+    StocklyAPI->>Shopify: 2. Streams Base64 buffer directly to Shopify storage
+    StocklyAPI->>Shopify: 3. Snapshots current images to private product metafield
+    StocklyAPI->>Shopify: 4. productCreateMedia with staged resource URL
+    StocklyAPI->>Shopify: 5. productDeleteMedia (in replace mode)
+    Shopify-->>StocklyAPI: Mutation success confirmation
     StocklyAPI-->>KiloApp: 200 OK (Optimization applied)
     end
 ```
@@ -58,7 +66,7 @@ sequenceDiagram
 * Only authenticated Shopify Admin sessions and Stockly's backend can read/write this metafield.
 
 ### 1.4 Zero Data Loss & 1-Click Rollback
-* Before replacing or detaching any product media, Stockly automatically snapshots the current media configuration.
+* Before replacing or detaching any product media, Stockly automatically snapshots the current media configuration into the private metafield.
 * If a merchant wishes to revert, original high-resolution assets are 100% restored with a single click.
 * Rollback can be triggered from:
   1. **Kilo's web interface** via `POST /api/kilo/revert-product-media`.
@@ -89,7 +97,6 @@ GET https://kilo.nazmulcodes.org/auth/shopify?shop={shop}&token={token}&source=s
   {
     "shop": "example-store.myshopify.com",
     "name": "example-store",
-    "email": "merchant@example.com",
     "plan": "basic",
     "source": "stockly",
     "iat": 1758110000,
@@ -181,7 +188,13 @@ Fetches the store's product catalog with pagination, current image URLs, image d
 ---
 
 ### Endpoint 2: Push Optimized Images to Shopify (`POST /api/kilo/sync-product-media`)
-Uploads optimized images and updates product media in Shopify. Stockly automatically snapshots the current images to the private metafield before applying changes.
+Uploads optimized images and updates product media in Shopify. 
+
+> [!TIP]
+> **Base64 or Hosted URL Support:**
+> Kilo can send compressed images **directly as Base64 strings** (`"base64": "data:image/webp;base64,..."` or raw base64) OR as public URLs (`"url": "https://..."`).
+> 
+> When `base64` is passed, **Stockly automatically proxies the upload** into Shopify's staged upload infrastructure (`stagedUploadsCreate` -> Google Cloud Storage) and creates the media. Kilo never needs to pay for or maintain an external image CDN!
 
 * **Method:** `POST`
 * **Path:** `/api/kilo/sync-product-media`
@@ -191,7 +204,32 @@ Uploads optimized images and updates product media in Shopify. Stockly automatic
   Authorization: Bearer <token>
   ```
 
-* **Request Body:**
+* **Request Body (Example with Base64 - Recommended for Browser Blobs):**
+  ```json
+  {
+    "productId": "9876543210",
+    "mode": "replace",
+    "savingsPercent": 74,
+    "totalOriginalBytes": 8420000,
+    "totalOptimizedBytes": 2189000,
+    "optimizedImages": [
+      {
+        "base64": "data:image/webp;base64,UklGRmYAAABXRUJQVlA4...",
+        "format": "webp",
+        "alt": "Optimized front view of white cotton t-shirt",
+        "sizeBytes": 245000
+      },
+      {
+        "base64": "data:image/webp;base64,UklGRkIAAABXRUJQVlA4...",
+        "format": "webp",
+        "alt": "Optimized back view of white cotton t-shirt",
+        "sizeBytes": 210000
+      }
+    ]
+  }
+  ```
+
+* **Request Body (Example with Hosted URLs - Alternative):**
   ```json
   {
     "productId": "9876543210",
@@ -205,12 +243,6 @@ Uploads optimized images and updates product media in Shopify. Stockly automatic
         "format": "webp",
         "alt": "Optimized front view of white cotton t-shirt",
         "sizeBytes": 245000
-      },
-      {
-        "url": "https://kilo-cdn.nazmulcodes.org/temp/opt-shirt-back.webp",
-        "format": "webp",
-        "alt": "Optimized back view of white cotton t-shirt",
-        "sizeBytes": 210000
       }
     ]
   }
@@ -224,7 +256,7 @@ Uploads optimized images and updates product media in Shopify. Stockly automatic
   | `savingsPercent` | `number` | **Yes** | Integer or float percentage saved (e.g. `74` for 74%). |
   | `totalOriginalBytes` | `number` | No | Total uncompressed size before optimization. |
   | `totalOptimizedBytes` | `number` | No | Total compressed size after optimization. |
-  | `optimizedImages` | `array` | **Yes** | Array of image objects. **Note:** `url` must be a publicly accessible HTTP/HTTPS URL so Shopify's CDN can ingest it via `productCreateMedia`. |
+  | `optimizedImages` | `array` | **Yes** | Array of image objects. Each image object **must contain either `base64` or `url`**, plus optional `alt`, `format`, and `sizeBytes`. |
 
 * **Response (`200 OK`):**
   ```json
@@ -286,12 +318,12 @@ Reads real-time optimization status and private backup metadata for a single pro
       "kiloMedia": [
         {
           "mediaId": "gid://shopify/MediaImage/33333333",
-          "url": "https://kilo-cdn.nazmulcodes.org/temp/opt-shirt-front.webp",
+          "url": "https://cdn.shopify.com/...",
           "format": "webp"
         },
         {
           "mediaId": "gid://shopify/MediaImage/44444444",
-          "url": "https://kilo-cdn.nazmulcodes.org/temp/opt-shirt-back.webp",
+          "url": "https://cdn.shopify.com/...",
           "format": "webp"
         }
       ]
@@ -347,14 +379,62 @@ All Stockly API endpoints return uniform JSON error responses accompanied by sta
 | HTTP Status Code | Reason | Resolution |
 | :--- | :--- | :--- |
 | `401 Unauthorized` | Missing, tampered, or expired Bearer token. | Prompt merchant to re-authenticate by clicking "Open in Kilo" from Stockly. |
-| `400 Bad Request` | Missing `productId`, empty `optimizedImages`, or invalid JSON. | Validate request payload before calling the endpoint. |
+| `400 Bad Request` | Missing `productId`, empty `optimizedImages`, or missing both `base64` and `url`. | Validate request payload before calling the endpoint. |
 | `404 Not Found` | Product ID does not exist in the merchant's store, or offline session missing. | Verify `productId`. |
 | `405 Method Not Allowed` | Incorrect HTTP method (e.g. `GET` on a `POST` route). | Use the documented HTTP method. |
 | `500 Internal Server Error` | Shopify Admin GraphQL rate limit or unexpected API error. | Retry with exponential backoff. |
 
 ---
 
-## 4. Shopify Admin Product Extension Reference
+## 4. Converting Browser Image Blobs to Base64 in Kilo
+
+When Kilo compresses images in the browser or a web worker, the result is a JavaScript `Blob`. Kilo can convert the Blob to Base64 and dispatch it directly to Stockly:
+
+```typescript
+// Helper to convert a Blob to a Base64 data URL
+export function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(reader.result as string);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+// Example usage inside Kilo's optimization workflow
+async function syncOptimizedImagesToStockly(productId: string, compressedBlobs: { blob: Blob; alt: string }[]) {
+  const token = localStorage.getItem('kilo_stockly_token');
+
+  const optimizedImages = await Promise.all(
+    compressedBlobs.map(async (item) => ({
+      base64: await blobToBase64(item.blob),
+      format: "webp",
+      alt: item.alt,
+      sizeBytes: item.blob.size,
+    }))
+  );
+
+  const response = await fetch('https://stockly.nazmulcodes.org/api/kilo/sync-product-media', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      productId,
+      mode: 'replace',
+      savingsPercent: 74,
+      optimizedImages,
+    }),
+  });
+
+  return await response.json();
+}
+```
+
+---
+
+## 5. Shopify Admin Product Extension Reference
 
 Stockly includes an Admin UI Extension pre-installed on the Shopify Product Details page:
 * **Handle:** `product-kilo-media`
@@ -367,27 +447,28 @@ Stockly includes an Admin UI Extension pre-installed on the Shopify Product Deta
 
 ---
 
-## 5. Developer Implementation Checklist for Kilo Team
+## 6. Developer Implementation Checklist for Kilo Team
 
 Follow this checklist to complete the integration inside Kilo:
 
 1. [ ] **Route Handler for SSO:**
    - Implement route `/auth/shopify` in Kilo.
    - Extract `shop` and `token` from `window.location.search`.
-   - Store in `localStorage.setItem('stockly_jwt', token)`.
+   - Store in `localStorage.setItem('kilo_stockly_token', token)`.
 
 2. [ ] **API Client Helper:**
    - Create a central fetch wrapper in Kilo pointing to `https://stockly.nazmulcodes.org/api/kilo/*`.
-   - Automatically inject `Authorization: Bearer ${localStorage.getItem('stockly_jwt')}`.
+   - Automatically inject `Authorization: Bearer ${localStorage.getItem('kilo_stockly_token')}`.
+   - **Important:** Kilo never contacts Shopify directly. All operations are sent to Stockly.
 
 3. [ ] **Product Catalog & Browser UI:**
    - Call `GET /api/kilo/products?limit=20` to render store items with their current photos.
    - Implement infinite scroll or pagination using `pageInfo.endCursor`.
 
-4. [ ] **Media Optimization & Staging:**
-   - Compress images in WebP/AVIF format client-side or in worker threads.
-   - Stage compressed files on Kilo's temporary storage or CDN to obtain public HTTP URLs.
-   - Call `POST /api/kilo/sync-product-media` with the temporary URLs. Stockly and Shopify will ingest the files into Shopify's permanent CDN.
+4. [ ] **Media Optimization & Direct Base64 Sync:**
+   - Compress images in WebP/AVIF format client-side as `Blob`.
+   - Convert `Blob` to Base64 data URLs.
+   - Call `POST /api/kilo/sync-product-media` with the Base64 payloads. Stockly will proxy the staged upload to Shopify and register the media.
 
 5. [ ] **Rollback Support:**
    - Display a "Revert" button for products marked with `"optimized": true`.
@@ -395,7 +476,7 @@ Follow this checklist to complete the integration inside Kilo:
 
 ---
 
-## 6. Official Support & Inquiries
+## 7. Official Support & Inquiries
 
 For technical coordination, API secret keys, or questions:
 * **Official Business Email:** `info@nazmulcodes.org`

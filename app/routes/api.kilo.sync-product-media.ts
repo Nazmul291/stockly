@@ -77,6 +77,19 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       );
     }
 
+    const hasInvalidImage = optimizedImages.some(
+      (img: any) => !img || (!img.url && !img.base64)
+    );
+    if (hasInvalidImage) {
+      return Response.json(
+        {
+          success: false,
+          error: "Each image in 'optimizedImages' must provide either a 'base64' data string or an accessible 'url'",
+        },
+        { status: 400, headers: corsHeaders }
+      );
+    }
+
     const result = await applyKiloMediaOptimization(adminClient, productId, {
       mode: mode === "keep_both" ? "keep_both" : "replace",
       optimizedImages,

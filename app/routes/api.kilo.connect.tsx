@@ -12,7 +12,6 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const kiloUrl = getKiloConnectUrl({
     shop,
     name: storeSession?.shop,
-    email: storeSession?.email,
     plan: storeSession?.plan,
   });
 

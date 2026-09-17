@@ -3,7 +3,6 @@ import crypto from "crypto";
 export interface KiloTokenPayload {
   shop: string;
   name?: string | null;
-  email?: string | null;
   plan?: string | null;
   source: "stockly";
   iat: number;
@@ -25,7 +24,6 @@ function base64UrlEncode(str: string): string {
 export function mintKiloAuthToken(params: {
   shop: string;
   name?: string | null;
-  email?: string | null;
   plan?: string | null;
   ttlSeconds?: number;
 }): string {
@@ -41,7 +39,6 @@ export function mintKiloAuthToken(params: {
   const payload: KiloTokenPayload = {
     shop: params.shop,
     name: params.name ?? null,
-    email: params.email ?? null,
     plan: params.plan ?? null,
     source: "stockly",
     iat: now,
@@ -69,13 +66,11 @@ export function mintKiloAuthToken(params: {
 export function getKiloConnectUrl(params: {
   shop: string;
   name?: string | null;
-  email?: string | null;
   plan?: string | null;
 }): string {
   const token = mintKiloAuthToken({
     shop: params.shop,
     name: params.name,
-    email: params.email,
     plan: params.plan,
   });
 
