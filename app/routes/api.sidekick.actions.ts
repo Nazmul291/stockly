@@ -16,7 +16,7 @@ import { canUseFeature } from "../lib/plan-limits";
 import { publishEvent } from "../lib/broadcast.server";
 
 export const loader = ({ request }: LoaderFunctionArgs) => {
-  if (request.method === "OPTIONS") return extensionCorsPreflight();
+  if (request.method === "OPTIONS") return extensionCorsPreflight(request);
   return new Response("Method Not Allowed", { status: 405 });
 };
 
