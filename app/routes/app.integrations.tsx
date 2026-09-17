@@ -21,6 +21,7 @@ import { WhatsAppIntegrationSection } from "../components/integrations/WhatsAppI
 import { AsanaIntegrationSection } from "../components/integrations/AsanaIntegrationSection";
 import { KlaviyoIntegrationSection } from "../components/integrations/KlaviyoIntegrationSection";
 import { FlowIntegrationSection } from "../components/integrations/FlowIntegrationSection";
+import { SidekickIntegrationSection } from "../components/integrations/SidekickIntegrationSection";
 import { OutboundWebhookSection } from "../components/integrations/OutboundWebhookSection";
 import { TestNotificationButton } from "../components/integrations/TestNotificationButton";
 import { UnsavedChangesBar } from "../components/UnsavedChangesBar";
@@ -559,6 +560,8 @@ function IntegrationsContent() {
             <KlaviyoIntegrationSection />
           </s-section>
         </div>
+
+        <SidekickIntegrationSection />
 
         <FlowIntegrationSection />
 
