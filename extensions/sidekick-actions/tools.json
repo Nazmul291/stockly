@@ -1,95 +1,92 @@
-{
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "tools": [
-    {
-      "name": "create_purchase_order_draft",
-      "description": "Prepares or creates a Purchase Order draft in Stockly. Automatically checks if the product has an attached supplier, calculates costs and lead times, and prompts if supplier info is missing.",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "productQuery": {
-            "type": "string",
-            "description": "Product title, variant name, or SKU to reorder."
-          },
-          "quantity": {
-            "type": "integer",
-            "description": "Number of units to order. If not provided, Stockly will calculate recommended quantity based on sales velocity."
-          },
-          "supplierName": {
-            "type": "string",
-            "description": "Name of the supplier. If not provided, Stockly automatically uses the supplier already linked to this product."
-          },
-          "destinationLocation": {
-            "type": "string",
-            "description": "Warehouse or store location receiving the inventory."
-          },
-          "notes": {
-            "type": "string",
-            "description": "Special instructions or notes for the purchase order."
-          },
-          "confirm": {
-            "type": "boolean",
-            "description": "Set to true only when the merchant has explicitly confirmed the staging preview card."
-          }
+[
+  {
+    "name": "create_purchase_order_draft",
+    "description": "Prepares or creates a Purchase Order draft in Stockly. Automatically checks if the product has an attached supplier, calculates costs and lead times, and prompts if supplier info is missing.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "productQuery": {
+          "type": "string",
+          "description": "Product title, variant name, or SKU to reorder."
         },
-        "required": ["productQuery"]
-      }
-    },
-    {
-      "name": "check_stockout_risks",
-      "description": "Discovers products running out of stock soon based on real-time sales velocity, current inventory, and supplier lead times.",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "daysAhead": {
-            "type": "integer",
-            "description": "Forecast horizon in days (e.g., 7, 14, or 30 days). Default is 14 days."
-          }
-        }
-      }
-    },
-    {
-      "name": "suggest_inventory_transfer",
-      "description": "Finds inventory imbalances between multi-location warehouses and retail stores, recommending optimal stock transfers.",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "productQuery": {
-            "type": "string",
-            "description": "Optional product title or SKU to balance across locations."
-          },
-          "originLocation": {
-            "type": "string",
-            "description": "Source location name or ID with surplus stock."
-          },
-          "destinationLocation": {
-            "type": "string",
-            "description": "Destination location name or ID needing inventory."
-          },
-          "confirm": {
-            "type": "boolean",
-            "description": "Set to true to commit and create the transfer draft in Stockly."
-          }
-        }
-      }
-    },
-    {
-      "name": "update_inventory_threshold",
-      "description": "Adjusts the low-stock alert threshold for a specific product or SKU in Stockly.",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "productQuery": {
-            "type": "string",
-            "description": "Product title or SKU to update."
-          },
-          "threshold": {
-            "type": "integer",
-            "description": "New low-stock threshold quantity."
-          }
+        "quantity": {
+          "type": "integer",
+          "description": "Number of units to order. If not provided, Stockly will calculate recommended quantity based on sales velocity."
         },
-        "required": ["productQuery", "threshold"]
+        "supplierName": {
+          "type": "string",
+          "description": "Name of the supplier. If not provided, Stockly automatically uses the supplier already linked to this product."
+        },
+        "destinationLocation": {
+          "type": "string",
+          "description": "Warehouse or store location receiving the inventory."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Special instructions or notes for the purchase order."
+        },
+        "confirm": {
+          "type": "boolean",
+          "description": "Set to true only when the merchant has explicitly confirmed the staging preview card."
+        }
+      },
+      "required": ["productQuery"]
+    }
+  },
+  {
+    "name": "check_stockout_risks",
+    "description": "Discovers products running out of stock soon based on real-time sales velocity, current inventory, and supplier lead times.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "daysAhead": {
+          "type": "integer",
+          "description": "Forecast horizon in days (e.g., 7, 14, or 30 days). Default is 14 days."
+        }
       }
     }
-  ]
-}
+  },
+  {
+    "name": "suggest_inventory_transfer",
+    "description": "Finds inventory imbalances between multi-location warehouses and retail stores, recommending optimal stock transfers.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "productQuery": {
+          "type": "string",
+          "description": "Optional product title or SKU to balance across locations."
+        },
+        "originLocation": {
+          "type": "string",
+          "description": "Source location name or ID with surplus stock."
+        },
+        "destinationLocation": {
+          "type": "string",
+          "description": "Destination location name or ID needing inventory."
+        },
+        "confirm": {
+          "type": "boolean",
+          "description": "Set to true to commit and create the transfer draft in Stockly."
+        }
+      }
+    }
+  },
+  {
+    "name": "update_inventory_threshold",
+    "description": "Adjusts the low-stock alert threshold for a specific product or SKU in Stockly.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "productQuery": {
+          "type": "string",
+          "description": "Product title or SKU to update."
+        },
+        "threshold": {
+          "type": "integer",
+          "description": "New low-stock threshold quantity."
+        }
+      },
+      "required": ["productQuery", "threshold"]
+    }
+  }
+]
