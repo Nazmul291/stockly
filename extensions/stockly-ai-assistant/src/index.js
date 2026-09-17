@@ -23,7 +23,7 @@ async function callBackend(payload) {
   }
 }
 
-export default async function extension() {
+export default function extension() {
   shopify.tools.register("search", async (input) => {
     return callBackend({ actionType: "search", ...input });
   });

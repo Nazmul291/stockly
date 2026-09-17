@@ -324,26 +324,35 @@ export async function getStockoutRisks(shop: string, daysAhead: number = 14) {
       shop,
       isHidden: false,
       monitoringEnabled: true,
-      stockOutDays: { not: null, lte: daysAhead },
+      OR: [
+        { currentQuantity: { lte: 5 } },
+        { stockOutDays: { not: null, lte: daysAhead } },
+      ],
     },
     include: {
       supplier: true,
     },
-    orderBy: [{ stockOutDays: "asc" }, { avgDailySales: "desc" }],
-    take: 10,
+    orderBy: [{ currentQuantity: "asc" }, { stockOutDays: "asc" }, { avgDailySales: "desc" }],
+    take: 15,
   });
 
-  return items.map((i) => ({
-    productId: i.productId.toString(),
-    variantId: i.variantId.toString(),
-    title: i.productTitle,
-    sku: i.sku,
-    currentStock: i.currentQuantity,
-    avgDailySales: i.avgDailySales ? Number(i.avgDailySales.toFixed(2)) : 0,
-    daysUntilStockout: i.stockOutDays,
-    supplierName: i.supplier?.name || "Unassigned",
-    suggestedReorderQuantity: Math.max(10, Math.ceil((i.avgDailySales || 1) * 30)),
-  }));
+  return items.map((i) => {
+    const daysUntilStockout =
+      i.currentQuantity <= 0
+        ? 0
+        : (i.stockOutDays ?? Math.max(1, Math.floor(i.currentQuantity / (i.avgDailySales || 1))));
+    return {
+      productId: i.productId.toString(),
+      variantId: i.variantId.toString(),
+      title: i.productTitle,
+      sku: i.sku,
+      currentStock: i.currentQuantity,
+      avgDailySales: i.avgDailySales ? Number(i.avgDailySales.toFixed(2)) : 0,
+      daysUntilStockout,
+      supplierName: i.supplier?.name || "Unassigned",
+      suggestedReorderQuantity: Math.max(10, Math.ceil((i.avgDailySales || 1) * 30)),
+    };
+  });
 }
 
 /**
