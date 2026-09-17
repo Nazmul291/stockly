@@ -1,8 +1,7 @@
-api_version = "2025-10"
-
 [[extensions]]
 name = "Stockly AI Assistant"
 handle = "stockly-ai-assistant"
+uid = "375c883f-7933-c47a-8708-a2a6aff8cb9d4df16f33"
 type = "admin_link"
 description = "Autonomous inventory optimization, purchase order creation, and stock balancing for Shopify Sidekick."
 
