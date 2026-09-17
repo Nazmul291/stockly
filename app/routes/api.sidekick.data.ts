@@ -9,6 +9,10 @@ export const loader = ({ request }: LoaderFunctionArgs) => {
     const url = new URL(request.url);
     const queryType = url.searchParams.get("type") || "stockout_risks";
 
+    console.log(`\n========================================`);
+    console.log(`📊 [STOCKLY-SIDEKICK-DATA] Query: ${queryType} from shop: ${shop}`);
+    console.log(`========================================\n`);
+
     if (queryType === "stockout_risks") {
       const daysAhead = Number(url.searchParams.get("daysAhead")) || 14;
       const risks = await getStockoutRisks(shop, daysAhead);

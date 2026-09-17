@@ -27,6 +27,11 @@ export const action = ({ request }: ActionFunctionArgs) =>
       return { success: false, error: "Invalid JSON payload" };
     }
 
+    console.log(`\n========================================`);
+    console.log(`🤖 [STOCKLY-SIDEKICK-ACTION] Invoked from shop: ${shop}`);
+    console.log(`📦 Action Payload:`, JSON.stringify(body, null, 2));
+    console.log(`========================================\n`);
+
     const { actionType, productQuery, quantity, supplierName, unitCost, confirm, variantId, supplierId, notes, daysAhead } = body;
 
     switch (actionType) {
