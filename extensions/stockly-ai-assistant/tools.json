@@ -283,5 +283,49 @@
         }
       }
     }
+  },
+  {
+    "$schema": "https://extensions.shopifycdn.com/shopifycloud/schemas/v1/tool.json",
+    "name": "get_app_page_link",
+    "description": "Provides direct navigation links to Stock Alert pages including Notification Center, Settings, Integrations, Suppliers, Forecast Rules, Reorder Planner, Purchase Orders, Transfers, Back in Stock, Products, Alert History, Analytics, or Dashboard.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "page": {
+          "type": "string",
+          "description": "Target page in Stock Alert. Allowed values: 'notifications', 'settings', 'integrations', 'suppliers', 'forecast_rules', 'reorder_planner', 'purchase_orders', 'transfers', 'back_in_stock', 'products', 'alert_history', 'analytics', 'dashboard'."
+        }
+      },
+      "required": ["page"]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "results": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "type": { "type": "string" },
+              "url": { "type": "string" },
+              "title": { "type": "string" },
+              "description": { "type": "string" }
+            },
+            "required": ["id", "type"]
+          }
+        },
+        "pageInfo": {
+          "type": "object",
+          "properties": {
+            "hasNextPage": { "type": "boolean" },
+            "hasPreviousPage": { "type": "boolean" },
+            "startCursor": { "type": "string", "nullable": true },
+            "endCursor": { "type": "string", "nullable": true }
+          }
+        }
+      }
+    }
   }
 ]
+

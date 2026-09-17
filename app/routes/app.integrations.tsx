@@ -21,12 +21,13 @@ import { WhatsAppIntegrationSection } from "../components/integrations/WhatsAppI
 import { AsanaIntegrationSection } from "../components/integrations/AsanaIntegrationSection";
 import { KlaviyoIntegrationSection } from "../components/integrations/KlaviyoIntegrationSection";
 import { FlowIntegrationSection } from "../components/integrations/FlowIntegrationSection";
-import { SidekickIntegrationSection } from "../components/integrations/SidekickIntegrationSection";
+import { KiloIntegrationSection } from "../components/integrations/KiloIntegrationSection";
 import { OutboundWebhookSection } from "../components/integrations/OutboundWebhookSection";
 import { TestNotificationButton } from "../components/integrations/TestNotificationButton";
 import { UnsavedChangesBar } from "../components/UnsavedChangesBar";
 import { canUseFeature } from "../lib/plan-limits";
 import { EMAIL_RE } from "../lib/validation";
+import { getKiloConnectUrl } from "../lib/kilo-oauth.server";
 
 // Only the auth check blocks the response — integrations data loads entirely
 // in the background via api.integrations-stream.ts (authenticated the same
@@ -41,9 +42,19 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   // carry a session-token header, so they still need their own token — see
   // slack-oauth.server.ts for why both shop and host are needed there.
   const host = new URL(request.url).searchParams.get("host") ?? "";
-  const slackConnectToken = await mintSlackOAuthState({ shop, host });
-  const asanaConnectToken = await mintAsanaOAuthState({ shop, host });
-  return { slackConnectToken, asanaConnectToken };
+  const storeSession = await getCachedSession(shop);
+  const [slackConnectToken, asanaConnectToken] = await Promise.all([
+    mintSlackOAuthState({ shop, host }),
+    mintAsanaOAuthState({ shop, host }),
+  ]);
+  const kiloConnectUrl = getKiloConnectUrl({
+    shop,
+    name: storeSession?.shop,
+    email: storeSession?.email,
+    plan: storeSession?.plan,
+  });
+  const kiloAppUrl = (process.env.KILO_APP_URL || "https://kilo.nazmulcodes.org").replace(/\/+$/, "");
+  return { slackConnectToken, asanaConnectToken, kiloConnectUrl, kiloAppUrl };
 };
 
 // Recomputed after every mutation intent below (each one only touches its own
@@ -361,7 +372,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 };
 
 export default function IntegrationsPage() {
-  const { slackConnectToken, asanaConnectToken } = useLoaderData<typeof loader>();
+  const { slackConnectToken, asanaConnectToken, kiloConnectUrl, kiloAppUrl } = useLoaderData<typeof loader>();
   const [searchParams] = useSearchParams();
   const slackError = searchParams.get("slack_error") === "1";
   const asanaError = searchParams.get("asana_error") === "1";
@@ -391,7 +402,7 @@ export default function IntegrationsPage() {
       {storeError ? (
         <SSEErrorRetry message={storeError} onRetry={retry ?? (() => {})} />
       ) : (
-        <IntegrationsContent />
+        <IntegrationsContent kiloConnectUrl={kiloConnectUrl} kiloAppUrl={kiloAppUrl} />
       )}
     </s-page>
   );
@@ -419,7 +430,7 @@ const DEFAULT_SETTINGS: IntegrationsData["settings"] = {
 // themselves and apply the shared `.skeleton-text` class to just their
 // dynamic value nodes, so there's a single markup tree for both states
 // instead of a separate skeleton component to keep in sync.
-function IntegrationsContent() {
+function IntegrationsContent({ kiloConnectUrl, kiloAppUrl }: { kiloConnectUrl?: string; kiloAppUrl?: string }) {
   const data = useIntegrationsStore((s) => s.data);
   const loading = data === null;
   const plan = data?.plan ?? null;
@@ -561,7 +572,7 @@ function IntegrationsContent() {
           </s-section>
         </div>
 
-        <SidekickIntegrationSection />
+        <KiloIntegrationSection kiloConnectUrl={kiloConnectUrl} kiloAppUrl={kiloAppUrl} />
 
         <FlowIntegrationSection />
 

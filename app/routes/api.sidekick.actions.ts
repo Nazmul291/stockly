@@ -10,6 +10,7 @@ import {
   searchSubscribers,
   getLowStockSummary,
   getTransferRecommendations,
+  getAppNavigationCards,
 } from "../lib/sidekick/sidekick-resolver.server";
 import { getCachedSession } from "../lib/shop-cache.server";
 import { canUseFeature } from "../lib/plan-limits";
@@ -339,6 +340,19 @@ export const action = ({ request }: ActionFunctionArgs) =>
           ],
           pageInfo: DEFAULT_PAGE_INFO,
           message: `Successfully linked supplier "${linked.name}" to product. Future reorders will be automated.`,
+        };
+      }
+
+      // 8. Direct App Page Navigation (excluding billing)
+      case "get_app_page_link": {
+        const pageKey = body.page || query || "";
+        const navigationCards = getAppNavigationCards(shop, String(pageKey));
+        return {
+          success: true,
+          status: "SUCCESS",
+          results: navigationCards,
+          pageInfo: DEFAULT_PAGE_INFO,
+          message: `Navigating to Stock Alert ${pageKey || "overview"}.`,
         };
       }
 

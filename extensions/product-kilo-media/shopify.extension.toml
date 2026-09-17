@@ -1,0 +1,11 @@
+api_version = "2025-10"
+
+[[extensions]]
+name = "t:name"
+handle = "product-kilo-media"
+uid = "b1936e8d-4761-4859-0b9f-d2beb8c8005e3d09e572"
+type = "ui_extension"
+
+[[extensions.targeting]]
+module = "./src/ActionExtension.tsx"
+target = "admin.product-details.action.render"

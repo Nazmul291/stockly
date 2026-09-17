@@ -17,6 +17,7 @@ const ALLOWED_ORIGIN_PATTERNS = [
   /^https:\/\/[a-z0-9-]+\.myshopify\.com$/,
   /^https:\/\/dev\.nazmulcodes\.org$/,
   /^https:\/\/stockly\.nazmulcodes\.org$/,
+  /^https:\/\/kilo\.nazmulcodes\.org$/,
   /^http:\/\/localhost:\d+$/,
 ];
 

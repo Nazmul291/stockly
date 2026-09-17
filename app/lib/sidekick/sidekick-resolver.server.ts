@@ -521,6 +521,186 @@ export async function getTransferRecommendations(shop: string, productQuery?: st
   return cards;
 }
 
+export interface NavigationCard {
+  id: string;
+  type: string;
+  title: string;
+  url: string;
+  description: string;
+}
+
+/**
+ * Returns deep-link navigation cards for Stock Alert pages.
+ * Strictly excludes billing page.
+ */
+export function getAppNavigationCards(shop: string, pageKey: string = ""): NavigationCard[] {
+  const shopHandle = shop.replace(".myshopify.com", "");
+  const apiKey = process.env.SHOPIFY_API_KEY || "stockly";
+  const baseUrl = `https://admin.shopify.com/store/${shopHandle}/apps/${apiKey}`;
+  const key = pageKey.trim().toLowerCase();
+
+  const PAGE_MAP: Record<string, NavigationCard> = {
+    notifications: {
+      id: "nav-notification-center",
+      type: "App Navigation",
+      title: "🔔 Open Stock Alert Notification Center",
+      url: `${baseUrl}/app/notification-center`,
+      description: "Configure low-stock alert channels (Email, Slack, WhatsApp), delivery frequency, and threshold alerts.",
+    },
+    settings: {
+      id: "nav-settings",
+      type: "App Navigation",
+      title: "⚙️ Open Stock Alert Settings",
+      url: `${baseUrl}/app/settings`,
+      description: "Manage global low-stock thresholds, default safety buffers, sender email, and store preferences.",
+    },
+    integrations: {
+      id: "nav-integrations",
+      type: "App Navigation",
+      title: "🔌 Open Stock Alert Integrations",
+      url: `${baseUrl}/app/integrations`,
+      description: "Connect with Kilo Smart Image Optimization, Slack, WhatsApp, Klaviyo, Asana, and Shopify Flow.",
+    },
+    suppliers: {
+      id: "nav-suppliers",
+      type: "App Navigation",
+      title: "🏭 Open Supplier Directory",
+      url: `${baseUrl}/app/suppliers`,
+      description: "Manage vendor contacts, supplier lead times, minimum order quantities (MOQ), and payment terms.",
+    },
+    forecast_rules: {
+      id: "nav-forecast-rules",
+      type: "App Navigation",
+      title: "📊 Open Demand Forecast & Velocity Rules",
+      url: `${baseUrl}/app/forecast-rules`,
+      description: "Customize sales velocity calculations, safety stock buffers, and seasonal trend multipliers.",
+    },
+    reorder_planner: {
+      id: "nav-reorder-planner",
+      type: "App Navigation",
+      title: "📋 Open Smart Reorder Planner",
+      url: `${baseUrl}/app/reorder-planner`,
+      description: "Review AI-recommended restock quantities, runout timelines, and generate purchase orders.",
+    },
+    purchase_orders: {
+      id: "nav-purchase-orders",
+      type: "App Navigation",
+      title: "📦 Open Purchase Orders",
+      url: `${baseUrl}/app/purchase-orders`,
+      description: "Create, track, and receive vendor purchase orders and incoming inventory shipments.",
+    },
+    transfers: {
+      id: "nav-transfers",
+      type: "App Navigation",
+      title: "🚚 Open Multi-Location Transfers",
+      url: `${baseUrl}/app/transfers`,
+      description: "Balance inventory across retail stores and warehouses with guided transfer suggestions.",
+    },
+    back_in_stock: {
+      id: "nav-back-in-stock",
+      type: "App Navigation",
+      title: "📧 Open Back in Stock Registry",
+      url: `${baseUrl}/app/back-in-stock`,
+      description: "View customer restock waitlists, subscriber signups, and automated notification delivery logs.",
+    },
+    products: {
+      id: "nav-products",
+      type: "App Navigation",
+      title: "🏷️ Open Inventory Catalog & Tracking",
+      url: `${baseUrl}/app/products`,
+      description: "Track inventory across variants, adjust individual safety thresholds, and monitor stock velocity.",
+    },
+    alert_history: {
+      id: "nav-alert-history",
+      type: "App Navigation",
+      title: "📜 Open Alert History & Logs",
+      url: `${baseUrl}/app/alert-history`,
+      description: "Inspect chronological logs of low-stock alerts, out-of-stock triggers, and customer restock emails.",
+    },
+    analytics: {
+      id: "nav-analytics",
+      type: "App Navigation",
+      title: "📈 Open Inventory Analytics & Reports",
+      url: `${baseUrl}/app/analytics`,
+      description: "Analyze dead stock capital, stockout velocity curves, sell-through rates, and turnover.",
+    },
+    dashboard: {
+      id: "nav-dashboard",
+      type: "App Navigation",
+      title: "🏠 Open Stock Alert Dashboard",
+      url: `${baseUrl}/app`,
+      description: "View store stock health overview, urgent alerts, and operational inventory metrics.",
+    },
+  };
+
+  // Check direct key match
+  if (PAGE_MAP[key]) {
+    return [PAGE_MAP[key]];
+  }
+
+  // Check synonyms / aliases
+  if (
+    key.includes("notification") ||
+    key.includes("alert setting") ||
+    key.includes("configure alert") ||
+    key.includes("configure notification") ||
+    key.includes("slack") ||
+    key.includes("whatsapp channel") ||
+    key.includes("email alert")
+  ) {
+    return [PAGE_MAP.notifications];
+  }
+
+  if (key.includes("setting") || key.includes("preference") || key.includes("threshold setting")) {
+    return [PAGE_MAP.settings];
+  }
+
+  if (key.includes("integration") || key.includes("kilo") || key.includes("connect app")) {
+    return [PAGE_MAP.integrations];
+  }
+
+  if (key.includes("reorder") || key.includes("restock plan") || key.includes("planner")) {
+    return [PAGE_MAP.reorder_planner];
+  }
+
+  if (key.includes("supplier") || key.includes("vendor")) {
+    return [PAGE_MAP.suppliers];
+  }
+
+  if (key.includes("purchase order") || key.includes("po ") || key === "po") {
+    return [PAGE_MAP.purchase_orders];
+  }
+
+  if (key.includes("transfer") || key.includes("location") || key.includes("rebalance")) {
+    return [PAGE_MAP.transfers];
+  }
+
+  if (key.includes("back in stock") || key.includes("subscriber") || key.includes("waitlist")) {
+    return [PAGE_MAP.back_in_stock];
+  }
+
+  if (key.includes("history") || key.includes("log")) {
+    return [PAGE_MAP.alert_history];
+  }
+
+  if (key.includes("analytics") || key.includes("report") || key.includes("turnover")) {
+    return [PAGE_MAP.analytics];
+  }
+
+  if (key.includes("dashboard") || key.includes("home")) {
+    return [PAGE_MAP.dashboard];
+  }
+
+  // Default: return essential navigation hub cards (excluding billing)
+  return [
+    PAGE_MAP.notifications,
+    PAGE_MAP.settings,
+    PAGE_MAP.integrations,
+    PAGE_MAP.reorder_planner,
+    PAGE_MAP.dashboard,
+  ];
+}
+
 /**
  * Universal search router that queries across Stockly inventory, POs, suppliers, and subscribers
  * while enforcing plan limits.
@@ -535,6 +715,31 @@ export async function searchStocklyData(
   const shopHandle = shop.replace(".myshopify.com", "");
   const apiKey = process.env.SHOPIFY_API_KEY || "stockly";
   const baseUrl = `https://admin.shopify.com/store/${shopHandle}/apps/${apiKey}`;
+
+  // 0. Check for Direct Navigation / Notification Configuration queries
+  if (
+    q.includes("notification") ||
+    q.includes("alert setting") ||
+    q.includes("configure alert") ||
+    q.includes("configure notification") ||
+    q.includes("whatsapp channel") ||
+    q.includes("slack") ||
+    q.includes("email alert")
+  ) {
+    return getAppNavigationCards(shop, "notifications");
+  }
+
+  if (q.includes("inventory setting") || q.includes("threshold setting") || q === "settings" || q === "setting") {
+    return getAppNavigationCards(shop, "settings");
+  }
+
+  if (q.includes("integration") || q.includes("kilo") || q.includes("connect app")) {
+    return getAppNavigationCards(shop, "integrations");
+  }
+
+  if (q.includes("reorder planner") || q.includes("restock suggestion")) {
+    return getAppNavigationCards(shop, "reorder_planner");
+  }
 
   // 1. Check for Demand Forecast query
   if (q.includes("forecast") || q.includes("prediction") || q.includes("predict")) {

@@ -54,15 +54,15 @@ declare module './src/index.js' {
 
   interface GetReorderRecommendationInput {
     /**
-     * Product title, variant name, or SKU to check for reordering.
+     * Product title, variant name, or SKU to calculate reorder quantities for.
      */
     productQuery: string;
     /**
-     * Optional desired number of units to order.
+     * Optional target quantity for calculation.
      */
     quantity?: number;
     /**
-     * Optional supplier name if merchant prefers a specific vendor.
+     * Optional supplier name to evaluate.
      */
     supplierName?: string;
     [k: string]: unknown;
@@ -116,7 +116,7 @@ declare module './src/index.js' {
 
   interface FindTransferRecommendationsInput {
     /**
-     * Optional product title or SKU to balance across store locations.
+     * Optional product title or SKU to evaluate across store locations.
      */
     productQuery?: string;
     [k: string]: unknown;
@@ -195,6 +195,33 @@ declare module './src/index.js' {
     [k: string]: unknown;
   }
 
+  interface GetAppPageLinkInput {
+    /**
+     * Target page in Stock Alert. Allowed values: 'notifications', 'settings', 'integrations', 'suppliers', 'forecast_rules', 'reorder_planner', 'purchase_orders', 'transfers', 'back_in_stock', 'products', 'alert_history', 'analytics', 'dashboard'.
+     */
+    page: string;
+    [k: string]: unknown;
+  }
+
+  interface GetAppPageLinkOutput {
+    results?: {
+      id: string;
+      type: string;
+      url?: string;
+      title?: string;
+      description?: string;
+      [k: string]: unknown;
+    }[];
+    pageInfo?: {
+      hasNextPage?: boolean;
+      hasPreviousPage?: boolean;
+      startCursor?: string;
+      endCursor?: string;
+      [k: string]: unknown;
+    };
+    [k: string]: unknown;
+  }
+
   interface ShopifyTools {
     /**
      * Search for inventory alerts, purchase orders, suppliers, and back-in-stock subscribers in Stockly.
@@ -204,7 +231,7 @@ declare module './src/index.js' {
       handler: (input: SearchInput) => SearchOutput | Promise<SearchOutput>,
     ): () => void;
     /**
-     * Calculates purchase order reorder quantities, attached supplier lead times, and estimated costs in Stockly.
+     * Calculates recommended reorder quantities, supplier lead times, and estimated costs in Stock Alert.
      */
     register(
       name: 'get_reorder_recommendation',
@@ -215,7 +242,7 @@ declare module './src/index.js' {
         | Promise<GetReorderRecommendationOutput>,
     ): () => void;
     /**
-     * Calculates 7-day, 14-day, 30-day, and 60-day demand forecasts, stockout risks, and replenishment needs based on sales velocity and supplier lead times in Stockly / Stock Alert.
+     * Calculates demand forecasts and stockout risk timelines based on inventory sales velocity and supplier lead times in Stock Alert.
      */
     register(
       name: 'check_stockout_risks',
@@ -224,7 +251,7 @@ declare module './src/index.js' {
       ) => CheckStockoutRisksOutput | Promise<CheckStockoutRisksOutput>,
     ): () => void;
     /**
-     * Discovers inventory imbalances between multi-location warehouses and retail stores in Stockly.
+     * Identifies inventory imbalances between multi-location warehouses and retail stores in Stock Alert.
      */
     register(
       name: 'find_transfer_recommendations',
@@ -253,6 +280,15 @@ declare module './src/index.js' {
       ) =>
         | SearchBackInStockSubscribersOutput
         | Promise<SearchBackInStockSubscribersOutput>,
+    ): () => void;
+    /**
+     * Provides direct navigation links to Stock Alert pages including Notification Center, Settings, Integrations, Suppliers, Forecast Rules, Reorder Planner, Purchase Orders, Transfers, Back in Stock, Products, Alert History, Analytics, or Dashboard.
+     */
+    register(
+      name: 'get_app_page_link',
+      handler: (
+        input: GetAppPageLinkInput,
+      ) => GetAppPageLinkOutput | Promise<GetAppPageLinkOutput>,
     ): () => void;
   }
 

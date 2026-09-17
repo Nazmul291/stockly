@@ -78,4 +78,8 @@ export default function extension() {
   shopify.tools.register("search_back_in_stock_subscribers", async (input) => {
     return callBackend({ actionType: "search_back_in_stock_subscribers", ...input });
   });
+
+  shopify.tools.register("get_app_page_link", async (input) => {
+    return callBackend({ actionType: "get_app_page_link", ...input });
+  });
 }
