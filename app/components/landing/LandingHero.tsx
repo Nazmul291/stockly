@@ -78,11 +78,12 @@ export function LandingHero({
 
             <div className="sa-mockupImageContainer">
               <img
-                src="/marketing/01-stockly-shopify-inventory-management-dashboard.png"
+                src="/marketing/01-stockly-shopify-inventory-management-dashboard.webp"
                 alt="Stockly Real-Time Shopify Inventory Management Dashboard"
                 width={1600}
                 height={900}
                 loading="eager"
+                fetchPriority="high"
                 decoding="async"
                 className="sa-mockupImage"
               />

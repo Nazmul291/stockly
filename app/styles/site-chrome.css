@@ -651,7 +651,7 @@ h4[id] {
 
 .sa-footerCopyright {
   font-size: 13px;
-  color: #64748b;
+  color: #94a3b8;
   margin: 0;
 }
 
@@ -711,6 +711,7 @@ h4[id] {
   fill: currentColor;
 }
 
+.sa-footerCol h3,
 .sa-footerCol h4 {
   font-size: 13px;
   font-weight: 700;
@@ -782,7 +783,7 @@ h4[id] {
 }
 
 .sa-chatTriggerBadge {
-  background: #10b981;
+  background: #047857;
   color: #ffffff;
   font-size: 10px;
   font-weight: 800;
