@@ -31,7 +31,7 @@ export function mintKiloAuthToken(params: {
 }): string {
   const secret = process.env.SHOPIFY_API_SECRET || "kilo-stockly-shared-secret";
   const now = Math.floor(Date.now() / 1000);
-  const ttl = params.ttlSeconds ?? 600; // 10 minutes handshake validity
+  const ttl = params.ttlSeconds ?? 86400; // 24 hours validity for active working sessions
 
   const header = {
     alg: "HS256",
