@@ -215,7 +215,7 @@ declare module './src/index.js' {
         | Promise<GetReorderRecommendationOutput>,
     ): () => void;
     /**
-     * Discovers products running out of stock soon in Stockly based on sales velocity and supplier lead times.
+     * Calculates 7-day, 14-day, 30-day, and 60-day demand forecasts, stockout risks, and replenishment needs based on sales velocity and supplier lead times in Stockly / Stock Alert.
      */
     register(
       name: 'check_stockout_risks',
