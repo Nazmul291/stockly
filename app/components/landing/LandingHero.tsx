@@ -79,6 +79,8 @@ export function LandingHero({
             <div className="sa-mockupImageContainer">
               <img
                 src="/marketing/01-stockly-shopify-inventory-management-dashboard.webp"
+                srcSet="/marketing/01-stockly-shopify-inventory-management-dashboard-800w.webp 800w, /marketing/01-stockly-shopify-inventory-management-dashboard.webp 1600w"
+                sizes="(max-width: 768px) 100vw, 1200px"
                 alt="Stockly Real-Time Shopify Inventory Management Dashboard"
                 width={1600}
                 height={900}

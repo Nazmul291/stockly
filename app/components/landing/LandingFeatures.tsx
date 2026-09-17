@@ -21,6 +21,8 @@ function FeatureMedia({ feat }: { feat: FeatureItem }) {
       <div className="sa-showcaseFrame">
         <img
           src={feat.image}
+          srcSet={`${feat.image.replace(".webp", "-800w.webp")} 800w, ${feat.image} 1600w`}
+          sizes="(max-width: 768px) 100vw, 800px"
           alt={feat.alt}
           width={1600}
           height={900}
@@ -80,6 +82,8 @@ function FeatureMedia({ feat }: { feat: FeatureItem }) {
       ) : (
         <img
           src={feat.image}
+          srcSet={`${feat.image.replace(".webp", "-800w.webp")} 800w, ${feat.image} 1600w`}
+          sizes="(max-width: 768px) 100vw, 800px"
           alt={feat.alt}
           width={1600}
           height={900}
