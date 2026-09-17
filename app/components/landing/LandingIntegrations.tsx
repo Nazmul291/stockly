@@ -5,6 +5,7 @@ export function LandingIntegrations() {
       tag: "Native Trigger",
       description: "Trigger automated Shopify Flow actions the moment stock drops low, runs out, or gets restocked.",
       icon: "⚡",
+      logo: "/shopify-flow.webp",
     },
     {
       name: "Slack Connect",
@@ -53,7 +54,19 @@ export function LandingIntegrations() {
           {integrations.map((item) => (
             <div key={item.name} className="sa-integrationCard">
               <div className="sa-integrationTop">
-                <span className="sa-integrationIcon">{item.icon}</span>
+                <span className="sa-integrationIcon">
+                  {item.logo ? (
+                    <img
+                      src={item.logo}
+                      alt={item.name}
+                      width={28}
+                      height={28}
+                      style={{ width: 28, height: 28, objectFit: "contain" }}
+                    />
+                  ) : (
+                    item.icon
+                  )}
+                </span>
                 <span className="sa-integrationTag">{item.tag}</span>
               </div>
               <h3 className="sa-integrationName">{item.name}</h3>

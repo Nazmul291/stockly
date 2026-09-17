@@ -10,13 +10,14 @@ import {
   searchSubscribers,
   getLowStockSummary,
   getTransferRecommendations,
+  getAppNavigationCards,
 } from "../lib/sidekick/sidekick-resolver.server";
 import { getCachedSession } from "../lib/shop-cache.server";
 import { canUseFeature } from "../lib/plan-limits";
 import { publishEvent } from "../lib/broadcast.server";
 
 export const loader = ({ request }: LoaderFunctionArgs) => {
-  if (request.method === "OPTIONS") return extensionCorsPreflight();
+  if (request.method === "OPTIONS") return extensionCorsPreflight(request);
   return new Response("Method Not Allowed", { status: 405 });
 };
 
@@ -94,7 +95,7 @@ export const action = ({ request }: ActionFunctionArgs) =>
             plan,
           );
           return {
-            success: false,
+            success: true,
             status: "PLAN_UPGRADE_REQUIRED",
             message: "Purchase Orders and Supplier Management require an active paid plan.",
             results: [upgradeCard],
@@ -156,7 +157,7 @@ export const action = ({ request }: ActionFunctionArgs) =>
             plan,
           );
           return {
-            success: false,
+            success: true,
             status: "PLAN_UPGRADE_REQUIRED",
             message:
               "Automated velocity-based reorder calculations require the Professional Plan ($9.99/mo). Upgrade to unlock smart reorder suggestions.",
@@ -210,7 +211,7 @@ export const action = ({ request }: ActionFunctionArgs) =>
             plan,
           );
           return {
-            success: false,
+            success: true,
             status: "PLAN_UPGRADE_REQUIRED",
             message: `Demand forecasting for ${horizon} days requires the Enterprise Plan ($19.99/mo). Your store is currently on the ${plan ? plan.toUpperCase() : "FREE"} plan. Upgrade now to unlock multi-week forecasting.`,
             results: [upgradeCard],
@@ -219,13 +220,34 @@ export const action = ({ request }: ActionFunctionArgs) =>
         }
 
         const risks = await getStockoutRisks(shop, horizon);
-        const results = risks.map((r) => ({
-          id: `stockout-${r.variantId}`,
-          type: "Stockout Risk",
-          title: `⚠️ Stockout Risk: ${r.title}`,
-          url: `${baseUrl}/app/products`,
-          description: `Stock: ${r.currentStock} units | Runs out in ~${r.daysUntilStockout} days | Sales: ${r.avgDailySales}/day | Supplier: ${r.supplierName}`,
-        }));
+        const forecastUrl = `${baseUrl}/app/products`;
+        const previewCard = {
+          id: "page-forecast-preview",
+          type: "Demand Forecasting",
+          title:
+            risks.length > 0
+              ? `📈 View Stockout & Demand Forecast (${risks.length} Critical Items)`
+              : "📈 Open Demand Forecast & Inventory Rules",
+          url: forecastUrl,
+          description:
+            risks.length > 0
+              ? `Identified ${risks.length} products at imminent risk of stockout or already depleted. Click here to view and replenish in Stockly.`
+              : `All monitored items have sufficient stock for the next ${horizon} days. Click here to inspect inventory levels and forecast rules in Stockly.`,
+        };
+
+        const results = [
+          previewCard,
+          ...risks.map((r) => ({
+            id: `stockout-${r.variantId}`,
+            type: "Stockout Risk",
+            title: r.currentStock <= 0 ? `🚨 Out of Stock: ${r.title}` : `⚠️ Stockout Risk: ${r.title}`,
+            url: `${baseUrl}/app/products`,
+            description:
+              r.currentStock <= 0
+                ? `Stock: 0 units (Depleted) | Sales: ${r.avgDailySales}/day | Supplier: ${r.supplierName}`
+                : `Stock: ${r.currentStock} units | Runs out in ~${r.daysUntilStockout} days | Sales: ${r.avgDailySales}/day | Supplier: ${r.supplierName}`,
+          })),
+        ];
 
         return {
           success: true,
@@ -318,6 +340,19 @@ export const action = ({ request }: ActionFunctionArgs) =>
           ],
           pageInfo: DEFAULT_PAGE_INFO,
           message: `Successfully linked supplier "${linked.name}" to product. Future reorders will be automated.`,
+        };
+      }
+
+      // 8. Direct App Page Navigation (excluding billing)
+      case "get_app_page_link": {
+        const pageKey = body.page || query || "";
+        const navigationCards = getAppNavigationCards(shop, String(pageKey));
+        return {
+          success: true,
+          status: "SUCCESS",
+          results: navigationCards,
+          pageInfo: DEFAULT_PAGE_INFO,
+          message: `Navigating to Stock Alert ${pageKey || "overview"}.`,
         };
       }
 

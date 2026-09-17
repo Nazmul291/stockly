@@ -1,29 +1,60 @@
+const BACKEND_URLS = [
+  "https://dev.nazmulcodes.org/api/sidekick/actions",
+  "https://stockly.nazmulcodes.org/api/sidekick/actions",
+];
+
 async function callBackend(payload) {
-  try {
-    const response = await fetch("/api/sidekick/actions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (!response.ok) {
-      const errorText = await response.text().catch(() => "");
-      return {
-        results: [],
-        pageInfo: { hasNextPage: false, hasPreviousPage: false, startCursor: null, endCursor: null },
-        error: `Request failed with status ${response.status}: ${errorText}`,
+  let lastError = null;
+
+  for (const url of BACKEND_URLS) {
+    try {
+      const headers = {
+        "Content-Type": "application/json",
+        Accept: "application/json",
       };
+
+      // If available in the Shopify sandbox environment, acquire and attach the ID token
+      if (typeof shopify !== "undefined" && shopify?.auth?.idToken) {
+        try {
+          const token = await shopify.auth.idToken();
+          if (token) headers["Authorization"] = `Bearer ${token}`;
+        } catch {}
+      }
+
+      const response = await fetch(url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(payload),
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text().catch(() => "");
+        // If primary url is not reachable (404/502/503), try fallback url
+        if ((response.status === 404 || response.status >= 502) && url === BACKEND_URLS[0]) {
+          lastError = `Status ${response.status}: ${errorText}`;
+          continue;
+        }
+        return {
+          results: [],
+          pageInfo: { hasNextPage: false, hasPreviousPage: false, startCursor: null, endCursor: null },
+          error: `Request failed with status ${response.status}: ${errorText}`,
+        };
+      }
+
+      return await response.json();
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : String(err);
     }
-    return await response.json();
-  } catch (err) {
-    return {
-      results: [],
-      pageInfo: { hasNextPage: false, hasPreviousPage: false, startCursor: null, endCursor: null },
-      error: err instanceof Error ? err.message : String(err),
-    };
   }
+
+  return {
+    results: [],
+    pageInfo: { hasNextPage: false, hasPreviousPage: false, startCursor: null, endCursor: null },
+    error: lastError || "Failed to reach Stock Alert backend",
+  };
 }
 
-export default async function extension() {
+export default function extension() {
   shopify.tools.register("search", async (input) => {
     return callBackend({ actionType: "search", ...input });
   });
@@ -46,5 +77,9 @@ export default async function extension() {
 
   shopify.tools.register("search_back_in_stock_subscribers", async (input) => {
     return callBackend({ actionType: "search_back_in_stock_subscribers", ...input });
+  });
+
+  shopify.tools.register("get_app_page_link", async (input) => {
+    return callBackend({ actionType: "get_app_page_link", ...input });
   });
 }
