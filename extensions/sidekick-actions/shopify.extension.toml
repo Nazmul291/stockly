@@ -1,0 +1,13 @@
+api_version = "2025-10"
+
+[[extensions]]
+name = "Stockly AI Assistant"
+handle = "stockly-ai-assistant"
+type = "admin_link"
+description = "Autonomous inventory optimization, purchase order creation, and stock balancing for Shopify Sidekick."
+
+[[extensions.targeting]]
+target = "admin.app.intent.link"
+url = "/app"
+tools = "./tools.json"
+instructions = "./instructions.md"
