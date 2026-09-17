@@ -185,6 +185,44 @@ Fetches the store's product catalog with pagination, current image URLs, image d
   }
   ```
 
+#### Cursor-Based Pagination & Infinite Scroll Guide:
+Because stores can have thousands of products, this endpoint uses Shopify's cursor pagination model to ensure constant `O(1)` performance:
+
+1. **First Page Request:**
+   ```http
+   GET https://stockly.nazmulcodes.org/api/kilo/products?limit=20
+   ```
+2. **Next Page Request:**
+   Extract `endCursor` from `response.pageInfo.endCursor` and pass it in `cursor`:
+   ```http
+   GET https://stockly.nazmulcodes.org/api/kilo/products?limit=20&cursor=eyJsYXN0X2lkIjoxMjM0NTZ9
+   ```
+3. **Frontend Implementation Example (Infinite Scroll / Load More):**
+   ```typescript
+   let nextCursor: string | null = null;
+   let hasMore = true;
+
+   async function loadNextProductBatch() {
+     if (!hasMore) return;
+
+     const token = localStorage.getItem('kilo_stockly_token');
+     const url = new URL('https://stockly.nazmulcodes.org/api/kilo/products');
+     url.searchParams.set('limit', '20');
+     if (nextCursor) url.searchParams.set('cursor', nextCursor);
+
+     const res = await fetch(url.toString(), {
+       headers: { 'Authorization': `Bearer ${token}` }
+     });
+     const data = await res.json();
+
+     if (data.success) {
+       renderProducts(data.products);
+       nextCursor = data.pageInfo.endCursor;
+       hasMore = data.pageInfo.hasNextPage;
+     }
+   }
+   ```
+
 ---
 
 ### Endpoint 2: Push Optimized Images to Shopify (`POST /api/kilo/sync-product-media`)
