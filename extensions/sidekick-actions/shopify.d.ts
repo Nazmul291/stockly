@@ -2,92 +2,64 @@ import '@shopify/ui-extensions';
 
 //@ts-ignore
 declare module './src/index.ts' {
-  interface CreatePurchaseOrderDraftInput {
+  interface GetReorderRecommendationInput {
     /**
-     * Product title, variant name, or SKU to reorder.
+     * Product title, variant name, or SKU to check for reordering.
      */
     productQuery: string;
     /**
-     * Number of units to order. If not provided, Stockly will calculate recommended quantity based on sales velocity.
+     * Optional desired number of units. If not provided, Stockly calculates optimal quantity based on sales velocity.
      */
     quantity?: number;
     /**
-     * Name of the supplier. If not provided, Stockly automatically uses the supplier already linked to this product.
+     * Optional supplier name if merchant prefers a specific supplier.
      */
     supplierName?: string;
-    /**
-     * Warehouse or store location receiving the inventory.
-     */
-    destinationLocation?: string;
-    /**
-     * Special instructions or notes for the purchase order.
-     */
-    notes?: string;
-    /**
-     * Set to true only when the merchant has explicitly confirmed the staging preview card.
-     */
-    confirm?: boolean;
     [k: string]: unknown;
   }
 
-  type CreatePurchaseOrderDraftOutput = unknown;
+  type GetReorderRecommendationOutput = unknown;
   interface CheckStockoutRisksInput {
     /**
-     * Forecast horizon in days (e.g., 7, 14, or 30 days). Default is 14 days.
+     * Forecast horizon in days (e.g. 7, 14, or 30 days). Default is 14 days.
      */
     daysAhead?: number;
     [k: string]: unknown;
   }
 
   type CheckStockoutRisksOutput = unknown;
-  interface SuggestInventoryTransferInput {
+  interface FindTransferRecommendationsInput {
     /**
-     * Optional product title or SKU to balance across locations.
+     * Optional product title or SKU to check for location transfers.
      */
     productQuery?: string;
-    /**
-     * Source location name or ID with surplus stock.
-     */
-    originLocation?: string;
-    /**
-     * Destination location name or ID needing inventory.
-     */
-    destinationLocation?: string;
-    /**
-     * Set to true to commit and create the transfer draft in Stockly.
-     */
-    confirm?: boolean;
     [k: string]: unknown;
   }
 
-  type SuggestInventoryTransferOutput = unknown;
-  interface UpdateInventoryThresholdInput {
+  type FindTransferRecommendationsOutput = unknown;
+  interface GetLowStockSummaryInput {
     /**
-     * Product title or SKU to update.
+     * Maximum number of low-stock items to retrieve (default: 10).
      */
-    productQuery: string;
-    /**
-     * New low-stock threshold quantity.
-     */
-    threshold: number;
+    limit?: number;
     [k: string]: unknown;
   }
 
-  type UpdateInventoryThresholdOutput = unknown;
+  type GetLowStockSummaryOutput = unknown;
   interface ShopifyTools {
     /**
-     * Prepares or creates a Purchase Order draft in Stockly. Automatically checks if the product has an attached supplier, calculates costs and lead times, and prompts if supplier info is missing.
+     * Calculates purchase order reorder quantities, attached supplier lead times, and estimated costs for products. Returns recommendations and direct link to open the purchase order draft in Stockly.
      */
     register(
-      name: 'create_purchase_order_draft',
+      name: 'get_reorder_recommendation',
       handler: (
-        input: CreatePurchaseOrderDraftInput,
+        input: GetReorderRecommendationInput,
       ) =>
-        | CreatePurchaseOrderDraftOutput
-        | Promise<CreatePurchaseOrderDraftOutput>,
+        | GetReorderRecommendationOutput
+        | Promise<GetReorderRecommendationOutput>,
     ): () => void;
     /**
-     * Discovers products running out of stock soon based on real-time sales velocity, current inventory, and supplier lead times.
+     * Discovers products running out of stock soon based on real-time sales velocity, current inventory levels, and supplier lead times.
      */
     register(
       name: 'check_stockout_risks',
@@ -96,26 +68,24 @@ declare module './src/index.ts' {
       ) => CheckStockoutRisksOutput | Promise<CheckStockoutRisksOutput>,
     ): () => void;
     /**
-     * Finds inventory imbalances between multi-location warehouses and retail stores, recommending optimal stock transfers.
+     * Discovers inventory imbalances between multi-location warehouses and retail stores, recommending optimal stock transfers to prevent stockouts.
      */
     register(
-      name: 'suggest_inventory_transfer',
+      name: 'find_transfer_recommendations',
       handler: (
-        input: SuggestInventoryTransferInput,
+        input: FindTransferRecommendationsInput,
       ) =>
-        | SuggestInventoryTransferOutput
-        | Promise<SuggestInventoryTransferOutput>,
+        | FindTransferRecommendationsOutput
+        | Promise<FindTransferRecommendationsOutput>,
     ): () => void;
     /**
-     * Adjusts the low-stock alert threshold for a specific product or SKU in Stockly.
+     * Summarizes products currently at or below their low-stock threshold with sales velocity and reorder suggestions.
      */
     register(
-      name: 'update_inventory_threshold',
+      name: 'get_low_stock_summary',
       handler: (
-        input: UpdateInventoryThresholdInput,
-      ) =>
-        | UpdateInventoryThresholdOutput
-        | Promise<UpdateInventoryThresholdOutput>,
+        input: GetLowStockSummaryInput,
+      ) => GetLowStockSummaryOutput | Promise<GetLowStockSummaryOutput>,
     ): () => void;
   }
 

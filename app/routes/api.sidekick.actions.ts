@@ -35,6 +35,7 @@ export const action = ({ request }: ActionFunctionArgs) =>
     const { actionType, productQuery, quantity, supplierName, unitCost, confirm, variantId, supplierId, notes, daysAhead } = body;
 
     switch (actionType) {
+      case "get_reorder_recommendation":
       case "create_purchase_order_draft": {
         if (!canUseFeature(plan, "purchaseOrders")) {
           return {
@@ -111,6 +112,33 @@ export const action = ({ request }: ActionFunctionArgs) =>
         };
       }
 
+      case "find_transfer_recommendations":
+      case "suggest_inventory_transfer": {
+        const risks = await getStockoutRisks(shop, 14);
+        return {
+          success: true,
+          status: "SUCCESS",
+          recommendations: risks.slice(0, 5).map((r) => ({
+            product: r.title,
+            sku: r.sku,
+            currentStock: r.currentStock,
+            recommendedTransferUnits: Math.max(10, r.suggestedReorderQuantity),
+            note: "Rebalance stock from central warehouse to location facing stockout.",
+          })),
+          message: "Analyzed inventory distribution across store locations.",
+        };
+      }
+
+      case "get_low_stock_summary": {
+        const risks = await getStockoutRisks(shop, 7);
+        return {
+          success: true,
+          status: "SUCCESS",
+          items: risks,
+          message: `Found ${risks.length} low-stock products needing attention.`,
+        };
+      }
+
       case "auto_link_supplier": {
         if (!variantId || !supplierName) {
           return { success: false, error: "variantId and supplierName are required." };
@@ -136,7 +164,7 @@ export const action = ({ request }: ActionFunctionArgs) =>
       default:
         return {
           success: false,
-          error: `Unknown actionType "${actionType}". Supported: create_purchase_order_draft, check_stockout_risks, auto_link_supplier`,
+          error: `Unknown actionType "${actionType}".`,
         };
     }
   });

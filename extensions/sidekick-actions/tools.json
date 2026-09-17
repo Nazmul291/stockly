@@ -1,34 +1,22 @@
 [
   {
     "$schema": "https://extensions.shopifycdn.com/shopifycloud/schemas/v1/tool.json",
-    "name": "create_purchase_order_draft",
-    "description": "Prepares or creates a Purchase Order draft in Stockly. Automatically checks if the product has an attached supplier, calculates costs and lead times, and prompts if supplier info is missing.",
+    "name": "get_reorder_recommendation",
+    "description": "Calculates purchase order reorder quantities, attached supplier lead times, and estimated costs for products. Returns recommendations and direct link to open the purchase order draft in Stockly.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "productQuery": {
           "type": "string",
-          "description": "Product title, variant name, or SKU to reorder."
+          "description": "Product title, variant name, or SKU to check for reordering."
         },
         "quantity": {
           "type": "integer",
-          "description": "Number of units to order. If not provided, Stockly will calculate recommended quantity based on sales velocity."
+          "description": "Optional desired number of units. If not provided, Stockly calculates optimal quantity based on sales velocity."
         },
         "supplierName": {
           "type": "string",
-          "description": "Name of the supplier. If not provided, Stockly automatically uses the supplier already linked to this product."
-        },
-        "destinationLocation": {
-          "type": "string",
-          "description": "Warehouse or store location receiving the inventory."
-        },
-        "notes": {
-          "type": "string",
-          "description": "Special instructions or notes for the purchase order."
-        },
-        "confirm": {
-          "type": "boolean",
-          "description": "Set to true only when the merchant has explicitly confirmed the staging preview card."
+          "description": "Optional supplier name if merchant prefers a specific supplier."
         }
       },
       "required": ["productQuery"]
@@ -37,60 +25,43 @@
   {
     "$schema": "https://extensions.shopifycdn.com/shopifycloud/schemas/v1/tool.json",
     "name": "check_stockout_risks",
-    "description": "Discovers products running out of stock soon based on real-time sales velocity, current inventory, and supplier lead times.",
+    "description": "Discovers products running out of stock soon based on real-time sales velocity, current inventory levels, and supplier lead times.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "daysAhead": {
           "type": "integer",
-          "description": "Forecast horizon in days (e.g., 7, 14, or 30 days). Default is 14 days."
+          "description": "Forecast horizon in days (e.g. 7, 14, or 30 days). Default is 14 days."
         }
       }
     }
   },
   {
     "$schema": "https://extensions.shopifycdn.com/shopifycloud/schemas/v1/tool.json",
-    "name": "suggest_inventory_transfer",
-    "description": "Finds inventory imbalances between multi-location warehouses and retail stores, recommending optimal stock transfers.",
+    "name": "find_transfer_recommendations",
+    "description": "Discovers inventory imbalances between multi-location warehouses and retail stores, recommending optimal stock transfers to prevent stockouts.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "productQuery": {
           "type": "string",
-          "description": "Optional product title or SKU to balance across locations."
-        },
-        "originLocation": {
-          "type": "string",
-          "description": "Source location name or ID with surplus stock."
-        },
-        "destinationLocation": {
-          "type": "string",
-          "description": "Destination location name or ID needing inventory."
-        },
-        "confirm": {
-          "type": "boolean",
-          "description": "Set to true to commit and create the transfer draft in Stockly."
+          "description": "Optional product title or SKU to check for location transfers."
         }
       }
     }
   },
   {
     "$schema": "https://extensions.shopifycdn.com/shopifycloud/schemas/v1/tool.json",
-    "name": "update_inventory_threshold",
-    "description": "Adjusts the low-stock alert threshold for a specific product or SKU in Stockly.",
+    "name": "get_low_stock_summary",
+    "description": "Summarizes products currently at or below their low-stock threshold with sales velocity and reorder suggestions.",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "productQuery": {
-          "type": "string",
-          "description": "Product title or SKU to update."
-        },
-        "threshold": {
+        "limit": {
           "type": "integer",
-          "description": "New low-stock threshold quantity."
+          "description": "Maximum number of low-stock items to retrieve (default: 10)."
         }
-      },
-      "required": ["productQuery", "threshold"]
+      }
     }
   }
 ]
