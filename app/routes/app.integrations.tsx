@@ -50,7 +50,6 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const kiloConnectUrl = getKiloConnectUrl({
     shop,
     name: storeSession?.shop,
-    email: storeSession?.email,
     plan: storeSession?.plan,
   });
   const kiloAppUrl = (process.env.KILO_APP_URL || "https://kilo.nazmulcodes.org").replace(/\/+$/, "");

@@ -97,7 +97,6 @@ GET https://kilo.nazmulcodes.org/auth/shopify?shop={shop}&token={token}&source=s
   {
     "shop": "example-store.myshopify.com",
     "name": "example-store",
-    "email": "merchant@example.com",
     "plan": "basic",
     "source": "stockly",
     "iat": 1758110000,
