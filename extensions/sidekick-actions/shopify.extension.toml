@@ -4,6 +4,7 @@ api_version = "2026-04"
 name = "Stockly AI Assistant"
 description = "Inventory optimization, purchase order creation, stock transfers, and low stock forecasting."
 handle = "stockly-ai-assistant"
+uid = "375c883f-7933-c47a-8708-a2a6aff8cb9d4df16f33"
 type = "ui_extension"
 
 [[extensions.targeting]]
