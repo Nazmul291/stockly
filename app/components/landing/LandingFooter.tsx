@@ -1,4 +1,4 @@
-import logoMark from "../../assets/logo-mark.png";
+import logoMark from "../../assets/logo-mark.webp";
 
 export function LandingFooter({
   appName,
@@ -18,6 +18,8 @@ export function LandingFooter({
                 alt={appName}
                 width={36}
                 height={36}
+                loading="lazy"
+                decoding="async"
                 className="sa-footerLogo"
                 style={{ width: 36, height: 36, aspectRatio: "1 / 1" }}
               />
@@ -32,7 +34,7 @@ export function LandingFooter({
                 href="https://nazmulcodes.org"
                 target="_blank"
                 rel="noopener"
-                style={{ color: "var(--sa-primary, #6366f1)", textDecoration: "none", fontWeight: 600 }}
+                style={{ color: "#818cf8", textDecoration: "none", fontWeight: 600 }}
               >
                 NazmulCodes
               </a>
@@ -44,6 +46,8 @@ export function LandingFooter({
                   src="https://fazier.com/api/v1//public/badges/launch_badges.svg?badge_type=launched&theme=light"
                   width={120}
                   height={32}
+                  loading="lazy"
+                  decoding="async"
                   alt="Fazier badge"
                   style={{ display: "inline-block" }}
                 />
@@ -58,6 +62,8 @@ export function LandingFooter({
                   alt="Launched on StartupBase"
                   width={180}
                   height={40}
+                  loading="lazy"
+                  decoding="async"
                   style={{ height: "40px", width: "auto", display: "inline-block" }}
                 />
               </a>
@@ -129,7 +135,7 @@ export function LandingFooter({
 
           <div className="sa-footerLinksGrid">
             <div className="sa-footerCol">
-              <h4>Product</h4>
+              <h3>Product</h3>
               <a href="/#features">Features</a>
               <a href="/#integrations">Integrations</a>
               <a href="/pricing">Pricing Plans</a>
@@ -137,7 +143,7 @@ export function LandingFooter({
             </div>
 
             <div className="sa-footerCol">
-              <h4>Resources</h4>
+              <h3>Resources</h3>
               <a href="/docs">Documentation & Setup</a>
               <a href="/blog">E-commerce Blog</a>
               <a href="https://apps.shopify.com/stock-alert-4" target="_blank" rel="noopener noreferrer">
@@ -149,7 +155,7 @@ export function LandingFooter({
             </div>
 
             <div className="sa-footerCol">
-              <h4>Connect</h4>
+              <h3>Connect</h3>
               <a href="https://x.com/Stockly054" target="_blank" rel="noopener noreferrer">
                 X (Twitter)
               </a>
@@ -171,7 +177,7 @@ export function LandingFooter({
             </div>
 
             <div className="sa-footerCol">
-              <h4>Legal & Support</h4>
+              <h3>Legal & Support</h3>
               <a href="/privacy">Privacy Policy</a>
               <a href="/terms">Terms of Service</a>
               <a href="mailto:info@nazmulcodes.org">Contact Support</a>

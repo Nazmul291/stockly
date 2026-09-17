@@ -78,11 +78,14 @@ export function LandingHero({
 
             <div className="sa-mockupImageContainer">
               <img
-                src="/marketing/01-stockly-shopify-inventory-management-dashboard.png"
+                src="/marketing/01-stockly-shopify-inventory-management-dashboard.webp"
+                srcSet="/marketing/01-stockly-shopify-inventory-management-dashboard-480w.webp 480w, /marketing/01-stockly-shopify-inventory-management-dashboard-800w.webp 800w, /marketing/01-stockly-shopify-inventory-management-dashboard.webp 1600w"
+                sizes="(max-width: 768px) calc(100vw - 32px), (max-width: 1200px) 50vw, 1200px"
                 alt="Stockly Real-Time Shopify Inventory Management Dashboard"
                 width={1600}
                 height={900}
                 loading="eager"
+                {...{ fetchpriority: "high" }}
                 decoding="async"
                 className="sa-mockupImage"
               />

@@ -14,13 +14,15 @@ interface FeatureItem {
 }
 
 function FeatureMedia({ feat }: { feat: FeatureItem }) {
-  const [activeTab, setActiveTab] = useState<"video" | "screenshot">("video");
+  const [activeTab, setActiveTab] = useState<"video" | "screenshot">("screenshot");
 
   if (!feat.youtubeVideoId) {
     return (
       <div className="sa-showcaseFrame">
         <img
           src={feat.image}
+          srcSet={`${feat.image.replace(".webp", "-480w.webp")} 480w, ${feat.image.replace(".webp", "-800w.webp")} 800w, ${feat.image} 1600w`}
+          sizes="(max-width: 768px) calc(100vw - 32px), (max-width: 1200px) 50vw, 800px"
           alt={feat.alt}
           width={1600}
           height={900}
@@ -45,7 +47,7 @@ function FeatureMedia({ feat }: { feat: FeatureItem }) {
             type="button"
             className={`sa-showcaseTabBtn ${activeTab === "video" ? "sa-showcaseTabBtnActive" : ""}`}
             onClick={() => setActiveTab("video")}
-            aria-label="Show video walkthrough"
+            aria-label="Video Walkthrough"
           >
             <span className="sa-tabIcon">▶</span>
             <span>Video Walkthrough</span>
@@ -54,7 +56,7 @@ function FeatureMedia({ feat }: { feat: FeatureItem }) {
             type="button"
             className={`sa-showcaseTabBtn ${activeTab === "screenshot" ? "sa-showcaseTabBtnActive" : ""}`}
             onClick={() => setActiveTab("screenshot")}
-            aria-label="Show interface screenshot"
+            aria-label="Screenshot View"
           >
             <span className="sa-tabIcon">📸</span>
             <span>Screenshot View</span>
@@ -80,6 +82,8 @@ function FeatureMedia({ feat }: { feat: FeatureItem }) {
       ) : (
         <img
           src={feat.image}
+          srcSet={`${feat.image.replace(".webp", "-480w.webp")} 480w, ${feat.image.replace(".webp", "-800w.webp")} 800w, ${feat.image} 1600w`}
+          sizes="(max-width: 768px) calc(100vw - 32px), (max-width: 1200px) 50vw, 800px"
           alt={feat.alt}
           width={1600}
           height={900}
@@ -106,7 +110,7 @@ export function LandingFeatures() {
         "Scheduled daily or weekly executive summary digests",
         "Native Shopify Flow triggers for custom automated workflows",
       ],
-      image: "/marketing/02-realtime-low-stock-products-at-risk-alerts.png",
+      image: "/marketing/02-realtime-low-stock-products-at-risk-alerts.webp",
       alt: "Real-time low stock and out of stock products at risk tracker",
       reverse: false,
     },
@@ -122,7 +126,7 @@ export function LandingFeatures() {
         "Seasonal-protected dead-stock analytics (zero false off-season alarms)",
         "Core vs Limited-Edition collection segmentation & custom forecast rules",
       ],
-      image: "/marketing/04-demand-forecasting-sales-velocity-stockout-curve.png",
+      image: "/marketing/04-demand-forecasting-sales-velocity-stockout-curve.webp",
       alt: "AI demand forecasting and sales velocity stockout curve",
       reverse: true,
     },
@@ -139,7 +143,7 @@ export function LandingFeatures() {
         "Multi-currency purchase orders (USD, EUR, GBP, CNY, and more)",
         "Multi-location stock transfers with carrier tracking numbers",
       ],
-      image: "/marketing/05-shopify-reorder-planner-automated-purchase-order.png",
+      image: "/marketing/05-shopify-reorder-planner-automated-purchase-order.webp",
       alt: "Shopify reorder planner and automated purchase order PO",
       reverse: false,
       youtubeVideoId: "Ml7TprfmLQc",
@@ -157,7 +161,7 @@ export function LandingFeatures() {
         "48-hour inspection protection window for precise count and quantity adjustments",
         "One-click supplier claim resolution: Replacement stock sync, refund memo, or write-off",
       ],
-      image: "/marketing/08-stockly-multi-location-inventory-warehouse-banner.jpg",
+      image: "/marketing/08-stockly-multi-location-inventory-warehouse-banner.webp",
       alt: "Warehouse Goods Receipt Note GRN and Supplier Discrepancy Claims",
       reverse: true,
     },
@@ -173,7 +177,7 @@ export function LandingFeatures() {
         "Auto-hide sold-out products to protect store conversion rates",
         "Auto-republish previously hidden items when restocked in Shopify",
       ],
-      image: "/marketing/07-all-in-one-inventory-automation-workflow.png",
+      image: "/marketing/07-all-in-one-inventory-automation-workflow.webp",
       alt: "All-in-one inventory flow: Detect, Recommend & Reorder",
       reverse: false,
     },

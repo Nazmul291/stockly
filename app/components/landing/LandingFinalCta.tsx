@@ -18,7 +18,7 @@ export function LandingFinalCta({ appStoreUrl }: { appStoreUrl: string }) {
               target="_blank"
               rel="noopener noreferrer"
             >
-              <img src="/shopify-logo.svg" alt="Shopify" className="sa-btnLogo" width="22" height="22" />
+              <img src="/shopify-logo.svg" alt="Shopify" className="sa-btnLogo" width="22" height="22" loading="lazy" decoding="async" />
               <span>Add to Shopify — Free {TRIAL_DAYS}-day trial</span>
             </a>
           </div>

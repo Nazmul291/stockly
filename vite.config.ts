@@ -61,6 +61,28 @@ export default defineConfig({
         if (id.startsWith("\0server-stub:")) return "export default null";
       },
     },
+    {
+      name: "static-marketing-cache-control",
+      configureServer(server) {
+        server.middlewares.use((req, res, next) => {
+          const url = req.url || "";
+          if (
+            url.startsWith("/marketing/") ||
+            /\.(webp|png|jpg|jpeg|svg|ico|woff2)(\?.*)?$/.test(url)
+          ) {
+            const originalSetHeader = res.setHeader.bind(res);
+            res.setHeader = (key: string, val: any) => {
+              if (key.toLowerCase() === "cache-control") {
+                return originalSetHeader("Cache-Control", "public, max-age=2592000, immutable");
+              }
+              return originalSetHeader(key, val);
+            };
+            res.setHeader("Cache-Control", "public, max-age=2592000, immutable");
+          }
+          next();
+        });
+      },
+    },
     reactRouter(),
     tsconfigPaths(),
   ],

@@ -115,7 +115,6 @@ export function MarketingChatWidget() {
           className="sa-chatTriggerBtn"
           onClick={() => setIsOpen(true)}
           aria-expanded={isOpen}
-          aria-label="Open Stockly AI Assistant"
         >
           <img src="/stockly-ai-logo.png" alt="Stockly AI" width="22" height="22" style={{ objectFit: "contain" }} />
           <span className="sa-chatTriggerLabel">Ask Stockly AI</span>
