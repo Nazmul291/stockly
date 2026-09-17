@@ -61,6 +61,8 @@ export function LandingIntegrations() {
                       alt={item.name}
                       width={28}
                       height={28}
+                      loading="lazy"
+                      decoding="async"
                       style={{ width: 28, height: 28, objectFit: "contain" }}
                     />
                   ) : (

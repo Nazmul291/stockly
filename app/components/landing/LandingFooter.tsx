@@ -18,6 +18,8 @@ export function LandingFooter({
                 alt={appName}
                 width={36}
                 height={36}
+                loading="lazy"
+                decoding="async"
                 className="sa-footerLogo"
                 style={{ width: 36, height: 36, aspectRatio: "1 / 1" }}
               />
@@ -44,6 +46,8 @@ export function LandingFooter({
                   src="https://fazier.com/api/v1//public/badges/launch_badges.svg?badge_type=launched&theme=light"
                   width={120}
                   height={32}
+                  loading="lazy"
+                  decoding="async"
                   alt="Fazier badge"
                   style={{ display: "inline-block" }}
                 />
@@ -58,6 +62,8 @@ export function LandingFooter({
                   alt="Launched on StartupBase"
                   width={180}
                   height={40}
+                  loading="lazy"
+                  decoding="async"
                   style={{ height: "40px", width: "auto", display: "inline-block" }}
                 />
               </a>
