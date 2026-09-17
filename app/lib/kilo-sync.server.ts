@@ -108,6 +108,106 @@ const PRODUCT_DELETE_MEDIA_MUTATION = `#graphql
   }
 `;
 
+const STAGED_UPLOADS_CREATE_MUTATION = `#graphql
+  mutation CreateStagedUploads($input: [StagedUploadInput!]!) {
+    stagedUploadsCreate(input: $input) {
+      stagedTargets {
+        url
+        resourceUrl
+        parameters {
+          name
+          value
+        }
+      }
+      userErrors {
+        field
+        message
+      }
+    }
+  }
+`;
+
+/**
+ * Uploads a base64 encoded image buffer to Shopify's staged upload target
+ * and returns the staged resourceUrl ready for productCreateMedia.
+ */
+export async function uploadBase64ToShopifyStaged(
+  admin: AdminApiContext,
+  base64Data: string,
+  options?: { format?: string; filename?: string }
+): Promise<string> {
+  let mimeType = "image/webp";
+  let format = options?.format || "webp";
+  let rawBase64 = base64Data.trim();
+
+  const dataUriMatch = rawBase64.match(/^data:([^;]+);base64,(.+)$/);
+  if (dataUriMatch) {
+    mimeType = dataUriMatch[1];
+    rawBase64 = dataUriMatch[2];
+    const sub = mimeType.split("/")[1];
+    if (sub) format = sub;
+  } else if (format === "png") {
+    mimeType = "image/png";
+  } else if (format === "jpeg" || format === "jpg") {
+    mimeType = "image/jpeg";
+  } else if (format === "avif") {
+    mimeType = "image/avif";
+  }
+
+  const buffer = Buffer.from(rawBase64, "base64");
+  const filename =
+    options?.filename || `kilo_opt_${Date.now()}_${Math.random().toString(36).substring(2, 8)}.${format}`;
+
+  // 1. Request Staged Upload Target from Shopify
+  const stageRes = await admin.graphql(STAGED_UPLOADS_CREATE_MUTATION, {
+    variables: {
+      input: [
+        {
+          resource: "PRODUCT_IMAGE",
+          filename,
+          mimeType,
+          fileSize: String(buffer.byteLength),
+          httpMethod: "POST",
+        },
+      ],
+    },
+  });
+
+  const stageJson = await stageRes.json();
+  const userErrors = stageJson.data?.stagedUploadsCreate?.userErrors;
+  if (userErrors && userErrors.length > 0) {
+    throw new Error(`Shopify staged upload error: ${userErrors.map((e: any) => e.message).join(", ")}`);
+  }
+
+  const target = stageJson.data?.stagedUploadsCreate?.stagedTargets?.[0];
+  if (!target || !target.url) {
+    throw new Error("Failed to generate Shopify staged upload target.");
+  }
+
+  // 2. Upload file buffer to Shopify target
+  const formData = new FormData();
+  if (Array.isArray(target.parameters)) {
+    for (const p of target.parameters) {
+      formData.append(p.name, p.value);
+    }
+  }
+
+  const blob = new Blob([buffer], { type: mimeType });
+  formData.append("file", blob, filename);
+
+  const uploadRes = await fetch(target.url, {
+    method: "POST",
+    body: formData,
+  });
+
+  if (!uploadRes.ok && uploadRes.status !== 201 && uploadRes.status !== 204) {
+    const errText = await uploadRes.text().catch(() => "");
+    throw new Error(`Failed to upload media to Shopify storage (${uploadRes.status}): ${errText || uploadRes.statusText}`);
+  }
+
+  return target.resourceUrl || target.url;
+}
+
 /**
  * Normalizes a plain numeric product ID to Shopify GraphQL GID.
  */
@@ -204,7 +304,8 @@ export async function applyKiloMediaOptimization(
   params: {
     mode: "replace" | "keep_both";
     optimizedImages: Array<{
-      url: string;
+      url?: string;
+      base64?: string;
       alt?: string | null;
       format?: string;
       sizeBytes?: number;
@@ -253,12 +354,30 @@ export async function applyKiloMediaOptimization(
 
   await saveKiloMediaBackup(admin, gid, backupData);
 
-  // 3. Upload new optimized media to product
-  const mediaInputs = params.optimizedImages.map((img) => ({
-    originalSource: img.url,
-    mediaContentType: "IMAGE",
-    alt: img.alt || product.title,
-  }));
+  // 3. Resolve media URLs (auto-stage Base64 buffers via Shopify stagedUploadsCreate if url is absent)
+  const mediaInputs = await Promise.all(
+    params.optimizedImages.map(async (img, idx) => {
+      let sourceUrl = img.url;
+      if (!sourceUrl && img.base64) {
+        sourceUrl = await uploadBase64ToShopifyStaged(admin, img.base64, {
+          format: img.format || "webp",
+          filename: `opt_${Date.now()}_${idx}.${img.format || "webp"}`,
+        });
+      }
+
+      if (!sourceUrl) {
+        throw new Error(
+          `Optimized image at index ${idx} must provide either 'base64' data or an accessible 'url'.`
+        );
+      }
+
+      return {
+        originalSource: sourceUrl,
+        mediaContentType: "IMAGE",
+        alt: img.alt || product.title,
+      };
+    })
+  );
 
   if (mediaInputs.length > 0) {
     const createRes = await admin.graphql(PRODUCT_CREATE_MEDIA_MUTATION, {
@@ -276,7 +395,7 @@ export async function applyKiloMediaOptimization(
     const createdNodes = createJson.data?.productCreateMedia?.media || [];
     backupData.kiloMedia = createdNodes.map((node: any, idx: number) => ({
       mediaId: node.id,
-      url: params.optimizedImages[idx]?.url || "",
+      url: mediaInputs[idx]?.originalSource || params.optimizedImages[idx]?.url || "",
       format: params.optimizedImages[idx]?.format || "webp",
       alt: node.alt || null,
     }));
