@@ -31,9 +31,9 @@ export function LandingFooter({
             <p className="sa-footerCopyright">
               © {year} {appName}. Engineered by{" "}
               <a
-                href="https://nazmulcodes.org"
+                href="https://www.nazmulcodes.org"
                 target="_blank"
-                rel="noopener"
+                rel="noopener noreferrer"
                 style={{ color: "#818cf8", textDecoration: "none", fontWeight: 600 }}
               >
                 NazmulCodes
@@ -41,7 +41,7 @@ export function LandingFooter({
               . Built for high-growth Shopify merchants worldwide.
             </p>
             <div style={{ marginTop: "16px", display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
-              <a href="https://fazier.com/launches/stockly.nazmulcodes.org" target="_blank" rel="noopener noreferrer">
+              <a href="https://fazier.com/launches/stockly.nazmulcodes.org" target="_blank" rel="noopener noreferrer nofollow">
                 <img
                   src="https://fazier.com/api/v1//public/badges/launch_badges.svg?badge_type=launched&theme=light"
                   width={120}
@@ -55,7 +55,7 @@ export function LandingFooter({
               <a
                 href="https://startupbase.io/products/stockly?utm_source=startupbase&utm_medium=badge&utm_campaign=launch-badge-light"
                 target="_blank"
-                rel="noopener noreferrer"
+                rel="noopener noreferrer nofollow"
               >
                 <img
                   src="https://statics.startupbase.io/site/badges/launched-on-sb.svg"
@@ -149,7 +149,7 @@ export function LandingFooter({
               <a href="https://apps.shopify.com/stock-alert-4" target="_blank" rel="noopener noreferrer">
                 Shopify App Store
               </a>
-              <a href="https://nazmulcodes.org" target="_blank" rel="noopener">
+              <a href="https://www.nazmulcodes.org" target="_blank" rel="noopener noreferrer">
                 Developer: NazmulCodes
               </a>
             </div>
