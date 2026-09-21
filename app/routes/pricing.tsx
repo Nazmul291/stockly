@@ -108,7 +108,7 @@ export default function Pricing() {
         <LandingPricing appStoreUrl={APP_STORE_URL} />
 
         <section className="sa-compare">
-          <h2 className="sa-sectionHeading">Compare Every Feature</h2>
+          <h1 className="sa-sectionHeading">Compare Every Feature</h1>
           <p className="sa-sectionSub">Everything each plan includes, side by side.</p>
           <BillingFeatureComparisonTable />
         </section>
