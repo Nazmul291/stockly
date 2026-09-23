@@ -105,7 +105,7 @@ export default function Pricing() {
       <LandingHeader appName={APP_NAME} appStoreUrl={APP_STORE_URL} />
 
       <main>
-        <LandingPricing appStoreUrl={APP_STORE_URL} headingLevel="h1" />
+        <LandingPricing appStoreUrl={APP_STORE_URL} headingLevel="h1" planHeadingLevel="h2" />
 
         <section className="sa-compare">
           <h2 className="sa-sectionHeading">Compare Every Feature</h2>
