@@ -117,7 +117,7 @@ export default function PrivacyPolicy() {
               <li><strong>Slack</strong> — if you connect Slack, alert payloads are sent to the workspace and channel you authorize. Subject to <a href="https://slack.com/trust/privacy/privacy-policy" target="_blank" rel="noopener noreferrer">Slack's Privacy Policy</a>.</li>
               <li><strong>WhatsApp (Meta)</strong> — coming soon. Once available, alerts to a verified WhatsApp number will be delivered via the WhatsApp Business Platform, subject to <a href="https://www.whatsapp.com/legal/privacy-policy" target="_blank" rel="noopener noreferrer">WhatsApp's Privacy Policy</a>.</li>
               <li><strong>Asana</strong> — if you connect Asana, stock event data (product name, quantity) is sent to create tasks in the workspace and project you choose. Subject to <a href="https://asana.com/privacy" target="_blank" rel="noopener noreferrer">Asana's Privacy Policy</a>.</li>
-              <li><strong>Klaviyo</strong> — if you connect Klaviyo, inventory event data is sent to your own Klaviyo account. Subject to <a href="https://www.klaviyo.com/policies/privacy" target="_blank" rel="noopener noreferrer">Klaviyo's Privacy Policy</a>.</li>
+              <li><strong>Klaviyo</strong> — if you connect Klaviyo, inventory event data is sent to your own Klaviyo account. Subject to <a href="https://privacy.klaviyo.com/policies" target="_blank" rel="nofollow noopener noreferrer">Klaviyo's Privacy Policy</a>.</li>
               <li><strong>Your outbound webhook endpoint</strong> — if you configure one, we POST alert event data to the URL you provide (e.g. Zapier, Make, or your own systems). You are responsible for how that destination handles the data.</li>
             </ul>
 

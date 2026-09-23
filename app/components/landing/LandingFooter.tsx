@@ -168,7 +168,7 @@ export function LandingFooter({
               <a href="https://www.producthunt.com/products/stockly-2" target="_blank" rel="noopener noreferrer">
                 Product Hunt
               </a>
-              <a href="https://www.crunchbase.com/organization/stockly-0787" target="_blank" rel="noopener noreferrer">
+              <a href="https://www.crunchbase.com/organization/stockly-0787" target="_blank" rel="nofollow noopener noreferrer">
                 Crunchbase
               </a>
               <a href="https://github.com/Nazmul291" target="_blank" rel="noopener noreferrer">
