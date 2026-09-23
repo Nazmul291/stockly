@@ -17,7 +17,7 @@ function renderInline(text: string): ReactNode[] {
           key={i}
           href={href}
           className="sa-blogInlineLink"
-          {...(!isInternal ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+          {...(!isInternal ? { target: "_blank", rel: "nofollow noopener noreferrer" } : {})}
         >
           {label}
         </a>

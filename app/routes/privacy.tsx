@@ -9,8 +9,9 @@ import blogCss from "../styles/blog.css?raw";
 
 const APP_NAME = "Stockly";
 const APP_STORE_URL = "https://apps.shopify.com/stock-alert-4";
-const TITLE = "Privacy Policy — Stockly";
-const DESCRIPTION = "What data Stockly collects, how it's used, and your rights.";
+const TITLE = "Stockly Privacy Policy: Data Protection & Merchant Rights";
+const DESCRIPTION =
+  "Learn how Stockly protects your Shopify store data, inventory event logs, and merchant privacy. Read our full data protection and compliance policy.";
 const contactEmail = "info@nazmulcodes.org";
 const lastUpdated = "September 1, 2026";
 const pageCss = `${chromeCss}\n${blogCss}`;
@@ -108,15 +109,15 @@ export default function PrivacyPolicy() {
 
             <h2>5. Third-Party Services</h2>
             <ul>
-              <li><strong>Shopify</strong> — the platform through which you authenticate and from which we read inventory and order data. Subject to <a href="https://www.shopify.com/legal/privacy" target="_blank" rel="noopener noreferrer">Shopify's Privacy Policy</a>.</li>
-              <li><strong>Supabase</strong> — database hosting. Subject to <a href="https://supabase.com/privacy" target="_blank" rel="noopener noreferrer">Supabase's Privacy Policy</a>.</li>
-              <li><strong>Fly.io</strong> — application hosting. Subject to <a href="https://fly.io/legal/privacy-policy" target="_blank" rel="noopener noreferrer">Fly.io's Privacy Policy</a>.</li>
+              <li><strong>Shopify</strong> — the platform through which you authenticate and from which we read inventory and order data. Subject to <a href="https://www.shopify.com/legal/privacy" target="_blank" rel="nofollow noopener noreferrer">Shopify's Privacy Policy</a>.</li>
+              <li><strong>Supabase</strong> — database hosting. Subject to <a href="https://supabase.com/privacy" target="_blank" rel="nofollow noopener noreferrer">Supabase's Privacy Policy</a>.</li>
+              <li><strong>Fly.io</strong> — application hosting. Subject to <a href="https://fly.io/legal/privacy-policy" target="_blank" rel="nofollow noopener noreferrer">Fly.io's Privacy Policy</a>.</li>
               <li><strong>ExchangeRate API (open.er-api.com)</strong> — used to fetch public, real-time fiat currency exchange rates for multi-currency purchase order conversions. No store or merchant data is transmitted.</li>
               <li><strong>Stockly AI Engine</strong> — used on-demand when you run the AI Supplier Extractor to parse product metafields for vendor contacts and marketplace URLs.</li>
               <li><strong>SMTP provider</strong> — used to deliver email notifications and purchase order emails. Email addresses are passed to our email provider only for the purpose of sending notifications.</li>
-              <li><strong>Slack</strong> — if you connect Slack, alert payloads are sent to the workspace and channel you authorize. Subject to <a href="https://slack.com/trust/privacy/privacy-policy" target="_blank" rel="noopener noreferrer">Slack's Privacy Policy</a>.</li>
-              <li><strong>WhatsApp (Meta)</strong> — coming soon. Once available, alerts to a verified WhatsApp number will be delivered via the WhatsApp Business Platform, subject to <a href="https://www.whatsapp.com/legal/privacy-policy" target="_blank" rel="noopener noreferrer">WhatsApp's Privacy Policy</a>.</li>
-              <li><strong>Asana</strong> — if you connect Asana, stock event data (product name, quantity) is sent to create tasks in the workspace and project you choose. Subject to <a href="https://asana.com/privacy" target="_blank" rel="noopener noreferrer">Asana's Privacy Policy</a>.</li>
+              <li><strong>Slack</strong> — if you connect Slack, alert payloads are sent to the workspace and channel you authorize. Subject to <a href="https://slack.com/trust/privacy/privacy-policy" target="_blank" rel="nofollow noopener noreferrer">Slack's Privacy Policy</a>.</li>
+              <li><strong>WhatsApp (Meta)</strong> — coming soon. Once available, alerts to a verified WhatsApp number will be delivered via the WhatsApp Business Platform, subject to <a href="https://www.whatsapp.com/legal/privacy-policy" target="_blank" rel="nofollow noopener noreferrer">WhatsApp's Privacy Policy</a>.</li>
+              <li><strong>Asana</strong> — if you connect Asana, stock event data (product name, quantity) is sent to create tasks in the workspace and project you choose. Subject to <a href="https://asana.com/privacy" target="_blank" rel="nofollow noopener noreferrer">Asana's Privacy Policy</a>.</li>
               <li><strong>Klaviyo</strong> — if you connect Klaviyo, inventory event data is sent to your own Klaviyo account. Subject to <a href="https://privacy.klaviyo.com/policies" target="_blank" rel="nofollow noopener noreferrer">Klaviyo's Privacy Policy</a>.</li>
               <li><strong>Your outbound webhook endpoint</strong> — if you configure one, we POST alert event data to the URL you provide (e.g. Zapier, Make, or your own systems). You are responsible for how that destination handles the data.</li>
             </ul>

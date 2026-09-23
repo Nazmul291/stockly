@@ -5,7 +5,7 @@ import { getAllBlogPosts, readingMinutes } from "../lib/blog-posts.server";
 
 const TITLE = "Shopify Inventory & Stockout Prevention Blog | Stockly";
 const DESCRIPTION =
-  "Expert guides on Shopify inventory management, low stock alerts, back in stock customer notifications, demand forecasting, and automated purchase orders.";
+  "Expert guides on Shopify inventory management, low stock alerts, demand forecasting, and automated purchase orders. Scale your store efficiently.";
 
 // Static content — cache aggressively, same rationale as the landing page.
 export const headers: HeadersFunction = () => ({

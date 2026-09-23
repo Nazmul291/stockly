@@ -1,12 +1,19 @@
 import { PLAN_LIMITS, TRIAL_DAYS } from "../../lib/plan-limits";
 
-export function LandingPricing({ appStoreUrl }: { appStoreUrl: string }) {
+export function LandingPricing({
+  appStoreUrl,
+  headingLevel = "h2",
+}: {
+  appStoreUrl: string;
+  headingLevel?: "h1" | "h2";
+}) {
+  const HeadingTag = headingLevel;
   return (
     <section id="pricing" className="sa-pricing">
       <div className="sa-container">
         <div className="sa-sectionHeader">
           <span className="sa-badge sa-badgePrimary">Predictable Pricing</span>
-          <h2 className="sa-sectionHeading">Simple, Transparent Plans for Every Stage</h2>
+          <HeadingTag className="sa-sectionHeading">Simple, Transparent Plans for Every Stage</HeadingTag>
           <p className="sa-sectionSub">
             No hidden transaction fees. Every plan includes a full <strong>{TRIAL_DAYS}-day free trial</strong> with all features unlocked.
           </p>
