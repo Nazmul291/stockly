@@ -3,11 +3,14 @@ import { PLAN_LIMITS, TRIAL_DAYS } from "../../lib/plan-limits";
 export function LandingPricing({
   appStoreUrl,
   headingLevel = "h2",
+  planHeadingLevel,
 }: {
   appStoreUrl: string;
   headingLevel?: "h1" | "h2";
+  planHeadingLevel?: "h2" | "h3";
 }) {
   const HeadingTag = headingLevel;
+  const PlanHeadingTag = planHeadingLevel ?? (headingLevel === "h1" ? "h2" : "h3");
   return (
     <section id="pricing" className="sa-pricing">
       <div className="sa-container">
@@ -35,7 +38,7 @@ export function LandingPricing({
                 {isPro && <div className="sa-pricingPopularBadge">Most Popular</div>}
                 
                 <div className="sa-pricingHeader">
-                  <h3 className="sa-planName">{plan.name}</h3>
+                  <PlanHeadingTag className="sa-planName">{plan.name}</PlanHeadingTag>
                   <div className="sa-priceRow">
                     <span className="sa-priceValue">{plan.price}</span>
                     <span className="sa-pricePeriod">/ month</span>
