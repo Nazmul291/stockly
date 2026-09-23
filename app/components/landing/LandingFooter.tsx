@@ -33,7 +33,7 @@ export function LandingFooter({
               <a
                 href="https://www.nazmulcodes.org"
                 target="_blank"
-                rel="noopener noreferrer"
+                rel="nofollow noopener noreferrer"
                 style={{ color: "#818cf8", textDecoration: "none", fontWeight: 600 }}
               >
                 NazmulCodes
@@ -73,7 +73,7 @@ export function LandingFooter({
               <a
                 href="https://x.com/Stockly054"
                 target="_blank"
-                rel="noopener noreferrer"
+                rel="nofollow noopener noreferrer"
                 className="sa-footerSocialLink"
                 aria-label="Follow Stockly on X (Twitter)"
                 title="Follow on X (Twitter)"
@@ -85,7 +85,7 @@ export function LandingFooter({
               <a
                 href="https://www.linkedin.com/in/nazmul-hawlader-a7bb14144/"
                 target="_blank"
-                rel="noopener noreferrer"
+                rel="nofollow noopener noreferrer"
                 className="sa-footerSocialLink"
                 aria-label="Connect on LinkedIn"
                 title="Connect on LinkedIn"
@@ -97,7 +97,7 @@ export function LandingFooter({
               <a
                 href="https://www.youtube.com/@nazmul-codes-org"
                 target="_blank"
-                rel="noopener noreferrer"
+                rel="nofollow noopener noreferrer"
                 className="sa-footerSocialLink"
                 aria-label="Subscribe on YouTube"
                 title="Subscribe on YouTube"
@@ -109,7 +109,7 @@ export function LandingFooter({
               <a
                 href="https://www.producthunt.com/products/stockly-2"
                 target="_blank"
-                rel="noopener noreferrer"
+                rel="nofollow noopener noreferrer"
                 className="sa-footerSocialLink"
                 aria-label="Stockly on Product Hunt"
                 title="Stockly on Product Hunt"
@@ -121,7 +121,7 @@ export function LandingFooter({
               <a
                 href="https://github.com/Nazmul291"
                 target="_blank"
-                rel="noopener noreferrer"
+                rel="nofollow noopener noreferrer"
                 className="sa-footerSocialLink"
                 aria-label="GitHub Profile"
                 title="GitHub Profile"
@@ -149,29 +149,29 @@ export function LandingFooter({
               <a href="https://apps.shopify.com/stock-alert-4" target="_blank" rel="noopener noreferrer">
                 Shopify App Store
               </a>
-              <a href="https://www.nazmulcodes.org" target="_blank" rel="noopener noreferrer">
+              <a href="https://www.nazmulcodes.org" target="_blank" rel="nofollow noopener noreferrer">
                 Developer: NazmulCodes
               </a>
             </div>
 
             <div className="sa-footerCol">
               <h3>Connect</h3>
-              <a href="https://x.com/Stockly054" target="_blank" rel="noopener noreferrer">
+              <a href="https://x.com/Stockly054" target="_blank" rel="nofollow noopener noreferrer">
                 X (Twitter)
               </a>
-              <a href="https://www.linkedin.com/in/nazmul-hawlader-a7bb14144/" target="_blank" rel="noopener noreferrer">
+              <a href="https://www.linkedin.com/in/nazmul-hawlader-a7bb14144/" target="_blank" rel="nofollow noopener noreferrer">
                 LinkedIn
               </a>
-              <a href="https://www.youtube.com/@nazmul-codes-org" target="_blank" rel="noopener noreferrer">
+              <a href="https://www.youtube.com/@nazmul-codes-org" target="_blank" rel="nofollow noopener noreferrer">
                 YouTube
               </a>
-              <a href="https://www.producthunt.com/products/stockly-2" target="_blank" rel="noopener noreferrer">
+              <a href="https://www.producthunt.com/products/stockly-2" target="_blank" rel="nofollow noopener noreferrer">
                 Product Hunt
               </a>
               <a href="https://www.crunchbase.com/organization/stockly-0787" target="_blank" rel="nofollow noopener noreferrer">
                 Crunchbase
               </a>
-              <a href="https://github.com/Nazmul291" target="_blank" rel="noopener noreferrer">
+              <a href="https://github.com/Nazmul291" target="_blank" rel="nofollow noopener noreferrer">
                 GitHub
               </a>
             </div>

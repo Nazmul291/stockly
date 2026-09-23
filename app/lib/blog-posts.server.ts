@@ -36,9 +36,9 @@ export function readingMinutes(post: BlogPost): number {
 const posts: BlogPost[] = [
   {
     handle: "hidden-cost-of-stockouts",
-    title: "The Hidden Cost of Stockouts: How Much Revenue Are You Losing to Out-of-Stock Products?",
+    title: "The Hidden Cost of Stockouts for Shopify Stores",
     description:
-      "Stockouts quietly drain Shopify revenue through lost sales, damaged trust, SEO drops, and wasted ad spend. Learn the real cost and a practical shopify stockout prevention checklist.",
+      "Discover the real cost of stockouts on Shopify, from lost sales to SEO drops. Use our practical stockout prevention checklist to safeguard revenue.",
     publishedAt: "2026-07-16",
     updatedAt: "2026-07-16",
     blocks: [
@@ -143,9 +143,9 @@ const posts: BlogPost[] = [
   },
   {
     handle: "back-in-stock-notifications-recover-lost-sales",
-    title: "Back-in-Stock Notifications: The Underrated Feature That Recovers Lost Sales",
+    title: "Back-in-Stock Notifications: Recover Lost Sales",
     description:
-      "Sold-out pages don't have to be dead ends. See why customers rarely come back on their own, and how a shopify back in stock notification system turns high-intent shoppers into recovered sales.",
+      "Turn sold-out product pages into revenue. Learn how automated back-in-stock alerts capture high-intent shoppers and recover lost Shopify sales.",
     publishedAt: "2026-07-17",
     updatedAt: "2026-07-17",
     blocks: [
@@ -265,9 +265,9 @@ const posts: BlogPost[] = [
   },
   {
     handle: "right-low-stock-threshold-per-product",
-    title: "How to Set the Right Low-Stock Threshold for Every Product in Your Shopify Store",
+    title: "How to Set Low-Stock Thresholds for Every Product",
     description:
-      "A single 'low stock at 5 units' rule fails most of your catalog. Learn the factors, a simple formula, and worked examples for setting a proper shopify low stock alert threshold per product.",
+      "A flat reorder rule fails most catalogs. Learn the formula and worked examples to set accurate low-stock alert thresholds for every Shopify SKU.",
     publishedAt: "2026-07-18",
     updatedAt: "2026-07-18",
     blocks: [
@@ -376,9 +376,9 @@ const posts: BlogPost[] = [
   },
   {
     handle: "inventory-triggered-klaviyo-flows",
-    title: "Turning Inventory Events Into Revenue: How to Use Restock Alerts in Your Email Marketing",
+    title: "Turning Inventory Events Into Email Revenue",
     description:
-      "Low-stock, out-of-stock, and restock events are some of the highest-intent triggers your email program isn't using. Three klaviyo back in stock flow ideas, with subject lines and logic.",
+      "Turn inventory restocks into high-converting email revenue. Discover three high-intent Klaviyo back-in-stock flows with subject lines and logic.",
     publishedAt: "2026-07-19",
     updatedAt: "2026-07-19",
     blocks: [
@@ -496,9 +496,9 @@ const posts: BlogPost[] = [
   },
   {
     handle: "shopify-flow-inventory-automations",
-    title: "5 Shopify Flow Automations Every Merchant Should Set Up for Inventory Management",
+    title: "5 Shopify Flow Automations for Inventory Control",
     description:
-      "Shopify Flow can react to inventory changes automatically — if it has the right triggers. Five concrete shopify flow inventory automation ideas, with trigger, action, and business value for each.",
+      "Automate your inventory workflows with Shopify Flow. Explore 5 high-impact automation recipes with triggers, actions, and setup instructions.",
     publishedAt: "2026-07-20",
     updatedAt: "2026-07-20",
     blocks: [
@@ -567,9 +567,9 @@ const posts: BlogPost[] = [
   },
   {
     handle: "hide-sold-out-products-auto-republish",
-    title: "Should You Hide Sold-Out Products? The Case for Auto-Hide and Auto-Republish",
+    title: "Should You Hide Sold-Out Products on Shopify?",
     description:
-      "Weighing whether to hide sold out products shopify merchants face daily — the SEO and signup tradeoffs, and why auto-hide paired with auto-republish beats doing it manually.",
+      "Should you hide sold-out products on Shopify? Weigh the SEO and conversion trade-offs, and see why automated hide-and-republish wins every time.",
     publishedAt: "2026-07-21",
     updatedAt: "2026-07-21",
     blocks: [
@@ -654,9 +654,9 @@ const posts: BlogPost[] = [
   },
   {
     handle: "email-alerts-not-enough-slack-team-inventory",
-    title: "Why Email Alerts Aren't Enough: Managing Inventory in Real Time via Slack & Team Alerts",
+    title: "Why Email Alerts Fail: Real-Time Slack Alerts",
     description:
-      "Email buries urgent inventory alerts and leaves teams blind. Why Shopify inventory alerts in Slack channels, team webhooks, and automated restock triggers beat an inbox every time.",
+      "Email buries urgent stock issues. Discover why real-time Slack inventory alerts and team webhooks resolve low stock before stockouts hit customers.",
     publishedAt: "2026-07-22",
     updatedAt: "2026-07-22",
     blocks: [
@@ -740,9 +740,9 @@ const posts: BlogPost[] = [
   },
   {
     handle: "stock-out-history-inventory-analytics-purchasing",
-    title: "What Your Stock-Out History Is Telling You: Using Inventory Analytics to Make Smarter Purchasing Decisions",
+    title: "Using Stockout History for Smarter Purchasing",
     description:
-      "Most merchants react to each stockout and move on. Shopify inventory analytics turns your alert history into patterns — repeat offenders, seasonality, supplier reliability — that change how you actually reorder.",
+      "Turn stockout history into actionable inventory analytics. Identify repeat offenders, seasonal patterns, and reorder smarter on your Shopify store.",
     publishedAt: "2026-07-23",
     updatedAt: "2026-07-23",
     blocks: [
@@ -824,9 +824,9 @@ const posts: BlogPost[] = [
   },
   {
     handle: "how-to-choose-shopify-stock-alert-app-buyers-guide",
-    title: "How to Choose the Right Stockly App for Your Shopify Store: A Buyer's Guide",
+    title: "Choosing the Right Shopify Stock Alert App",
     description:
-      "An objective framework for evaluating any inventory alert app — notification channels, threshold flexibility, automation depth, integrations, pricing, and setup — for merchants hunting the best shopify low stock alert app.",
+      "Compare notification channels, threshold rules, and integrations to find the best Shopify stock alert app for your growing ecommerce business.",
     publishedAt: "2026-07-24",
     updatedAt: "2026-07-24",
     blocks: [
@@ -939,9 +939,9 @@ const posts: BlogPost[] = [
   },
   {
     handle: "how-to-stop-overselling-shopify",
-    title: "How to Stop Overselling on Shopify When Inventory Runs Low",
+    title: "How to Stop Overselling on Shopify Stores",
     description:
-      "Refunds, bad reviews, and damaged trust are the real cost of overselling. Learn how to stop overselling shopify with buffer thresholds, real-time low-stock alerts, and auto-hide at zero.",
+      "Stop overselling on Shopify with inventory buffers, real-time alerts, and auto-hide rules. Protect customer trust and prevent painful refunds.",
     publishedAt: "2026-07-25",
     updatedAt: "2026-07-25",
     blocks: [
@@ -1043,9 +1043,9 @@ const posts: BlogPost[] = [
   },
   {
     handle: "shopify-inventory-alerts-for-beginners",
-    title: "Inventory Alerts 101: A Beginner's Guide for New Shopify Store Owners",
+    title: "Shopify Inventory Alerts: A Beginner's Guide",
     description:
-      "New to Shopify? A friendly, jargon-free guide to shopify inventory alerts for beginners — what low-stock and back-in-stock notifications actually are, and what to set up on day one.",
+      "New to Shopify? Master inventory alerts with this friendly guide to low-stock thresholds, back-in-stock notifications, and day-one setup steps.",
     publishedAt: "2026-07-26",
     updatedAt: "2026-07-26",
     blocks: [
@@ -1135,9 +1135,9 @@ const posts: BlogPost[] = [
   },
   {
     handle: "holiday-season-inventory-survival-guide",
-    title: "Holiday Season Inventory Survival Guide: How to Avoid Stockouts During Your Busiest Sales Period",
+    title: "Holiday Season Inventory Guide: Stop Stockouts",
     description:
-      "BFCM and holiday stockouts cost more than any other time of year. A practical shopify holiday inventory management guide covering pre-season prep, in-season monitoring, and a week-by-week checklist.",
+      "Prevent holiday and BFCM stockouts with our battle-tested inventory survival guide. Get pre-season prep tips and a week-by-week monitoring plan.",
     publishedAt: "2026-07-27",
     updatedAt: "2026-07-27",
     blocks: [
@@ -1223,9 +1223,9 @@ const posts: BlogPost[] = [
   },
   {
     handle: "multi-currency-global-sourcing-guide",
-    title: "Mastering Multi-Currency Purchase Orders & Global Sourcing on Shopify: How to Protect Margins and Prevent Stockouts",
+    title: "Multi-Currency Purchase Orders & Global Sourcing",
     description:
-      "A complete guide to sourcing inventory globally from AliExpress, Alibaba, 1688, and international manufacturers. Learn how to manage foreign currency conversions without losing margins, track shipments across 2,400+ couriers, and automate reorders.",
+      "Source globally from Alibaba, AliExpress, and 1688 without losing margin. Master multi-currency purchase orders and carrier shipment tracking.",
     publishedAt: "2026-09-01",
     updatedAt: "2026-09-01",
     blocks: [
@@ -1329,9 +1329,9 @@ const posts: BlogPost[] = [
   },
   {
     handle: "best-shopify-stocky-alternative-inventory-alerts-purchase-orders",
-    title: "The Best Shopify Stocky Alternative in 2026: Why Merchants Are Switching to Stockly",
+    title: "The Best Shopify Stocky Alternative in 2026",
     description:
-      "Looking for a replacement after Shopify Stocky was discontinued? Discover why Stockly is the top alternative for purchase orders, reorder planning, and real-time low-stock alerts.",
+      "Looking for a Shopify Stocky replacement? Discover why merchants switch to Stockly for purchase orders, smart reorder planning, and stock alerts.",
     publishedAt: "2026-09-02",
     updatedAt: "2026-09-11",
     blocks: [
@@ -1417,9 +1417,9 @@ const posts: BlogPost[] = [
   },
   {
     handle: "goods-receipt-notes-inbound-discrepancy-claims-guide",
-    title: "Mastering Inbound Receiving on Shopify: Goods Receipt Notes (GRN) & Supplier Discrepancy Claims",
+    title: "Inbound Receiving: Goods Receipt Notes & Claims",
     description:
-      "Discover how to eliminate warehouse receiving errors, generate printable Goods Receipt Notes (GRN), and seamlessly resolve supplier discrepancies with automated replacement tracking and stock sync.",
+      "Eliminate warehouse receiving errors with Goods Receipt Notes (GRN). Track supplier discrepancies, automate claims, and keep stock counts accurate.",
     publishedAt: "2026-09-12",
     updatedAt: "2026-09-12",
     blocks: [
