@@ -41,7 +41,10 @@ export function LandingFooter({
               . Built for high-growth Shopify merchants worldwide.
             </p>
             <div style={{ marginTop: "16px", display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
-              <a href="https://fazier.com/launches/stockly.nazmulcodes.org" target="_blank" rel="noopener noreferrer nofollow">
+              {/* Dofollow on purpose — Fazier's listing links back to us as
+                  dofollow, so this reciprocates. StartupBase below stays
+                  nofollow because its listing links to us as nofollow. */}
+              <a href="https://fazier.com/launches/stockly.nazmulcodes.org" target="_blank" rel="noopener noreferrer">
                 <img
                   src="https://fazier.com/api/v1//public/badges/launch_badges.svg?badge_type=launched&theme=light"
                   width={120}
@@ -61,6 +64,18 @@ export function LandingFooter({
                   src="https://statics.startupbase.io/site/badges/launched-on-sb.svg"
                   alt="Launched on StartupBase"
                   width={180}
+                  height={40}
+                  loading="lazy"
+                  decoding="async"
+                  style={{ height: "40px", width: "auto", display: "inline-block" }}
+                />
+              </a>
+              {/* Deliberately dofollow (no "nofollow") — LaunchIt requires this
+                  badge link as a reciprocal backlink to accept the listing. */}
+              <a href="https://launchit.fast" target="_blank" rel="noopener noreferrer">
+                <img
+                  src="https://launchit.fast/img/launching.svg"
+                  alt="Featured on LaunchIt"
                   height={40}
                   loading="lazy"
                   decoding="async"
