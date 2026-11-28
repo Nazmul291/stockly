@@ -133,9 +133,9 @@ function KiloActionExtension() {
   const isOptimized = status?.optimized === true;
 
   return (
-    <s-admin-action title="Kilo Image Optimization & Rollback">
+    <s-admin-action heading="Kilo Image Optimization & Rollback">
       {loading && (
-        <s-stack direction="block" alignment="center" gap="base">
+        <s-stack direction="block" alignItems="center" gap="base">
           <s-text>Inspecting private product media backup…</s-text>
         </s-stack>
       )}
@@ -163,21 +163,21 @@ function KiloActionExtension() {
           {isOptimized && backup && (
             <>
               <s-banner tone="success" heading="Optimized with Kilo">
-                <s-stack direction="block" gap="tight">
-                  <s-text>
-                    <strong>Savings:</strong> {backup.savingsPercent ?? 0}% smaller image payload
-                  </s-text>
-                  <s-text>
-                    <strong>Mode:</strong> {backup.mode === 'replace' ? 'Replaced Originals' : 'Kept Both'}
-                  </s-text>
-                  <s-text>
-                    <strong>Preserved in Private Backup:</strong> {backup.previousMedia?.length ?? 0} original photos
-                  </s-text>
+                <s-stack direction="block" gap="small">
+                  <s-paragraph>
+                    <s-text type="strong">Savings:</s-text> {backup.savingsPercent ?? 0}% smaller image payload
+                  </s-paragraph>
+                  <s-paragraph>
+                    <s-text type="strong">Mode:</s-text> {backup.mode === 'replace' ? 'Replaced Originals' : 'Kept Both'}
+                  </s-paragraph>
+                  <s-paragraph>
+                    <s-text type="strong">Preserved in Private Backup:</s-text> {backup.previousMedia?.length ?? 0} original photos
+                  </s-paragraph>
                 </s-stack>
               </s-banner>
 
-              <s-stack direction="block" gap="tight">
-                <s-heading level={3}>1-Click Image Rollback</s-heading>
+              <s-stack direction="block" gap="small">
+                <s-heading>1-Click Image Rollback</s-heading>
                 <s-text>
                   Need the original uncompressed assets back? Click below to restore all original photos from the
                   secure, private Shopify metafield snapshot with zero quality loss.

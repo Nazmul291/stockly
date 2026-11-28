@@ -524,10 +524,10 @@ function Extension() {
                   {variant.price ? ` · ${variant.price}` : ''}
                   {variant.compareAtPrice ? ` (was ${variant.compareAtPrice})` : ''}
                 </s-text>
-                <s-stack direction="inline" gap="base" align-items="center">
+                <s-stack direction="inline" gap="base" alignItems="center">
                   <s-text-field
                     label="SKU"
-                    label-accessibility-visibility="exclusive"
+                    labelAccessibilityVisibility="exclusive"
                     placeholder="Add SKU"
                     value={skus[variant.variantId] ?? ''}
                     onChange={(event) =>
@@ -536,7 +536,7 @@ function Extension() {
                   />
                   <s-number-field
                     label="Quantity"
-                    label-accessibility-visibility="exclusive"
+                    labelAccessibilityVisibility="exclusive"
                     value={quantities[variant.variantId] ?? ''}
                     min={0}
                     onChange={(event) =>
@@ -545,7 +545,7 @@ function Extension() {
                   />
                   <s-money-field
                     label="Unit cost"
-                    label-accessibility-visibility="exclusive"
+                    labelAccessibilityVisibility="exclusive"
                     value={unitCosts[variant.variantId] ?? ''}
                     onChange={(event) =>
                       setUnitCosts((c) => ({ ...c, [variant.variantId]: event.currentTarget.value }))
