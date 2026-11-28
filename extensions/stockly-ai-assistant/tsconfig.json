@@ -6,5 +6,8 @@
     "moduleResolution": "Bundler",
     "esModuleInterop": true,
     "noEmit": true
-  }
+  },
+  "exclude": [
+    "dist"
+  ]
 }
