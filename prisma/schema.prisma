@@ -4,8 +4,8 @@ generator client {
 
 datasource db {
   provider  = "postgresql"
-  url       = env("DATABASE_URL")
-  directUrl = env("DIRECT_URL")
+  url       = env("DATABASE_URL_POOLED")
+  directUrl = env("DATABASE_URL")
 }
 
 model Session {
@@ -606,25 +606,25 @@ model InventoryTransfer {
   transferNumber          String                      @map("transfer_number") @db.VarChar(50)
   status                  TransferStatus              @default(draft)
   transferType            String                      @default("product_based") @map("transfer_type") @db.VarChar(50)
-  
+
   originLocationId        String                      @map("origin_location_id") @db.VarChar(50)
   originLocationName      String                      @map("origin_location_name") @db.VarChar(200)
-  
+
   destinationLocationId   String                      @map("destination_location_id") @db.VarChar(50)
   destinationLocationName String                      @map("destination_location_name") @db.VarChar(200)
-  
+
   carrier                 String?                     @db.VarChar(100)
   trackingNumber          String?                     @map("tracking_number") @db.VarChar(255)
   trackingUrl             String?                     @map("tracking_url") @db.VarChar(1000)
-  
+
   expectedArrivalAt       DateTime?                   @map("expected_arrival_at") @db.Timestamptz
   shippedAt               DateTime?                   @map("shipped_at") @db.Timestamptz
   receivedAt              DateTime?                   @map("received_at") @db.Timestamptz
-  
+
   note                    String?                     @db.VarChar(5000)
   referenceNumber         String?                     @map("reference_number") @db.VarChar(255)
   tags                    String[]                    @default([])
-  
+
   createdAt               DateTime                    @default(now()) @map("created_at") @db.Timestamptz
   updatedAt               DateTime                    @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -646,7 +646,7 @@ model InventoryTransferLineItem {
   variantTitle     String?           @map("variant_title") @db.VarChar(500)
   sku              String?           @db.VarChar(255)
   imageUrl         String?           @map("image_url") @db.VarChar(1000)
-  
+
   orderId          String?           @map("order_id") @db.VarChar(100)
   orderName        String?           @map("order_name") @db.VarChar(100)
   customerName     String?           @map("customer_name") @db.VarChar(255)
@@ -659,7 +659,7 @@ model InventoryTransferLineItem {
   quantityMissing   Int               @default(0) @map("quantity_missing")
   quantityRejected  Int               @default(0) @map("quantity_rejected")
   rejectionNote     String?           @map("rejection_note") @db.VarChar(2000)
-  
+
   createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz
 
   transfer         InventoryTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
